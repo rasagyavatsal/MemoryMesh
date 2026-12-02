@@ -307,3 +307,9 @@ pytest -q
 ```
 
 The suite covers each engine rule as a pure function, end-to-end bitemporal queries, version immutability, the stale cascade (including cycles), dispute questions and resolution, context fallback, recall, persistence, the API, the eval regression (MemoryMesh must beat both baselines), extraction against a fake Claude client, and concurrent API reads. No network or API key is needed.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
