@@ -1,314 +1,88 @@
-# MemoryMesh: Conflict-Aware Long-Term AI Memory
+# MemoryMesh
 
-**SNH'26 · AI track · SNH-AI-03**
+Conflict-aware long-term memory for AI agents, built for SNH'26 (AI track, problem SNH-AI-03).
 
-Most agent memories store and retrieve. Real information goes stale, contradicts itself and repeats. MemoryMesh decides what each new piece of information *does* to memory: it can replace, refine, coexist with, reinforce, or be rejected by what is already known. When it cannot tell, it opens a question instead of guessing.
+Most agent memories just store facts and look them up later. Real information goes stale, contradicts itself and repeats, so MemoryMesh decides what each new fact does to what it already knows. A new fact can replace an old one, refine it, live alongside it in a different context, back it up, or be rejected. When two equally trusted sources disagree, MemoryMesh asks a person instead of guessing.
 
-Every fact carries **two timelines**:
-
-| | columns | answers |
-|---|---|---|
-| **valid time** | `valid_from` / `valid_to` | *What was true on 1 July?* |
-| **transaction time** | `recorded_at` / `retired_at` | *What did the agent believe on 1 July?* |
-
-The problem statement's example, run through MemoryMesh:
+Every fact keeps two timelines: when it was true in the world, and when the agent believed it. That lets you ask both "what was true on 1 July?" and "what did the agent think on 1 July?", which differ whenever news arrives late. Here is the problem statement's example:
 
 ```text
-2026-06-01 cmdb        server-a.python_version = 3.10
-    ADD        First claim for this subject/attribute/context.
-2026-07-14 deploy-log  server-a.python_version = 3.12   (deployed 2026-07-12)
-    REPLACE    Replaces '3.10' with '3.12': deploy-log states the value changed on 2026-07-12.
-               The old value is kept as historical.
-    STALE      cascade marked billing-worker.runtime_compatible and billing-worker.release_status stale
+2026-06-01  cmdb        server-a python_version = 3.10    → added
+2026-07-14  deploy-log  server-a python_version = 3.12    → replaces 3.10, which is kept as history
+            (the log says the upgrade happened on 2026-07-12)
 
-current("server-a", "python_version")                      -> 3.12   [current]
-as_of("server-a", "python_version", "2026-07-01")          -> 3.10   [historical]
-believed_at("server-a", "python_version", "2026-07-13")    -> 3.10   (the deploy log had not arrived yet)
-as_of("server-a", "python_version", "2026-07-13")          -> 3.12   (what we know about that day today)
+current                         → 3.12
+true on 2026-07-01              → 3.10
+believed on 2026-07-13          → 3.10   (the deploy log hadn't arrived yet)
+true on 2026-07-13, as known now → 3.12
 ```
 
----
+The upgrade also marks two facts about billing-worker as stale, because they depended on server-a's Python version.
 
-## Quick start
+## Running it
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-```
 
-```bash
-python demo/load_demo.py          # narrated replay of the demo scenario in the terminal
-```
-
-```bash
-python eval/run_eval.py           # eval table vs. two baselines
-```
-
-```bash
-pytest -q                         # 39 tests
-```
-
-```bash
 uvicorn memorymesh.api:app --port 8000   # web UI at http://127.0.0.1:8000, API docs at /docs
+python demo/load_demo.py                 # replay the demo in the terminal
+python eval/run_eval.py                  # compare against two simpler memories
+pytest -q                                # run the tests
 ```
 
-No API key is needed for any of the above. To enable free-text extraction with Claude, `export ANTHROPIC_API_KEY=...` before starting the server (or run `python demo/load_demo.py --claude`).
+None of this needs an API key. To turn free-text notes into facts with Claude, set `ANTHROPIC_API_KEY` before starting the server. On first start the server creates `memorymesh.db` and loads the demo notes, and the Reset demo button reloads them.
 
-On first start the server creates `memorymesh.db` and loads the demo notes. **Reset demo** in the UI wipes and reloads them.
+## How it decides
 
----
+Facts are grouped by subject, attribute and context, such as server-a's Python version in prod. Conflicts only happen within one group, so a staging value and a prod value simply live side by side.
 
-## What is in the box
+When a new fact disagrees with an existing one, the key question is whether the world changed or someone is wrong. MemoryMesh treats it as a change only when there's evidence: the source gives a date, the old fact is stale, or nobody has confirmed the old fact in 14 days. A change keeps the old value as history, unless the source claiming it is much less trusted, in which case it opens a question. Otherwise trust decides: a much more trusted source corrects the old value and marks it rejected, a much less trusted one is rejected itself, and two sources of similar trust open a question. "Much more trusted" means a confidence gap of at least 0.25.
 
-| Output the problem asks for | Where |
-|---|---|
-| Memory graph | SQLite `beliefs` + `links` + `dependencies` tables; interactive graph in the UI (`/api/graph`) |
-| Contradiction engine | `memorymesh/engine.py`: rule-based, pure function, 10 actions, every decision has a stored reason |
-| Temporal reasoning | Bitemporal rows; `as_of` (valid time), `believed_at` (transaction time), both together; freshness window |
-| Provenance tracker | Every observation logged with source, trust, certainty, quote; every version links to the observation that caused it |
-| Context-aware retrieval | Context per fact (`prod`, `staging`), fallback to global, "depends on context" answers, keyword `recall` |
-| Demo with conflicting information | `demo/team_notes.json`: 27 notes from an engineering team, June to September 2026 |
+A dispute settles when a person answers the question, when a much more trusted source speaks, or when enough independent sources agree on one side. Repeating the same source doesn't add confidence. Every version of every fact stores the reason it was written, and old versions are never edited, which is what makes the "what did the agent believe then" view possible.
 
-Beyond the brief:
+Conflicts are decided by fixed rules rather than an LLM, so decisions are predictable, explainable, testable and free to run. Claude is only used to turn free text into candidate facts, and it never changes memory directly.
 
-* **Eval harness**: 27 scenarios, scored against an append-only memory and a latest-write-wins memory. A separate file lists known failure cases.
-* **"What did the agent believe at time T" replay**: a slider in the UI scrubs the whole graph back through time, and a bitemporal chart draws each fact's two timelines.
-* **Stale cascades**: when a dependency changes, dependents (and their dependents) become `stale` until re-confirmed.
-* **Disputed state that asks**: equal-trust contradictions open a question with the competing options. A person can answer it, or more evidence can settle it.
-* **Corrections vs. changes**: a value that *changed* becomes `historical`, and a value that was *wrong* becomes `rejected`. Both stay in memory as provenance.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Input
-        T[Free-text note] -->|optional, needs API key| X[extract.py<br/>Claude Opus 5.5<br/>structured output]
-        J[Structured JSON<br/>observation] --> N
-        X --> N
-    end
-    N[normalize.py<br/>aliases, synonyms,<br/>value tokens] --> E
-    subgraph Core["Core (no API key needed)"]
-        E[engine.py<br/>decide&#40;obs, candidates&#41;<br/>pure rules] -->|Decision| M[memory.py<br/>apply in one transaction]
-        M --> C[stale cascade<br/>through dependencies]
-        M --> Q[open / close<br/>questions]
-        TR[source trust] --> E
-    end
-    M --> DB[(SQLite<br/>beliefs · links · dependencies<br/>observations · questions · sources)]
-    DB --> R[queries<br/>current · as_of · believed_at<br/>recall · snapshot]
-    R --> API[api.py<br/>FastAPI]
-    API --> UI[static/index.html<br/>graph · replay · timelines · questions]
-    DB --> EV[evaluation.py<br/>vs baselines.py]
-```
-
-```text
-memorymesh/
-  models.py       Observation, Belief, Status, Action, time helpers
-  normalize.py    slot matching: "Server A" == "server_a", "Python 3.12" == "3.12", refinement test
-  engine.py       the conflict engine: decide(observation, candidates) -> Decision   (pure, no I/O)
-  memory.py       MemoryMesh facade: ingest, apply, cascade, disputes, all queries
-  store.py        SQLite schema and row access (append-only discipline)
-  extract.py      optional Claude extraction (free text -> observations)
-  baselines.py    append-only and latest-write-wins memories for comparison
-  evaluation.py   eval harness and scoring
-  demo.py         loads demo/team_notes.json
-  api.py          FastAPI routes + serves the UI
-  static/index.html   single-page UI (vanilla JS + Cytoscape.js)
-eval/   scenarios.json (27), limitations.json (3), run_eval.py, results.md
-demo/   team_notes.json, load_demo.py
-tests/  39 pytest tests
-```
-
-### Data model
-
-A **belief** has a stable id (`b12`) and one row per **version**. Rows are never edited. The one permitted `UPDATE` sets `retired_at` on the row being replaced, which closes its transaction-time interval. Then version N+1 is inserted.
-
-| column | meaning |
-|---|---|
-| `subject`, `attribute`, `value`, `context` | the claim, as written; `*_norm` columns hold the normalised forms used for matching |
-| `valid_from`, `valid_to` | when it was true in the world (`NULL` `valid_to` = still true) |
-| `recorded_at`, `retired_at` | when the memory held this version (`NULL` `retired_at` = active version) |
-| `status` | `current` · `historical` · `disputed` · `rejected` · `stale` |
-| `confidence` | noisy-OR over independent sources of trust × certainty |
-| `sources` | JSON list: source, trust at the time, certainty, learned_at, observation id, quote |
-| `reason`, `action` | why this version exists and which engine action wrote it |
-
-Other tables: `links` (supersedes, refines, contradicts, coexists), `dependencies` (belief → slot), `observations` (the full input log with the decision and reason), `questions` (open disputes), `sources` (trust), `aliases`.
-
-A **slot** is `(subject, attribute, context)`. Conflicts only happen inside a slot. Dependencies point at slots rather than beliefs, so a dependent is still found after its dependency has been replaced by a new belief.
-
-### How the engine decides
-
-`engine.decide()` checks these rules in order (see the module docstring for the full version):
-
-| # | Situation | Action | Effect |
-|---|---|---|---|
-| 1 | `op = retract` | **retract** | target → `rejected`; whatever it had superseded is restored to `current`. A weak source cannot retract a strong claim it did not make |
-| 2 | nothing in this context | **add** / **coexist** | coexist when other contexts hold values (`staging` vs `prod`) |
-| 3 | claim is about a closed past period (`valid_to` in the past, or dated before every live belief) | **historical** | stored as history; the current value is untouched |
-| 4 | same normalised value | **reinforce** | adds the source and raises confidence; re-validates a `stale` fact; can settle a dispute |
-| 5 | less specific than a live value (`3.12` vs `3.12.4`) | **reinforce** | consistent, so the detail is kept |
-| 6 | more specific (`3.12.4` vs `3.12`) | **modify** | new version of the same belief, `refines` link |
-| 7 | the slot is already disputed | **dispute** / **reject** / **resolve** | joins the question, is outweighed, or settles it by authority |
-| 8a | different value, and it is a **change**: the source states a later `valid_from`, *or* the old belief is `stale`, *or* it was last confirmed more than 14 days ago | **replace** | old → `historical` with `valid_to` set. If the new source is much weaker, **dispute** instead |
-| 8b | different value about the **same time** | trust decides | new much stronger → **replace** as a correction (old → `rejected`); new much weaker → **reject**; close → **dispute** + question |
-
-"Much stronger or weaker" means a confidence gap of at least `trust_margin = 0.25`. Both thresholds are in `EngineConfig`.
-
-### Design decisions (and why)
-
-* **Rules, not an LLM, decide conflicts.** Decisions are deterministic, explainable (every version stores its reason), testable as a pure function, and free to run. Claude is used only at the edge, to turn text into candidate facts. It never edits memory, so a bad extraction can at worst add a weak claim that the rules then weigh.
-* **Undated statements describe the moment they were made.** If a note says "CI has 4 runners" on 20 June, `valid_from` defaults to 20 June. A statement that only gives an end date ("until July it was nginx") has an unknown start.
-* **Change vs. contradiction.** Two different values can mean the world changed or that someone is wrong. MemoryMesh treats it as a change only when there is evidence of one: a stated date, a stale dependency, or a long silence (freshness window). Otherwise trust decides.
-* **Corrections are `rejected`, not `historical`.** Marking a wrong value as "historically valid" would corrupt `as_of` answers. After the CMDB corrects a wiki's port number, `as_of(June 10)` returns the corrected port, while `believed_at(June 10)` still shows what the agent believed then.
-* **Ask instead of guessing.** Equal-trust contradictions become `disputed`, and queries return all candidates plus the question. A dispute resolves when more independent evidence arrives (noisy-OR confidence beats the rival by the margin), when a much more trusted source speaks, or when a person answers. Human answers nudge the sources' trust by ±0.05.
-* **Independent sources only.** Confidence combines *distinct* sources with noisy-OR, so one source repeating itself does not inflate confidence.
-* **Values compare as tokens, not numbers.** `3.10` ≠ `3.1`, `16GB` = `16 gb`, `Python 3.12` = `3.12` for `python_version`.
-* **Transaction time only moves forward.** An observation older than the memory's clock is refused. Otherwise "what did we believe at T" could be rewritten after the fact.
-* **One transaction per observation.** A decision, its links, its question and its stale cascade are committed together or not at all.
-
----
+The rules live in `memorymesh/engine.py`, which is the best place to start reading. `memory.py` applies each decision and answers queries, `store.py` holds the SQLite tables, `normalize.py` makes "Server A" match "server_a", and `extract.py` is the optional Claude step. The web UI is a single page in `memorymesh/static/index.html`.
 
 ## Evaluation
 
-`python eval/run_eval.py` feeds 27 scenarios (43 queries) to three memories. All three use the same subject/attribute/value normalisation, so the comparison measures conflict handling, not string matching.
+`eval/run_eval.py` runs 27 scenarios with 43 questions against MemoryMesh and two simpler memories: one that keeps every claim, and one where the latest write wins. MemoryMesh answers all 43 correctly, the latest-write-wins memory 53.5% and the keep-everything memory 18.6%. The full breakdown by category is in `eval/results.md`.
 
-* **Append-only**: stores every claim and returns every match, like a plain vector-store memory.
-* **Latest-write-wins**: key-value overwrite. For replay queries it is also given a write log.
+I wrote these scenarios alongside the rules, so 100% shows that the rules do what they claim, not how well MemoryMesh does on data it hasn't seen. What the comparison does show is what the simpler designs can't do: flag disputes or stale facts, keep history, or respect context and trust.
 
-| Category | MemoryMesh | Latest-write-wins | Append-only |
-|---|---:|---:|---:|
-| basic | 2/2 | 2/2 | 2/2 |
-| context | 5/5 | 2/5 | 0/5 |
-| dependency | 4/4 | 2/4 | 2/4 |
-| dispute | 5/5 | 2/5 | 0/5 |
-| refinement | 2/2 | 1/2 | 0/2 |
-| replay | 6/6 | 5/6 | 1/6 |
-| retraction | 3/3 | 1/3 | 1/3 |
-| temporal | 10/10 | 5/10 | 1/10 |
-| trust | 6/6 | 3/6 | 1/6 |
-| **Query accuracy** | **100.0%** | **53.5%** | **18.6%** |
-| Scenarios fully correct | 27/27 | 9/27 | 4/27 |
+`eval/limitations.json` holds three cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two. A change scheduled for the future counts as current straight away. And "16GB" and "16384 MB" look like a conflict. These and other planned improvements are tracked as GitHub issues.
 
-**How to read this honestly.** I wrote the scenarios alongside the rules, so MemoryMesh's 100% shows that the rules do what they claim. It is not a measure of accuracy on unseen data. What the table does show is *which capabilities* the simpler designs lack: they cannot flag disputes or staleness, keep history, or respect context and trust. Baselines win where those don't matter (`basic`), and latest-write-wins does well on simple replacements.
+## The demo
 
-`eval/limitations.json` holds three cases MemoryMesh gets wrong today, and `run_eval.py` reports them separately:
+`demo/team_notes.json` holds notes from a fictional payments team, written between June and September 2026 by eight sources ranging from the CMDB (most trusted) to unreviewed wiki drafts (least trusted). It includes a Python upgrade that makes dependent facts stale, a wiki draft corrected by the CMDB, a deadline two people disagree on until the runbook settles it, prod and staging values that both hold, a retracted claim, a hedged guess that gets rejected, and one dispute left open to answer live.
 
-1. An unknown attribute synonym (`interpreter` vs `python_version`) creates a separate slot, so the conflict is missed.
-2. A scheduled future change (`valid_from` after `learned_at`) is treated as current immediately.
-3. The same quantity in different units (`16GB` vs `16384 MB`) is seen as a conflict.
+To walk through it in the UI, press Replay and watch the graph fill in. Click server-a's Python version to see its two timelines, then drag the time slider back to early July to see what the agent believed then. Click billing-worker's release status to see a fact gone stale. Answer the open Gold vs Silver support question. Finally, ask about payments-db's port on 10 June 2026 using both "True on date" and "Believed at" to see the difference between a correction and a change.
 
-The natural fixes would be embedding-based slot matching for (1), as-of-now filtering on valid time for (2), and unit-aware value parsing for (3).
+## Using it from code
 
----
-
-## The demo scenario
-
-`demo/team_notes.json` is the notes stream of a fictional payments platform team, June to September 2026, from 8 sources with different trust (CMDB 0.95 down to unreviewed wiki drafts 0.30). It deliberately includes:
-
-| What happens | Engine action |
-|---|---|
-| server-a upgraded Python 3.10 → 3.12 (deploy log, dated) | **replace**; 3.10 kept as historical |
-| billing-worker compatibility and release sign-off depended on server-a's Python | **stale** cascade, two levels |
-| Priya re-tests billing-worker on 3.12 | compatibility **re-validated**; release sign-off stays stale |
-| Slack says Dana is on call; PagerDuty says Ravi | Slack **rejected** |
-| Stand-up says freeze is Friday, Slack says Thursday | **dispute** + question; the runbook later confirms Friday → **resolved** by evidence |
-| Wiki draft says port 5433, CMDB says 5432 | **correction**: 5433 rejected, not historical |
-| CMDB: Postgres 15 → 15.4 | **modify** (refinement) |
-| Wiki draft claims an upgrade to Postgres 16 | weak source claiming a change → **dispute**; the CMDB reconfirms 15.4 → resolved |
-| payments-db region: prod us-east-1, staging eu-west-1 | **coexist** by context |
-| "Until July the gateway ran nginx", learned in August | **historical**; current envoy untouched |
-| "Ignore me about redis, that was staging" | **retract**, then the right facts are added per context |
-| CI runners 4 in June, 8 in September | **replace** via the freshness window |
-| "I think platform owns checkout now?" (hedged) | **reject** (certainty 0.4) |
-| Vendor email says Gold support, Slack says Silver | **dispute**, left open for the live demo |
-
-Suggested demo flow in the UI:
-
-1. Press **▶ Replay** and watch the graph fill in. The counters and questions change as notes arrive.
-2. Click server-a's `python_version: 3.12` and read the two-timelines chart and the version history.
-3. Drag the slider back to early July. The inspector now shows what the agent believed then.
-4. Click billing-worker's `release_status` (purple): it is stale because of the Python upgrade.
-5. Answer the open Gold/Silver question. Tick "it changed" to keep Gold as historical.
-6. **Ask** "True on date" vs "Believed at" for payments-db `port` on 10 June 2026.
-7. **Run eval** in the header.
-
----
-
-## API
-
-Interactive docs at `/docs`. Main routes:
-
-| Method | Route | Purpose |
-|---|---|---|
-| POST | `/api/observations` | ingest one observation; returns action, reason, affected and stale beliefs |
-| POST | `/api/observations/batch` | ingest many |
-| POST | `/api/extract` | free text → facts with Claude (optionally ingest) |
-| GET | `/api/current?subject&attribute&context` | current value, status, sources, history, open question |
-| GET | `/api/as_of?subject&attribute&when` | valid-time query |
-| GET | `/api/believed_at?subject&attribute&at[&valid_at]` | transaction-time replay (bitemporal with `valid_at`) |
-| GET | `/api/recall?q&context&at` | keyword search across memory |
-| GET | `/api/subject/{subject}` | everything about a subject |
-| GET | `/api/graph?at` | graph snapshot at a moment |
-| GET | `/api/slot?subject&attribute` | every version in a slot (timeline data) |
-| GET | `/api/beliefs/{id}` | versions, links, dependencies |
-| GET | `/api/log` | observation log with decisions |
-| GET / POST | `/api/questions`, `/api/questions/{id}/resolve` | disputes |
-| GET / PUT | `/api/sources` | trust scores |
-| GET | `/api/eval` | run the eval |
-| POST | `/api/reset?demo=true` | wipe and optionally reload the demo |
-
-Example observation:
-
-```json
-{"subject": "server-a", "attribute": "python_version", "value": "3.12",
- "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12",
- "context": "", "certainty": 1.0, "op": "assert",
- "depends_on": [{"subject": "base-image", "attribute": "version"}]}
-```
-
-Library use:
+The HTTP API is documented at `/docs` when the server is running. From Python:
 
 ```python
 from memorymesh import MemoryMesh
+
 m = MemoryMesh("memory.db")
 m.set_trust("cmdb", 0.95)
-m.ingest({...})
+m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.12",
+          "source": "cmdb", "learned_at": "2026-07-14", "valid_from": "2026-07-12"})
 m.current("server-a", "python_version")
 m.believed_at("server-a", "python_version", "2026-07-13")
 ```
 
----
+## Scaling
 
-## Scalability and feasibility
-
-* **Ingest cost** depends on the slot, not the memory. Each observation reads only the active rows of its own (subject, attribute) slot through an index, plus the dependents of that slot for the cascade.
-* **Queries** are indexed by slot and by transaction time. `believed_at` is a range predicate on (`recorded_at`, `retired_at`).
-* **Growth** is append-only: one row per version. Old versions could be archived to cold storage without losing the audit trail.
-* **SQLite in WAL mode** handles a single agent or team comfortably. The schema is plain SQL, so moving to Postgres for multi-writer or multi-tenant use only means swapping `store.py`.
-* **No model calls on the hot path.** Conflict decisions are microseconds of Python. Claude is only invoked when free text needs structuring, and that call can be batched or swapped for a smaller model.
-* **Current limits:** lexical recall (no embeddings), a hand-maintained synonym table, one global trust per source (not per topic), and whole-graph snapshots in the UI that are fine for thousands of beliefs but would need pagination beyond that.
-
----
+Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is enough for one agent or team, and the storage layer is plain SQL that could move to Postgres for heavier use. Recall is keyword search with no embeddings, and the UI loads the whole graph at once, which works for thousands of facts but would need paging beyond that.
 
 ## Third-party tools and AI use
 
 MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Claude never decides conflicts, and everything except free-text extraction runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
 The code was written with help from Claude Code. The demo notes and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
-
----
-
-## Running the tests
-
-```bash
-pytest -q
-```
-
-The suite covers each engine rule as a pure function, end-to-end bitemporal queries, version immutability, the stale cascade (including cycles), dispute questions and resolution, context fallback, recall, persistence, the API, the eval regression (MemoryMesh must beat both baselines), extraction against a fake Claude client, and concurrent API reads. No network or API key is needed.
-
----
 
 ## License
 
