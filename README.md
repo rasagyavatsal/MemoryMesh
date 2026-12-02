@@ -292,20 +292,11 @@ m.believed_at("server-a", "python_version", "2026-07-13")
 
 ---
 
-## Third-party models, libraries and data
+## Third-party tools and AI use
 
-| Item | Use | Required? |
-|---|---|---|
-| **Claude Opus 5.5** (`claude-opus-5-5`, Anthropic API) | free-text → structured facts in `extract.py`, via structured outputs (`client.beta.messages.parse`) with server-side refusal fallback (`fallbacks="default"`) | Optional |
-| [`anthropic`](https://pypi.org/project/anthropic/) Python SDK | client for the above | Installed; only called for extraction |
-| [FastAPI](https://fastapi.tiangolo.com/) | HTTP API | Yes |
-| [Uvicorn](https://www.uvicorn.org/) | ASGI server | Yes |
-| [Pydantic](https://docs.pydantic.dev/) | request models and extraction schema | Yes |
-| SQLite (Python standard library `sqlite3`) | storage | Yes |
-| [Cytoscape.js 3.30.2](https://js.cytoscape.org/) (loaded from cdnjs) | graph rendering in the UI | UI only; the rest of the UI works if it fails to load |
-| [pytest](https://pytest.org/), [httpx](https://www.python-httpx.org/) | tests, FastAPI `TestClient` | Dev only |
+MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Claude never decides conflicts, and everything except free-text extraction runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
-**Datasets:** none. The demo notes (`demo/team_notes.json`) and eval scenarios (`eval/*.json`) are synthetic and hand-written for this project. All names, systems and events are fictional.
+The code was written with help from Claude Code. The demo notes and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 
 ---
 
