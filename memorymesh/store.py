@@ -1,0 +1,354 @@
+"""SQLite persistence for MemoryMesh.
+
+The store is deliberately dumb: it knows how to read and write rows, not how
+to decide anything. All reasoning lives in ``engine.py`` (pure decisions) and
+``memory.py`` (applying them).
+
+Append-only discipline: the ``beliefs`` table is only ever INSERTed into,
+plus one permitted UPDATE - closing a row's ``retired_at`` when a newer
+version replaces it. No other column of an existing row is ever changed, so
+the full history of what the memory believed, and when, is preserved.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Iterable, Optional
+
+from .models import Belief
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+-- Per-source trust in [0, 1]. Drives reject / dispute decisions.
+CREATE TABLE IF NOT EXISTS sources (
+    name        TEXT PRIMARY KEY,
+    trust       REAL NOT NULL,
+    description TEXT NOT NULL DEFAULT ''
+);
+
+-- Runtime aliases: kind is 'subject' or 'attribute'.
+CREATE TABLE IF NOT EXISTS aliases (
+    kind      TEXT NOT NULL,
+    alias     TEXT NOT NULL,
+    canonical TEXT NOT NULL,
+    PRIMARY KEY (kind, alias)
+);
+
+-- Every claim the memory was ever told, and what it decided (provenance log).
+CREATE TABLE IF NOT EXISTS observations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    payload     TEXT NOT NULL,          -- the observation as JSON
+    source      TEXT NOT NULL,
+    learned_at  TEXT NOT NULL,
+    action      TEXT,
+    reason      TEXT,
+    belief_id   TEXT,                   -- the belief this observation created or touched
+    affected    TEXT                    -- JSON list of other beliefs changed (incl. stale cascade)
+);
+
+-- One row per belief *version*. belief_id is stable across versions.
+CREATE TABLE IF NOT EXISTS beliefs (
+    row_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    belief_id       TEXT NOT NULL,
+    version         INTEGER NOT NULL,
+    subject         TEXT NOT NULL,
+    attribute       TEXT NOT NULL,
+    value           TEXT NOT NULL,
+    subject_norm    TEXT NOT NULL,
+    attribute_norm  TEXT NOT NULL,
+    value_norm      TEXT NOT NULL,
+    context         TEXT NOT NULL DEFAULT '',
+    valid_from      TEXT,               -- valid time: when it became true (NULL = unknown/always)
+    valid_to        TEXT,               -- valid time: when it stopped being true (NULL = still true)
+    recorded_at     TEXT NOT NULL,      -- transaction time: when this version was written
+    retired_at      TEXT,               -- transaction time: when it was replaced (NULL = active)
+    status          TEXT NOT NULL,
+    confidence      REAL NOT NULL,
+    sources         TEXT NOT NULL,      -- JSON list of {source, trust, certainty, learned_at, observation_id, quote}
+    reason          TEXT NOT NULL,
+    action          TEXT NOT NULL,      -- the engine action that produced this version
+    observation_id  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_beliefs_slot   ON beliefs (subject_norm, attribute_norm, retired_at);
+CREATE INDEX IF NOT EXISTS idx_beliefs_id     ON beliefs (belief_id, retired_at);
+CREATE INDEX IF NOT EXISTS idx_beliefs_tx     ON beliefs (recorded_at, retired_at);
+CREATE INDEX IF NOT EXISTS idx_beliefs_subj   ON beliefs (subject_norm);
+
+-- Typed edges between beliefs (supersedes, refines, contradicts, coexists).
+CREATE TABLE IF NOT EXISTS links (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT NOT NULL,
+    from_belief     TEXT NOT NULL,
+    from_version    INTEGER,
+    to_belief       TEXT NOT NULL,
+    to_version      INTEGER,
+    created_at      TEXT NOT NULL,
+    observation_id  INTEGER,
+    reason          TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_links_from ON links (from_belief);
+CREATE INDEX IF NOT EXISTS idx_links_to   ON links (to_belief);
+
+-- "belief X depends on whatever is true in slot (subject, attribute, context)".
+-- Dependencies point at slots, not at specific beliefs, so that when the slot's
+-- value changes (a new belief replaces the old one) the dependent is still found.
+CREATE TABLE IF NOT EXISTS dependencies (
+    dependent_belief   TEXT NOT NULL,
+    on_subject_norm    TEXT NOT NULL,
+    on_attribute_norm  TEXT NOT NULL,
+    on_context         TEXT NOT NULL DEFAULT '',
+    on_subject         TEXT NOT NULL,
+    on_attribute       TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    PRIMARY KEY (dependent_belief, on_subject_norm, on_attribute_norm, on_context)
+);
+CREATE INDEX IF NOT EXISTS idx_deps_slot ON dependencies (on_subject_norm, on_attribute_norm, on_context);
+
+-- Open questions raised by disputes. The memory asks instead of guessing.
+CREATE TABLE IF NOT EXISTS questions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_norm    TEXT NOT NULL,
+    attribute_norm  TEXT NOT NULL,
+    context         TEXT NOT NULL DEFAULT '',
+    belief_ids      TEXT NOT NULL,      -- JSON list of competing beliefs
+    question        TEXT NOT NULL,
+    status          TEXT NOT NULL,      -- 'open' | 'resolved'
+    created_at      TEXT NOT NULL,
+    resolved_at     TEXT,
+    resolution      TEXT
+);
+"""
+
+
+class Store:
+    def __init__(self, path: str = ":memory:"):
+        # check_same_thread=False: FastAPI runs sync handlers in a thread pool.
+        # MemoryMesh serialises access with a lock, so this is safe.
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(SCHEMA)
+
+    # -- meta / clock --------------------------------------------------------
+    def get_meta(self, key: str) -> Optional[str]:
+        row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        self.conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    def next_belief_id(self) -> str:
+        n = int(self.get_meta("belief_seq") or 0) + 1
+        self.set_meta("belief_seq", str(n))
+        return f"b{n}"
+
+    # -- sources & aliases ---------------------------------------------------
+    def set_source(self, name: str, trust: float, description: str = "") -> None:
+        self.conn.execute(
+            "INSERT INTO sources (name, trust, description) VALUES (?, ?, ?) "
+            "ON CONFLICT(name) DO UPDATE SET trust = excluded.trust, "
+            "description = CASE WHEN excluded.description = '' THEN sources.description "
+            "ELSE excluded.description END",
+            (name, trust, description))
+
+    def get_source(self, name: str):
+        return self.conn.execute("SELECT * FROM sources WHERE name = ?", (name,)).fetchone()
+
+    def list_sources(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM sources ORDER BY trust DESC, name")]
+
+    def set_alias(self, kind: str, alias: str, canonical: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO aliases (kind, alias, canonical) VALUES (?, ?, ?)",
+            (kind, alias, canonical))
+
+    def aliases(self, kind: str) -> dict[str, str]:
+        rows = self.conn.execute("SELECT alias, canonical FROM aliases WHERE kind = ?", (kind,))
+        return {r["alias"]: r["canonical"] for r in rows}
+
+    # -- observations --------------------------------------------------------
+    def insert_observation(self, payload: dict, source: str, learned_at: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO observations (payload, source, learned_at) VALUES (?, ?, ?)",
+            (json.dumps(payload), source, learned_at))
+        return cur.lastrowid
+
+    def finish_observation(self, obs_id: int, action: str, reason: str,
+                           belief_id: Optional[str], affected: list) -> None:
+        self.conn.execute(
+            "UPDATE observations SET action = ?, reason = ?, belief_id = ?, affected = ? WHERE id = ?",
+            (action, reason, belief_id, json.dumps(affected), obs_id))
+
+    def list_observations(self, limit: int = 500) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM observations ORDER BY id LIMIT ?", (limit,))
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["payload"] = json.loads(d["payload"])
+            d["affected"] = json.loads(d["affected"] or "[]")
+            out.append(d)
+        return out
+
+    # -- beliefs -------------------------------------------------------------
+    def active_rows_for_slot(self, subject_norm: str, attribute_norm: str) -> list[Belief]:
+        rows = self.conn.execute(
+            "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? "
+            "AND retired_at IS NULL ORDER BY row_id", (subject_norm, attribute_norm))
+        return [Belief.from_row(r) for r in rows]
+
+    def active_row(self, belief_id: str) -> Optional[Belief]:
+        r = self.conn.execute(
+            "SELECT * FROM beliefs WHERE belief_id = ? AND retired_at IS NULL", (belief_id,)).fetchone()
+        return Belief.from_row(r) if r else None
+
+    def rows_for_slot_all_versions(self, subject_norm: str, attribute_norm: str) -> list[Belief]:
+        rows = self.conn.execute(
+            "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY row_id",
+            (subject_norm, attribute_norm))
+        return [Belief.from_row(r) for r in rows]
+
+    def versions(self, belief_id: str) -> list[Belief]:
+        rows = self.conn.execute(
+            "SELECT * FROM beliefs WHERE belief_id = ? ORDER BY version", (belief_id,))
+        return [Belief.from_row(r) for r in rows]
+
+    def rows_at(self, at: Optional[str], subject_norm: Optional[str] = None,
+                attribute_norm: Optional[str] = None) -> list[Belief]:
+        """Rows the memory held at transaction time ``at`` (None = now)."""
+        sql = "SELECT * FROM beliefs WHERE 1=1"
+        args: list = []
+        if at is None:
+            sql += " AND retired_at IS NULL"
+        else:
+            sql += " AND recorded_at <= ? AND (retired_at IS NULL OR retired_at > ?)"
+            args += [at, at]
+        if subject_norm is not None:
+            sql += " AND subject_norm = ?"
+            args.append(subject_norm)
+        if attribute_norm is not None:
+            sql += " AND attribute_norm = ?"
+            args.append(attribute_norm)
+        sql += " ORDER BY row_id"
+        return [Belief.from_row(r) for r in self.conn.execute(sql, args)]
+
+    def retire_row(self, row_id: int, at: str) -> None:
+        # The single permitted UPDATE on beliefs: close the transaction-time interval.
+        self.conn.execute("UPDATE beliefs SET retired_at = ? WHERE row_id = ? AND retired_at IS NULL",
+                          (at, row_id))
+
+    def insert_row(self, **f) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO beliefs (belief_id, version, subject, attribute, value, subject_norm, "
+            "attribute_norm, value_norm, context, valid_from, valid_to, recorded_at, retired_at, "
+            "status, confidence, sources, reason, action, observation_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
+            (f["belief_id"], f["version"], f["subject"], f["attribute"], f["value"],
+             f["subject_norm"], f["attribute_norm"], f["value_norm"], f["context"],
+             f["valid_from"], f["valid_to"], f["recorded_at"], f["status"], f["confidence"],
+             json.dumps(f["sources"]), f["reason"], f["action"], f["observation_id"]))
+        return cur.lastrowid
+
+    def subjects(self) -> list[str]:
+        return [r[0] for r in self.conn.execute("SELECT DISTINCT subject_norm FROM beliefs ORDER BY 1")]
+
+    def transaction_times(self) -> list[str]:
+        return [r[0] for r in self.conn.execute(
+            "SELECT DISTINCT learned_at FROM observations ORDER BY 1")]
+
+    # -- links & dependencies -----------------------------------------------
+    def add_link(self, kind: str, from_belief: str, to_belief: str, at: str, obs_id: Optional[int],
+                 reason: str = "", from_version: Optional[int] = None,
+                 to_version: Optional[int] = None) -> None:
+        self.conn.execute(
+            "INSERT INTO links (kind, from_belief, from_version, to_belief, to_version, created_at, "
+            "observation_id, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (kind, from_belief, from_version, to_belief, to_version, at, obs_id, reason))
+
+    def links_for(self, belief_ids: Iterable[str], at: Optional[str] = None) -> list[dict]:
+        ids = list(belief_ids)
+        if not ids:
+            return []
+        marks = ",".join("?" * len(ids))
+        sql = f"SELECT * FROM links WHERE (from_belief IN ({marks}) OR to_belief IN ({marks}))"
+        args: list = ids + ids
+        if at is not None:
+            sql += " AND created_at <= ?"
+            args.append(at)
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY id", args)]
+
+    def add_dependency(self, dependent: str, s_norm: str, a_norm: str, ctx: str,
+                       subject: str, attribute: str, at: str) -> None:
+        self.conn.execute(
+            "INSERT OR IGNORE INTO dependencies (dependent_belief, on_subject_norm, on_attribute_norm, "
+            "on_context, on_subject, on_attribute, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (dependent, s_norm, a_norm, ctx, subject, attribute, at))
+
+    def dependents_of(self, s_norm: str, a_norm: str, ctx: str) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT dependent_belief FROM dependencies WHERE on_subject_norm = ? "
+            "AND on_attribute_norm = ? AND on_context = ?", (s_norm, a_norm, ctx))
+        return [r[0] for r in rows]
+
+    def dependencies_of(self, belief_id: str) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM dependencies WHERE dependent_belief = ?", (belief_id,))
+        return [dict(r) for r in rows]
+
+    def all_dependencies(self, at: Optional[str] = None) -> list[dict]:
+        sql, args = "SELECT * FROM dependencies", []
+        if at is not None:
+            sql += " WHERE created_at <= ?"
+            args.append(at)
+        return [dict(r) for r in self.conn.execute(sql, args)]
+
+    # -- questions -----------------------------------------------------------
+    def open_question_for(self, s_norm: str, a_norm: str, ctx: str):
+        return self.conn.execute(
+            "SELECT * FROM questions WHERE subject_norm = ? AND attribute_norm = ? AND context = ? "
+            "AND status = 'open' ORDER BY id DESC", (s_norm, a_norm, ctx)).fetchone()
+
+    def create_question(self, s_norm: str, a_norm: str, ctx: str, belief_ids: list[str],
+                        question: str, at: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO questions (subject_norm, attribute_norm, context, belief_ids, question, "
+            "status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
+            (s_norm, a_norm, ctx, json.dumps(belief_ids), question, at))
+        return cur.lastrowid
+
+    def update_question(self, qid: int, belief_ids: list[str], question: str) -> None:
+        self.conn.execute("UPDATE questions SET belief_ids = ?, question = ? WHERE id = ?",
+                          (json.dumps(belief_ids), question, qid))
+
+    def close_question(self, qid: int, at: str, resolution: str) -> None:
+        self.conn.execute(
+            "UPDATE questions SET status = 'resolved', resolved_at = ?, resolution = ? WHERE id = ?",
+            (at, resolution, qid))
+
+    def get_question(self, qid: int):
+        return self.conn.execute("SELECT * FROM questions WHERE id = ?", (qid,)).fetchone()
+
+    def list_questions(self, status: Optional[str] = None) -> list[dict]:
+        sql, args = "SELECT * FROM questions", []
+        if status:
+            sql += " WHERE status = ?"
+            args.append(status)
+        out = []
+        for r in self.conn.execute(sql + " ORDER BY id", args):
+            d = dict(r)
+            d["belief_ids"] = json.loads(d["belief_ids"])
+            out.append(d)
+        return out
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def rollback(self) -> None:
+        self.conn.rollback()

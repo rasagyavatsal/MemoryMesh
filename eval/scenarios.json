@@ -1,0 +1,311 @@
+{
+  "description": "Conflict scenarios for MemoryMesh. Each scenario feeds observations in time order, then asks queries with expected answers. Expectation keys: value (exact normalised value; null = nothing known), status (current|historical|disputed|stale|none|context_dependent), values (all listed values must be among the answer's values).",
+  "sources": {
+    "cmdb": 0.95,
+    "pagerduty": 0.95,
+    "deploy-log": 0.9,
+    "runbook": 0.85,
+    "standup": 0.7,
+    "vendor-email": 0.6,
+    "slack": 0.5,
+    "wiki-draft": 0.3
+  },
+  "scenarios": [
+    {
+      "id": "S01", "category": "basic", "name": "Single fact",
+      "observations": [
+        {"subject": "server-b", "attribute": "os", "value": "Ubuntu 24.04", "source": "cmdb", "learned_at": "2026-06-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-b", "attribute": "os", "expect": {"value": "ubuntu 24.04"}}
+      ]
+    },
+    {
+      "id": "S02", "category": "basic", "name": "Reinforce via aliases (Server A / server_a / Python 3.10)",
+      "observations": [
+        {"subject": "Server A", "attribute": "python", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server_a", "attribute": "Python Version", "value": "Python 3.10", "source": "slack", "learned_at": "2026-06-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.10", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S03", "category": "temporal", "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12", "status": "current"}},
+        {"type": "as_of", "subject": "server-a", "attribute": "python_version", "when": "2026-07-01", "expect": {"value": "3.10", "status": "historical"}},
+        {"type": "as_of", "subject": "server-a", "attribute": "python_version", "when": "2026-07-13", "expect": {"value": "3.12"}},
+        {"type": "believed_at", "subject": "server-a", "attribute": "python_version", "at": "2026-07-01", "expect": {"value": "3.10"}}
+      ]
+    },
+    {
+      "id": "S04", "category": "temporal", "name": "Late-arriving history does not overwrite the present",
+      "observations": [
+        {"subject": "api-gateway", "attribute": "proxy", "value": "envoy", "source": "cmdb", "learned_at": "2026-07-05"},
+        {"subject": "api-gateway", "attribute": "proxy", "value": "nginx", "source": "runbook", "learned_at": "2026-08-10", "valid_to": "2026-07-01", "quote": "Until the July migration the gateway ran nginx."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "api-gateway", "attribute": "proxy", "expect": {"value": "envoy"}},
+        {"type": "as_of", "subject": "api-gateway", "attribute": "proxy", "when": "2026-06-15", "expect": {"value": "nginx", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S05", "category": "trust", "name": "Reject a low-trust contradiction",
+      "observations": [
+        {"subject": "platform-team", "attribute": "on_call", "value": "Ravi", "source": "pagerduty", "learned_at": "2026-07-01"},
+        {"subject": "platform-team", "attribute": "on_call", "value": "Dana", "source": "slack", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "platform-team", "attribute": "on_call", "expect": {"value": "ravi", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S06", "category": "trust", "name": "High-trust correction: old value rejected, not historical",
+      "observations": [
+        {"subject": "payments-db", "attribute": "port", "value": "5433", "source": "wiki-draft", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "port", "value": "5432", "source": "cmdb", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "port", "expect": {"value": "5432"}},
+        {"type": "as_of", "subject": "payments-db", "attribute": "port", "when": "2026-07-01T12:00:00", "expect": {"value": "5432"}},
+        {"type": "believed_at", "subject": "payments-db", "attribute": "port", "at": "2026-07-01T12:00:00", "expect": {"value": "5433"}}
+      ]
+    },
+    {
+      "id": "S07", "category": "dispute", "name": "Equal-trust contradiction is disputed, not guessed",
+      "observations": [
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Friday", "source": "standup", "learned_at": "2026-07-20"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Thursday", "source": "slack", "learned_at": "2026-07-21"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "release", "attribute": "deploy_freeze_day", "expect": {"status": "disputed", "values": ["friday", "thursday"]}}
+      ]
+    },
+    {
+      "id": "S08", "category": "dispute", "name": "Dispute settled by accumulating evidence",
+      "observations": [
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Friday", "source": "standup", "learned_at": "2026-07-20"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Thursday", "source": "slack", "learned_at": "2026-07-21"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Fri", "source": "runbook", "learned_at": "2026-07-23"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "release", "attribute": "deploy_freeze_day", "expect": {"value": "friday", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S09", "category": "refinement", "name": "More specific value modifies the belief",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12.4", "source": "cmdb", "learned_at": "2026-07-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12.4", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S10", "category": "refinement", "name": "Less specific claim does not erase detail",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12.4", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "Python 3.12", "source": "slack", "learned_at": "2026-07-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12.4"}}
+      ]
+    },
+    {
+      "id": "S11", "category": "context", "name": "Different environments coexist",
+      "observations": [
+        {"subject": "payments-db", "attribute": "primary_region", "value": "us-east-1", "context": "prod", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "primary_region", "value": "eu-west-1", "context": "staging", "source": "cmdb", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "primary_region", "context": "prod", "expect": {"value": "us-east-1"}},
+        {"type": "current", "subject": "payments-db", "attribute": "primary_region", "context": "staging", "expect": {"value": "eu-west-1"}},
+        {"type": "current", "subject": "payments-db", "attribute": "primary_region", "expect": {"status": "context_dependent"}}
+      ]
+    },
+    {
+      "id": "S12", "category": "context", "name": "Context falls back to the global value",
+      "observations": [
+        {"subject": "checkout-service", "attribute": "log_level", "value": "info", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "checkout-service", "attribute": "log_level", "value": "debug", "context": "staging", "source": "runbook", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "checkout-service", "attribute": "log_level", "context": "prod", "expect": {"value": "info"}},
+        {"type": "current", "subject": "checkout-service", "attribute": "log_level", "context": "staging", "expect": {"value": "debug"}}
+      ]
+    },
+    {
+      "id": "S13", "category": "retraction", "name": "Retracting a change restores the previous value",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-15", "op": "retract", "quote": "Upgrade was rolled back before cutover; ignore yesterday's entry."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.10", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S14", "category": "retraction", "name": "Simple retraction leaves nothing known",
+      "observations": [
+        {"subject": "redis-cluster", "attribute": "node_count", "value": "6", "source": "slack", "learned_at": "2026-07-01"},
+        {"subject": "redis-cluster", "attribute": "node_count", "value": "6", "source": "slack", "learned_at": "2026-07-02", "op": "retract"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "redis-cluster", "attribute": "node_count", "expect": {"value": null}}
+      ]
+    },
+    {
+      "id": "S15", "category": "dependency", "name": "Dependent fact goes stale when its dependency changes",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes", "source": "standup", "learned_at": "2026-06-05", "depends_on": [{"subject": "server-a", "attribute": "python_version"}]},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "billing-worker", "attribute": "runtime_compatible", "expect": {"status": "stale"}}
+      ]
+    },
+    {
+      "id": "S16", "category": "dependency", "name": "Stale cascades through two levels",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes", "source": "standup", "learned_at": "2026-06-05", "depends_on": [{"subject": "server-a", "attribute": "python_version"}]},
+        {"subject": "billing-worker", "attribute": "release_status", "value": "verified", "source": "standup", "learned_at": "2026-06-06", "depends_on": [{"subject": "billing-worker", "attribute": "runtime_compatible"}]},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "billing-worker", "attribute": "release_status", "expect": {"status": "stale"}},
+        {"type": "believed_at", "subject": "billing-worker", "attribute": "release_status", "at": "2026-07-01", "expect": {"value": "verified", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S17", "category": "dependency", "name": "Re-confirmation clears staleness",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes", "source": "standup", "learned_at": "2026-06-05", "depends_on": [{"subject": "server-a", "attribute": "python_version"}]},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes", "source": "standup", "learned_at": "2026-07-16"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "billing-worker", "attribute": "runtime_compatible", "expect": {"value": "yes", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S18", "category": "temporal", "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "observations": [
+        {"subject": "ci", "attribute": "runner_count", "value": "4", "source": "standup", "learned_at": "2026-06-01"},
+        {"subject": "ci", "attribute": "runner_count", "value": "8", "source": "standup", "learned_at": "2026-09-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "ci", "attribute": "runner_count", "expect": {"value": "8"}},
+        {"type": "as_of", "subject": "ci", "attribute": "runner_count", "when": "2026-07-01", "expect": {"value": "4"}}
+      ]
+    },
+    {
+      "id": "S19", "category": "dispute", "name": "Same-week disagreement between equally trusted people",
+      "observations": [
+        {"subject": "ci", "attribute": "runner_count", "value": "4", "source": "standup", "learned_at": "2026-06-01"},
+        {"subject": "ci", "attribute": "runner_count", "value": "6", "source": "standup", "learned_at": "2026-06-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "ci", "attribute": "runner_count", "expect": {"status": "disputed", "values": ["4", "6"]}}
+      ]
+    },
+    {
+      "id": "S20", "category": "trust", "name": "Weak source claiming a change triggers a question",
+      "observations": [
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "15", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "16", "source": "wiki-draft", "learned_at": "2026-07-03", "valid_from": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "postgres_version", "expect": {"status": "disputed", "values": ["15", "16"]}}
+      ]
+    },
+    {
+      "id": "S21", "category": "temporal", "name": "Confirming history leaves the present alone",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "runbook", "learned_at": "2026-08-01", "valid_from": "2026-06-10", "valid_to": "2026-07-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12"}},
+        {"type": "as_of", "subject": "server-a", "attribute": "python_version", "when": "2026-06-15", "expect": {"value": "3.10"}}
+      ]
+    },
+    {
+      "id": "S22", "category": "replay", "name": "Three upgrades: replay belief and valid time separately",
+      "observations": [
+        {"subject": "k8s-cluster", "attribute": "kubernetes_version", "value": "1.28", "source": "cmdb", "learned_at": "2026-01-10"},
+        {"subject": "k8s-cluster", "attribute": "kubernetes_version", "value": "1.29", "source": "deploy-log", "learned_at": "2026-04-03", "valid_from": "2026-04-01"},
+        {"subject": "k8s-cluster", "attribute": "kubernetes_version", "value": "1.30", "source": "deploy-log", "learned_at": "2026-08-05", "valid_from": "2026-08-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "k8s-cluster", "attribute": "kubernetes_version", "expect": {"value": "1.30"}},
+        {"type": "believed_at", "subject": "k8s-cluster", "attribute": "kubernetes_version", "at": "2026-05-01", "expect": {"value": "1.29"}},
+        {"type": "as_of", "subject": "k8s-cluster", "attribute": "kubernetes_version", "when": "2026-02-01", "expect": {"value": "1.28"}}
+      ]
+    },
+    {
+      "id": "S23", "category": "replay", "name": "Bitemporal: what we believed vs what was true",
+      "observations": [
+        {"subject": "payments-api", "attribute": "deploy_tool", "value": "argo", "source": "standup", "learned_at": "2026-06-01"},
+        {"subject": "payments-api", "attribute": "deploy_tool", "value": "flux", "source": "cmdb", "learned_at": "2026-06-10"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "payments-api", "attribute": "deploy_tool", "at": "2026-06-05", "expect": {"value": "argo"}},
+        {"type": "believed_at", "subject": "payments-api", "attribute": "deploy_tool", "at": "2026-06-12", "expect": {"value": "flux"}},
+        {"type": "as_of", "subject": "payments-api", "attribute": "deploy_tool", "when": "2026-06-05", "expect": {"value": "flux"}}
+      ]
+    },
+    {
+      "id": "S24", "category": "dispute", "name": "Three-way disagreement",
+      "observations": [
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Friday", "source": "standup", "learned_at": "2026-07-20"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Thursday", "source": "slack", "learned_at": "2026-07-21"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Wednesday", "source": "vendor-email", "learned_at": "2026-07-22"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "release", "attribute": "deploy_freeze_day", "expect": {"status": "disputed", "values": ["friday", "thursday", "wednesday"]}}
+      ]
+    },
+    {
+      "id": "S25", "category": "dispute", "name": "An authoritative source settles a dispute",
+      "observations": [
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Friday", "source": "standup", "learned_at": "2026-07-20"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Thursday", "source": "slack", "learned_at": "2026-07-21"},
+        {"subject": "release", "attribute": "deploy_freeze_day", "value": "Wednesday", "source": "cmdb", "learned_at": "2026-07-22"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "release", "attribute": "deploy_freeze_day", "expect": {"value": "wednesday", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S26", "category": "trust", "name": "Hedged claim does not overturn a plain statement",
+      "observations": [
+        {"subject": "checkout-service", "attribute": "owner", "value": "team-payments", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "checkout-service", "attribute": "owner", "value": "team-platform", "source": "standup", "learned_at": "2026-07-02", "certainty": 0.4, "quote": "I think platform owns checkout now?"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "checkout-service", "attribute": "owner", "expect": {"value": "team-payments"}}
+      ]
+    },
+    {
+      "id": "S27", "category": "retraction", "name": "Weak source cannot retract someone else's strong claim",
+      "observations": [
+        {"subject": "payments-db", "attribute": "backup_schedule", "value": "hourly", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "backup_schedule", "value": "hourly", "source": "slack", "learned_at": "2026-07-02", "op": "retract"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "backup_schedule", "expect": {"value": "hourly"}}
+      ]
+    }
+  ]
+}

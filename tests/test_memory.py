@@ -1,0 +1,146 @@
+"""Integration tests: the memory end to end against SQLite."""
+
+import pytest
+
+from memorymesh import MemoryMesh
+
+
+@pytest.fixture
+def m():
+    mem = MemoryMesh()
+    for name, trust in {"cmdb": 0.95, "deploy-log": 0.9, "runbook": 0.85, "standup": 0.7,
+                        "slack": 0.5, "wiki": 0.3}.items():
+        mem.set_trust(name, trust)
+    return mem
+
+
+def python_upgrade(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    return m.ingest({"subject": "Server A", "attribute": "python", "value": "Python 3.12",
+                     "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"})
+
+
+def test_problem_statement_example(m):
+    r = python_upgrade(m)
+    assert r["action"] == "replace"
+    now = m.current("server-a", "python_version")
+    assert now["value"] == "Python 3.12" and now["status"] == "current"
+    assert m.as_of("server-a", "python_version", "2026-07-01")["value"] == "3.10"
+    assert m.as_of("server-a", "python_version", "2026-07-01")["status"] == "historical"
+    # Before the deploy log arrived, the agent believed 3.10 - even for 13 July.
+    assert m.believed_at("server-a", "python_version", "2026-07-13")["value"] == "3.10"
+    assert m.believed_at("server-a", "python_version", "2026-07-13", valid_at="2026-07-13")["value"] == "3.10"
+    # Today we know 13 July was already 3.12.
+    assert m.as_of("server-a", "python_version", "2026-07-13")["value"] == "Python 3.12"
+    statuses = {h["value"]: h["status"] for h in now["history"]}
+    assert statuses == {"3.10": "historical", "Python 3.12": "current"}
+
+
+def test_beliefs_are_versioned_never_edited(m):
+    python_upgrade(m)
+    rows = m.store.rows_for_slot_all_versions("server-a", "python_version")
+    b1 = [r for r in rows if r.belief_id == "b1"]
+    assert [r.version for r in b1] == [1, 2]
+    assert b1[0].status.value == "current" and b1[0].retired_at == "2026-07-14T00:00:00"
+    assert b1[1].status.value == "historical" and b1[1].retired_at is None
+    assert b1[0].value == b1[1].value  # version 1 kept its original content
+
+
+def test_stale_cascade_and_revalidation(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb",
+              "learned_at": "2026-06-01"})
+    m.ingest({"subject": "worker", "attribute": "compatible", "value": "yes", "source": "standup",
+              "learned_at": "2026-06-02", "depends_on": [{"subject": "server-a", "attribute": "python_version"}]})
+    m.ingest({"subject": "worker", "attribute": "release", "value": "verified", "source": "standup",
+              "learned_at": "2026-06-03", "depends_on": [{"subject": "worker", "attribute": "compatible"}]})
+    r = m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "deploy-log",
+                  "learned_at": "2026-07-14", "valid_from": "2026-07-12"})
+    assert len(r["stale"]) == 2
+    assert m.current("worker", "compatible")["status"] == "stale"
+    assert m.current("worker", "release")["status"] == "stale"
+    m.ingest({"subject": "worker", "attribute": "compatible", "value": "yes", "source": "standup",
+              "learned_at": "2026-07-15"})
+    assert m.current("worker", "compatible")["status"] == "current"
+    assert m.current("worker", "release")["status"] == "stale"  # still needs its own re-check
+
+
+def test_dependency_cycle_does_not_loop(m):
+    m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-01",
+              "depends_on": [{"subject": "b", "attribute": "y"}]})
+    m.ingest({"subject": "b", "attribute": "y", "value": "1", "source": "cmdb", "learned_at": "2026-06-01",
+              "depends_on": [{"subject": "a", "attribute": "x"}]})
+    r = m.ingest({"subject": "b", "attribute": "y", "value": "2", "source": "cmdb", "learned_at": "2026-06-02",
+                  "valid_from": "2026-06-02"})
+    assert r["stale"] == ["b1"]
+
+
+def test_dispute_question_and_user_resolution(m):
+    m.ingest({"subject": "release", "attribute": "freeze", "value": "Friday", "source": "standup", "learned_at": "2026-07-20"})
+    r = m.ingest({"subject": "release", "attribute": "freeze", "value": "Thursday", "source": "slack", "learned_at": "2026-07-21"})
+    assert r["action"] == "dispute" and r["question_id"]
+    ans = m.current("release", "freeze")
+    assert ans["status"] == "disputed" and ans["value"] is None and ans["question"]
+    q = m.questions("open")[0]
+    thursday = next(o["belief_id"] for o in q["options"] if o["value"] == "Thursday")
+    m.resolve_question(q["id"], thursday, mode="correct", at="2026-07-22")
+    assert m.current("release", "freeze")["value"] == "Thursday"
+    assert m.questions("open") == []
+    trust = {s["name"]: s["trust"] for s in m.sources()}
+    assert trust["slack"] == pytest.approx(0.55) and trust["standup"] == pytest.approx(0.65)
+
+
+def test_context_aware_retrieval(m):
+    m.ingest({"subject": "db", "attribute": "region", "value": "us-east-1", "context": "prod", "source": "cmdb", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "db", "attribute": "region", "value": "eu-west-1", "context": "staging", "source": "cmdb", "learned_at": "2026-06-02"})
+    assert m.current("db", "region", "prod")["value"] == "us-east-1"
+    assert m.current("db", "region")["status"] == "context_dependent"
+    m.ingest({"subject": "svc", "attribute": "log_level", "value": "info", "source": "runbook", "learned_at": "2026-06-03"})
+    fallback = m.current("svc", "log_level", "prod")
+    assert fallback["value"] == "info" and "global" in fallback["note"]
+
+
+def test_recall_finds_slot_by_keywords(m):
+    python_upgrade(m)
+    res = m.recall("what python does server a run?")
+    assert res and res[0]["attribute_norm"] == "python_version"
+    past = m.recall("server a python", at="2026-07-01")
+    assert past[0]["value"] == "3.10"
+
+
+def test_transaction_time_must_move_forward(m):
+    m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
+    with pytest.raises(ValueError):
+        m.ingest({"subject": "a", "attribute": "x", "value": "2", "source": "cmdb", "learned_at": "2026-06-01"})
+
+
+def test_unknown_source_gets_default_trust(m):
+    m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "mystery", "learned_at": "2026-06-05"})
+    assert {s["name"]: s["trust"] for s in m.sources()}["mystery"] == 0.5
+
+
+def test_snapshot_replays_graph(m):
+    python_upgrade(m)
+    before = m.snapshot("2026-07-01")
+    after = m.snapshot()
+    assert {n["status"] for n in before["nodes"] if n["type"] == "belief"} == {"current"}
+    assert any(e["kind"] == "supersedes" for e in after["edges"])
+    assert not any(e["kind"] == "supersedes" for e in before["edges"])
+
+
+def test_persists_to_disk(tmp_path):
+    db = str(tmp_path / "mm.db")
+    m1 = MemoryMesh(db)
+    m1.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
+    m1.store.conn.close()
+    assert MemoryMesh(db).current("a", "x")["value"] == "1"
+
+
+def test_demo_loads_and_tells_its_story():
+    from memorymesh.demo import load_demo
+    m = MemoryMesh()
+    actions = {r["action"] for r in load_demo(m)}
+    assert {"add", "reinforce", "replace", "modify", "coexist", "historical", "reject", "dispute",
+            "retract", "resolve"} <= actions
+    assert m.current("db-vendor", "support_tier")["status"] == "disputed"
+    assert m.current("billing-worker", "release_status")["status"] == "stale"

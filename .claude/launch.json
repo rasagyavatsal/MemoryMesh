@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "memorymesh",
+      "runtimeExecutable": ".venv/bin/uvicorn",
+      "runtimeArgs": ["memorymesh.api:app", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

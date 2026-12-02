@@ -1,0 +1,94 @@
+"""API smoke tests, eval regression, and extraction with a fake Claude client (no network)."""
+
+import os
+from types import SimpleNamespace
+
+os.environ["MEMORYMESH_DB"] = ":memory:"  # must be set before the API module is imported
+
+import pytest
+from fastapi.testclient import TestClient
+
+from memorymesh.api import app
+from memorymesh.evaluation import run
+from memorymesh.extract import Extraction, ExtractedFact, ExtractionError, extract_facts
+
+client = TestClient(app)
+
+
+def test_api_end_to_end():
+    assert client.post("/api/reset?demo=true").status_code == 200
+    r = client.get("/api/current", params={"subject": "server-a", "attribute": "python_version"}).json()
+    assert r["value"] == "3.12"
+    r = client.get("/api/believed_at", params={"subject": "server-a", "attribute": "python_version",
+                                                "at": "2026-07-01"}).json()
+    assert r["value"] == "3.10"
+    g = client.get("/api/graph").json()
+    assert g["nodes"] and g["counts"]["disputed"] >= 1
+    qs = client.get("/api/questions", params={"status": "open"}).json()
+    assert len(qs) == 1
+    silver = next(o["belief_id"] for o in qs[0]["options"] if o["value"] == "Silver")
+    res = client.post(f"/api/questions/{qs[0]['id']}/resolve", json={"belief_id": silver, "mode": "changed"})
+    assert res.status_code == 200
+    r = client.get("/api/current", params={"subject": "db-vendor", "attribute": "support_tier"}).json()
+    assert r["value"] == "Silver"
+    hist = {h["value"]: h["status"] for h in r["history"]}
+    assert hist["Gold"] == "historical"
+
+
+def test_api_ingest_and_validation():
+    client.post("/api/reset?demo=false")
+    r = client.post("/api/observations", json={"subject": "x", "attribute": "y", "value": "1", "source": "user"})
+    assert r.status_code == 200 and r.json()["action"] == "add"
+    bad = client.post("/api/observations", json={"subject": "x", "attribute": "y", "source": "user"})
+    assert bad.status_code == 400
+
+
+def test_eval_memorymesh_beats_baselines():
+    res = run()
+    assert res["n_scenarios"] >= 20
+    mm = res["totals"]["MemoryMesh"]["accuracy"]
+    assert mm == 1.0
+    assert mm > res["totals"]["Latest-write-wins"]["accuracy"]
+    assert mm > res["totals"]["Append-only"]["accuracy"]
+
+
+class FakeClient:
+    """Stands in for anthropic.Anthropic(); records the request it was given."""
+
+    def __init__(self, response):
+        self.response, self.kwargs = response, None
+        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self._parse))
+
+    def _parse(self, **kwargs):
+        self.kwargs = kwargs
+        return self.response
+
+
+def test_extract_facts_uses_structured_output():
+    parsed = Extraction(facts=[ExtractedFact(
+        subject="server-a", attribute="python_version", value="3.13", context="", valid_from="2026-11-24",
+        valid_to=None, certainty=1.0, op="assert", quote="moved to 3.13", depends_on=[])])
+    fake = FakeClient(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+    facts = extract_facts("Ops: server-a moved to 3.13 last Tuesday.", "2026-12-01",
+                          {"subjects": ["server-a"], "attributes": ["python_version"]}, client=fake)
+    assert facts[0]["value"] == "3.13" and facts[0]["depends_on"] == []
+    assert fake.kwargs["model"] == "claude-opus-5-5"
+    assert fake.kwargs["output_format"] is Extraction
+    assert "server-a" in fake.kwargs["messages"][0]["content"]
+
+
+def test_extract_facts_handles_refusal():
+    fake = FakeClient(SimpleNamespace(stop_reason="refusal", parsed_output=None))
+    with pytest.raises(ExtractionError):
+        extract_facts("text", client=fake)
+
+
+def test_concurrent_reads_are_safe():
+    # The UI fires parallel requests; they share one SQLite connection.
+    from concurrent.futures import ThreadPoolExecutor
+    client.post("/api/reset?demo=true")
+    urls = ["/api/graph", "/api/log", "/api/timeline", "/api/questions",
+            "/api/slot?subject=server-a&attribute=python_version", "/api/graph?at=2026-07-01"] * 25
+    with ThreadPoolExecutor(12) as ex:
+        codes = list(ex.map(lambda u: client.get(u).status_code, urls))
+    assert set(codes) == {200}

@@ -1,0 +1,138 @@
+{
+  "title": "Orbit Payments - platform team notes, June to September 2026",
+  "description": "A realistic, deliberately conflicting stream of notes from an engineering team. Each note keeps its original text (used as provenance, and as input for Claude extraction) plus the structured facts it contains, so the demo works without an API key.",
+  "sources": {
+    "cmdb":         {"trust": 0.95, "description": "Configuration database, auto-synced from infrastructure"},
+    "pagerduty":    {"trust": 0.95, "description": "On-call schedule"},
+    "deploy-log":   {"trust": 0.90, "description": "CI/CD deployment log"},
+    "runbook":      {"trust": 0.85, "description": "Reviewed team runbook"},
+    "standup":      {"trust": 0.70, "description": "Daily stand-up minutes"},
+    "vendor-email": {"trust": 0.60, "description": "Emails from vendors"},
+    "slack":        {"trust": 0.50, "description": "#eng-chat messages"},
+    "wiki-draft":   {"trust": 0.30, "description": "Unreviewed wiki drafts"}
+  },
+  "notes": [
+    {"date": "2026-06-01T09:00:00", "source": "cmdb",
+     "text": "server-a: os=Ubuntu 22.04, python=3.10",
+     "facts": [
+       {"subject": "server-a", "attribute": "os", "value": "Ubuntu 22.04"},
+       {"subject": "server-a", "attribute": "python_version", "value": "3.10"}]},
+
+    {"date": "2026-06-02T09:00:00", "source": "cmdb",
+     "text": "payments-db: engine=postgres 15, region(prod)=us-east-1",
+     "facts": [
+       {"subject": "payments-db", "attribute": "postgres_version", "value": "15"},
+       {"subject": "payments-db", "attribute": "primary_region", "value": "us-east-1", "context": "prod"}]},
+
+    {"date": "2026-06-03T11:00:00", "source": "runbook",
+     "text": "The staging copy of payments-db lives in eu-west-1.",
+     "facts": [
+       {"subject": "payments-db", "attribute": "primary_region", "value": "eu-west-1", "context": "staging"}]},
+
+    {"date": "2026-06-04T10:15:00", "source": "standup",
+     "text": "Priya: billing-worker is compatible with server-a's Python runtime, and release 2.4 is verified on it.",
+     "facts": [
+       {"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes",
+        "depends_on": [{"subject": "server-a", "attribute": "python_version"}]},
+       {"subject": "billing-worker", "attribute": "release_status", "value": "2.4 verified",
+        "depends_on": [{"subject": "billing-worker", "attribute": "runtime_compatible"}]}]},
+
+    {"date": "2026-06-05T08:00:00", "source": "pagerduty",
+     "text": "Platform team primary on-call this week: Ravi.",
+     "facts": [{"subject": "platform-team", "attribute": "on_call", "value": "Ravi"}]},
+
+    {"date": "2026-06-06T14:30:00", "source": "slack",
+     "text": "Dana's on call for platform this week, ping her for the DB stuff",
+     "facts": [{"subject": "platform-team", "attribute": "on_call", "value": "Dana"}]},
+
+    {"date": "2026-06-08T10:15:00", "source": "standup",
+     "text": "Reminder from Marco: deploy freeze is on Friday.",
+     "facts": [{"subject": "release", "attribute": "deploy_freeze_day", "value": "Friday"}]},
+
+    {"date": "2026-06-09T16:40:00", "source": "slack",
+     "text": "pretty sure the deploy freeze is Thursday, not Friday",
+     "facts": [{"subject": "release", "attribute": "deploy_freeze_day", "value": "Thursday"}]},
+
+    {"date": "2026-06-10T12:00:00", "source": "wiki-draft",
+     "text": "Connecting to payments-db: use port 5433.",
+     "facts": [{"subject": "payments-db", "attribute": "port", "value": "5433"}]},
+
+    {"date": "2026-06-11T09:00:00", "source": "cmdb",
+     "text": "payments-db: port=5432",
+     "facts": [{"subject": "payments-db", "attribute": "port", "value": "5432"}]},
+
+    {"date": "2026-06-12T15:00:00", "source": "runbook",
+     "text": "Deploy freeze: Fridays from 14:00 UTC. No production deploys after that.",
+     "facts": [{"subject": "release", "attribute": "deploy_freeze_day", "value": "Fri"}]},
+
+    {"date": "2026-06-15T09:00:00", "source": "cmdb",
+     "text": "payments-db: engine=postgres 15.4",
+     "facts": [{"subject": "payments-db", "attribute": "postgres_version", "value": "15.4"}]},
+
+    {"date": "2026-06-20T10:15:00", "source": "standup",
+     "text": "CI has 4 runners; queue times are fine.",
+     "facts": [{"subject": "ci", "attribute": "runner_count", "value": "4"}]},
+
+    {"date": "2026-07-02T09:00:00", "source": "cmdb",
+     "text": "api-gateway: proxy=envoy",
+     "facts": [{"subject": "api-gateway", "attribute": "proxy", "value": "envoy"}]},
+
+    {"date": "2026-07-14T07:30:00", "source": "deploy-log",
+     "text": "server-a: upgraded Python 3.10 -> 3.12 (deployed 2026-07-12)",
+     "facts": [{"subject": "server-a", "attribute": "python_version", "value": "3.12", "valid_from": "2026-07-12"}]},
+
+    {"date": "2026-07-15T10:15:00", "source": "standup",
+     "text": "checkout-service logs at info level; staging is set to debug while we chase the retry bug.",
+     "facts": [
+       {"subject": "checkout-service", "attribute": "log_level", "value": "info"},
+       {"subject": "checkout-service", "attribute": "log_level", "value": "debug", "context": "staging"}]},
+
+    {"date": "2026-07-20T18:00:00", "source": "wiki-draft",
+     "text": "payments-db was upgraded to Postgres 16 on July 18.",
+     "facts": [{"subject": "payments-db", "attribute": "postgres_version", "value": "16", "valid_from": "2026-07-18"}]},
+
+    {"date": "2026-07-22T09:00:00", "source": "cmdb",
+     "text": "payments-db: engine=postgres 15.4",
+     "facts": [{"subject": "payments-db", "attribute": "postgres_version", "value": "15.4"}]},
+
+    {"date": "2026-08-03T11:00:00", "source": "runbook",
+     "text": "History: until the 1 July cut-over, api-gateway ran nginx.",
+     "facts": [{"subject": "api-gateway", "attribute": "proxy", "value": "nginx", "valid_to": "2026-07-01"}]},
+
+    {"date": "2026-08-05T10:15:00", "source": "standup",
+     "text": "Priya re-tested billing-worker on Python 3.12: still compatible. Release sign-off needs redoing.",
+     "facts": [{"subject": "billing-worker", "attribute": "runtime_compatible", "value": "yes",
+                "depends_on": [{"subject": "server-a", "attribute": "python_version"}]}]},
+
+    {"date": "2026-08-20T13:00:00", "source": "slack",
+     "text": "redis-cluster has 6 nodes now",
+     "facts": [{"subject": "redis-cluster", "attribute": "node_count", "value": "6"}]},
+
+    {"date": "2026-08-21T09:30:00", "source": "slack",
+     "text": "ignore me about redis, I was looking at staging. staging has 6 nodes, prod is still 3.",
+     "facts": [
+       {"subject": "redis-cluster", "attribute": "node_count", "value": "6", "op": "retract"},
+       {"subject": "redis-cluster", "attribute": "node_count", "value": "3"},
+       {"subject": "redis-cluster", "attribute": "node_count", "value": "6", "context": "staging"}]},
+
+    {"date": "2026-09-01T10:15:00", "source": "standup",
+     "text": "CI is at 8 runners now.",
+     "facts": [{"subject": "ci", "attribute": "runner_count", "value": "8"}]},
+
+    {"date": "2026-09-03T10:15:00", "source": "standup",
+     "text": "checkout-service is owned by team-payments.",
+     "facts": [{"subject": "checkout-service", "attribute": "owner", "value": "team-payments"}]},
+
+    {"date": "2026-09-04T10:15:00", "source": "standup",
+     "text": "Leo: I think platform owns checkout now? not sure",
+     "facts": [{"subject": "checkout-service", "attribute": "owner", "value": "team-platform", "certainty": 0.4}]},
+
+    {"date": "2026-09-10T16:00:00", "source": "vendor-email",
+     "text": "Hi team, confirming your database support plan is the Gold tier.",
+     "facts": [{"subject": "db-vendor", "attribute": "support_tier", "value": "Gold"}]},
+
+    {"date": "2026-09-11T11:20:00", "source": "slack",
+     "text": "fyi we downgraded to Silver support at renewal, finance confirmed",
+     "facts": [{"subject": "db-vendor", "attribute": "support_tier", "value": "Silver"}]}
+  ]
+}

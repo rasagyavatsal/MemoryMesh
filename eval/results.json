@@ -1,0 +1,1446 @@
+{
+  "n_scenarios": 27,
+  "n_queries": 43,
+  "totals": {
+    "MemoryMesh": {
+      "correct": 43,
+      "total": 43,
+      "accuracy": 1.0
+    },
+    "Latest-write-wins": {
+      "correct": 23,
+      "total": 43,
+      "accuracy": 0.535
+    },
+    "Append-only": {
+      "correct": 8,
+      "total": 43,
+      "accuracy": 0.186
+    }
+  },
+  "scenarios_fully_correct": {
+    "MemoryMesh": 27,
+    "Latest-write-wins": 9,
+    "Append-only": 4
+  },
+  "by_category": {
+    "basic": {
+      "MemoryMesh": {
+        "correct": 2,
+        "total": 2
+      },
+      "Latest-write-wins": {
+        "correct": 2,
+        "total": 2
+      },
+      "Append-only": {
+        "correct": 2,
+        "total": 2
+      }
+    },
+    "temporal": {
+      "MemoryMesh": {
+        "correct": 10,
+        "total": 10
+      },
+      "Latest-write-wins": {
+        "correct": 5,
+        "total": 10
+      },
+      "Append-only": {
+        "correct": 1,
+        "total": 10
+      }
+    },
+    "trust": {
+      "MemoryMesh": {
+        "correct": 6,
+        "total": 6
+      },
+      "Latest-write-wins": {
+        "correct": 3,
+        "total": 6
+      },
+      "Append-only": {
+        "correct": 1,
+        "total": 6
+      }
+    },
+    "dispute": {
+      "MemoryMesh": {
+        "correct": 5,
+        "total": 5
+      },
+      "Latest-write-wins": {
+        "correct": 2,
+        "total": 5
+      },
+      "Append-only": {
+        "correct": 0,
+        "total": 5
+      }
+    },
+    "refinement": {
+      "MemoryMesh": {
+        "correct": 2,
+        "total": 2
+      },
+      "Latest-write-wins": {
+        "correct": 1,
+        "total": 2
+      },
+      "Append-only": {
+        "correct": 0,
+        "total": 2
+      }
+    },
+    "context": {
+      "MemoryMesh": {
+        "correct": 5,
+        "total": 5
+      },
+      "Latest-write-wins": {
+        "correct": 2,
+        "total": 5
+      },
+      "Append-only": {
+        "correct": 0,
+        "total": 5
+      }
+    },
+    "retraction": {
+      "MemoryMesh": {
+        "correct": 3,
+        "total": 3
+      },
+      "Latest-write-wins": {
+        "correct": 1,
+        "total": 3
+      },
+      "Append-only": {
+        "correct": 1,
+        "total": 3
+      }
+    },
+    "dependency": {
+      "MemoryMesh": {
+        "correct": 4,
+        "total": 4
+      },
+      "Latest-write-wins": {
+        "correct": 2,
+        "total": 4
+      },
+      "Append-only": {
+        "correct": 2,
+        "total": 4
+      }
+    },
+    "replay": {
+      "MemoryMesh": {
+        "correct": 6,
+        "total": 6
+      },
+      "Latest-write-wins": {
+        "correct": 5,
+        "total": 6
+      },
+      "Append-only": {
+        "correct": 1,
+        "total": 6
+      }
+    }
+  },
+  "details": [
+    {
+      "scenario": "S01",
+      "name": "Single fact",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S01",
+      "name": "Single fact",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S01",
+      "name": "Single fact",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S02",
+      "name": "Reinforce via aliases (Server A / server_a / Python 3.10)",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S02",
+      "name": "Reinforce via aliases (Server A / server_a / Python 3.10)",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S02",
+      "name": "Reinforce via aliases (Server A / server_a / Python 3.10)",
+      "category": "basic",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 2,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 3,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.10', got '3.12' (values ['3.12'])"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 2,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 3,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 2,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S03",
+      "name": "Stated upgrade: Python 3.10 -> 3.12 (problem statement example)",
+      "category": "temporal",
+      "query": 3,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'envoy', got 'nginx' (values ['nginx'])"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'historical', got 'current'"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'envoy', got None (values ['envoy', 'nginx'])"
+    },
+    {
+      "scenario": "S04",
+      "name": "Late-arriving history does not overwrite the present",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'nginx', got None (values ['envoy', 'nginx'])"
+    },
+    {
+      "scenario": "S05",
+      "name": "Reject a low-trust contradiction",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S05",
+      "name": "Reject a low-trust contradiction",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'ravi', got 'Dana' (values ['Dana'])"
+    },
+    {
+      "scenario": "S05",
+      "name": "Reject a low-trust contradiction",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'ravi', got None (values ['Ravi', 'Dana'])"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 2,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 2,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '5432', got None (values ['5433', '5432'])"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '5432', got None (values ['5433', '5432'])"
+    },
+    {
+      "scenario": "S06",
+      "name": "High-trust correction: old value rejected, not historical",
+      "category": "trust",
+      "query": 2,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S07",
+      "name": "Equal-trust contradiction is disputed, not guessed",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S07",
+      "name": "Equal-trust contradiction is disputed, not guessed",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S07",
+      "name": "Equal-trust contradiction is disputed, not guessed",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S08",
+      "name": "Dispute settled by accumulating evidence",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S08",
+      "name": "Dispute settled by accumulating evidence",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S08",
+      "name": "Dispute settled by accumulating evidence",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'friday', got None (values ['Friday', 'Thursday', 'Fri'])"
+    },
+    {
+      "scenario": "S09",
+      "name": "More specific value modifies the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S09",
+      "name": "More specific value modifies the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S09",
+      "name": "More specific value modifies the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12.4', got None (values ['3.12', '3.12.4'])"
+    },
+    {
+      "scenario": "S10",
+      "name": "Less specific claim does not erase detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S10",
+      "name": "Less specific claim does not erase detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.12.4', got 'Python 3.12' (values ['Python 3.12'])"
+    },
+    {
+      "scenario": "S10",
+      "name": "Less specific claim does not erase detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12.4', got None (values ['3.12.4', 'Python 3.12'])"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'us-east-1', got 'eu-west-1' (values ['eu-west-1'])"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'context_dependent', got 'current'"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'us-east-1', got None (values ['us-east-1', 'eu-west-1'])"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'eu-west-1', got None (values ['us-east-1', 'eu-west-1'])"
+    },
+    {
+      "scenario": "S11",
+      "name": "Different environments coexist",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'context_dependent', got 'current'"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'info', got 'debug' (values ['debug'])"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'info', got None (values ['info', 'debug'])"
+    },
+    {
+      "scenario": "S12",
+      "name": "Context falls back to the global value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'debug', got None (values ['info', 'debug'])"
+    },
+    {
+      "scenario": "S13",
+      "name": "Retracting a change restores the previous value",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S13",
+      "name": "Retracting a change restores the previous value",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.10', got None (values [])"
+    },
+    {
+      "scenario": "S13",
+      "name": "Retracting a change restores the previous value",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S14",
+      "name": "Simple retraction leaves nothing known",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S14",
+      "name": "Simple retraction leaves nothing known",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S14",
+      "name": "Simple retraction leaves nothing known",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected nothing, got ['6']"
+    },
+    {
+      "scenario": "S15",
+      "name": "Dependent fact goes stale when its dependency changes",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S15",
+      "name": "Dependent fact goes stale when its dependency changes",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'stale', got 'current'"
+    },
+    {
+      "scenario": "S15",
+      "name": "Dependent fact goes stale when its dependency changes",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'stale', got 'current'"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 1,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'stale', got 'current'"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'stale', got 'current'"
+    },
+    {
+      "scenario": "S16",
+      "name": "Stale cascades through two levels",
+      "category": "dependency",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S17",
+      "name": "Re-confirmation clears staleness",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S17",
+      "name": "Re-confirmation clears staleness",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S17",
+      "name": "Re-confirmation clears staleness",
+      "category": "dependency",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '4', got '8' (values ['8'])"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '8', got None (values ['4', '8'])"
+    },
+    {
+      "scenario": "S18",
+      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '4', got None (values ['4', '8'])"
+    },
+    {
+      "scenario": "S19",
+      "name": "Same-week disagreement between equally trusted people",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S19",
+      "name": "Same-week disagreement between equally trusted people",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S19",
+      "name": "Same-week disagreement between equally trusted people",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S20",
+      "name": "Weak source claiming a change triggers a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S20",
+      "name": "Weak source claiming a change triggers a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S20",
+      "name": "Weak source claiming a change triggers a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.12', got '3.10' (values ['3.10'])"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S21",
+      "name": "Confirming history leaves the present alone",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '1.28', got '1.30' (values ['1.30'])"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '1.30', got None (values ['1.28', '1.29', '1.30'])"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '1.29', got None (values ['1.28', '1.29'])"
+    },
+    {
+      "scenario": "S22",
+      "name": "Three upgrades: replay belief and valid time separately",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '1.28', got None (values ['1.28', '1.29', '1.30'])"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 0,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'flux', got None (values ['argo', 'flux'])"
+    },
+    {
+      "scenario": "S23",
+      "name": "Bitemporal: what we believed vs what was true",
+      "category": "replay",
+      "query": 2,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'flux', got None (values ['argo', 'flux'])"
+    },
+    {
+      "scenario": "S24",
+      "name": "Three-way disagreement",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S24",
+      "name": "Three-way disagreement",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S24",
+      "name": "Three-way disagreement",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S25",
+      "name": "An authoritative source settles a dispute",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S25",
+      "name": "An authoritative source settles a dispute",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S25",
+      "name": "An authoritative source settles a dispute",
+      "category": "dispute",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'wednesday', got None (values ['Friday', 'Thursday', 'Wednesday'])"
+    },
+    {
+      "scenario": "S26",
+      "name": "Hedged claim does not overturn a plain statement",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S26",
+      "name": "Hedged claim does not overturn a plain statement",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'team-payments', got 'team-platform' (values ['team-platform'])"
+    },
+    {
+      "scenario": "S26",
+      "name": "Hedged claim does not overturn a plain statement",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'team-payments', got None (values ['team-payments', 'team-platform'])"
+    },
+    {
+      "scenario": "S27",
+      "name": "Weak source cannot retract someone else's strong claim",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S27",
+      "name": "Weak source cannot retract someone else's strong claim",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'hourly', got None (values [])"
+    },
+    {
+      "scenario": "S27",
+      "name": "Weak source cannot retract someone else's strong claim",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    }
+  ]
+}

@@ -1,0 +1,413 @@
+"""The conflict engine: decides what a new observation does to memory.
+
+``decide()`` is a *pure function*. It takes the new observation and the
+beliefs already in the same (subject, attribute) slot, and returns a
+``Decision``: a description of which beliefs to version, with which status,
+which links to write, and why. It does no I/O, which keeps every rule
+unit-testable and lets the memory apply decisions atomically.
+
+Rules, in the order they are checked
+------------------------------------
+1. ``op == "retract"``                       -> RETRACT (and restore what it had superseded)
+2. no belief in the same context             -> ADD, or COEXIST if other contexts exist
+3. the claim is about a closed past period   -> HISTORICAL (or reinforce/contest that history)
+4. same value as a live belief               -> REINFORCE (may re-validate STALE, may settle a DISPUTE)
+5. a less specific form of a live value      -> REINFORCE (consistent, keep the detail)
+6. a more specific form of a live value      -> MODIFY
+7. live beliefs are already disputed         -> join the DISPUTE / REJECT / settle by authority
+8. a different value. Is it a *change* or a *contradiction*?
+   change if: the source states a later valid_from, or the existing belief is
+   STALE, or the existing belief has not been confirmed for ``freshness_days``
+       -> REPLACE (old -> historical)  unless the new source is much weaker -> DISPUTE
+   otherwise both describe the same time, so trust decides:
+       new much stronger -> REPLACE as correction (old -> rejected, it was never true)
+       new much weaker   -> REJECT
+       close             -> DISPUTE and open a question
+
+"Much stronger/weaker" means a confidence gap of at least ``trust_margin``.
+Confidence = source trust x the source's own certainty; repeated independent
+confirmations combine with noisy-OR (see ``noisy_or``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status,
+                     days_between)
+from .normalize import refines
+
+NEW = "__new__"  # placeholder for the belief the decision creates
+
+
+@dataclass
+class EngineConfig:
+    trust_margin: float = 0.25   # confidence gap needed to overrule instead of dispute
+    freshness_days: float = 14   # older unconfirmed beliefs are assumed to have changed
+
+
+@dataclass
+class NewBelief:
+    status: Status
+    valid_from: Optional[str]
+    valid_to: Optional[str]
+
+
+@dataclass
+class VersionChange:
+    """Write a new version of an existing belief. ``None`` fields are carried over."""
+    belief_id: str
+    reason: str
+    status: Optional[Status] = None
+    value: Optional[str] = None
+    value_norm: Optional[str] = None
+    valid_from: Optional[str] = None
+    valid_to: Optional[str] = None
+    clear_valid_to: bool = False
+    add_source: bool = False     # append this observation to the belief's sources
+
+
+@dataclass
+class Decision:
+    action: Action
+    reason: str
+    new_belief: Optional[NewBelief] = None
+    changes: list[VersionChange] = field(default_factory=list)
+    # (kind, from_belief, to_belief, reason); NEW stands for the created belief.
+    links: list[tuple[LinkKind, str, str, str]] = field(default_factory=list)
+    open_question: Optional[str] = None      # text of the question to ask
+    close_question: Optional[str] = None     # resolution text, if this settles a dispute
+    slot_changed: bool = False               # the slot's answer changed -> cascade to dependents
+    target: Optional[str] = None             # main existing belief acted on
+
+
+def noisy_or(*confidences: float) -> float:
+    """Combine independent confirmations: 1 - prod(1 - c).
+
+    Two 0.5 sources give 0.75. Agreement raises confidence, but never past 1,
+    and a single weak source cannot reach the level of a strong one.
+    """
+    p = 1.0
+    for c in confidences:
+        p *= (1.0 - max(0.0, min(1.0, c)))
+    return round(1.0 - p, 4)
+
+
+def _overlaps(a_from, a_to, b_from, b_to) -> bool:
+    """Do half-open valid-time intervals [from, to) overlap? None = unbounded."""
+    lo_ok = a_to is None or b_from is None or b_from < a_to
+    hi_ok = b_to is None or a_from is None or a_from < b_to
+    return lo_ok and hi_ok
+
+
+def _label(b: Belief) -> str:
+    return f"'{b.value}' ({b.belief_id}, conf {b.confidence:.2f})"
+
+
+def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = EngineConfig()) -> Decision:
+    """Decide what ``obs`` does, given the active beliefs in its (subject, attribute) slot."""
+    if obs.op == "retract":
+        return _retract(obs, candidates, cfg)
+
+    same_ctx = [c for c in candidates if c.context == obs.context and c.status != Status.REJECTED]
+    other_ctx = [c for c in candidates if c.context != obs.context and c.status in LIVE_STATUSES]
+
+    # Rule 2: nothing to conflict with in this context.
+    if not same_ctx:
+        nb = NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to)
+        if obs.valid_to and obs.valid_to <= obs.learned_at:
+            nb.status = Status.HISTORICAL
+        if other_ctx:
+            ctxs = ", ".join(sorted({c.context or "global" for c in other_ctx}))
+            return Decision(
+                Action.COEXIST,
+                f"Different context '{obs.context or 'global'}' from existing values ({ctxs}); "
+                f"both hold, each in its own context.",
+                new_belief=nb,
+                links=[(LinkKind.COEXISTS, NEW, c.belief_id, "different context") for c in other_ctx[:4]])
+        return Decision(Action.ADD, "First claim for this subject/attribute/context.", new_belief=nb)
+
+    live = [c for c in same_ctx if c.status in LIVE_STATUSES]
+    past = [c for c in same_ctx if c.status == Status.HISTORICAL]
+
+    # Rule 3: the observation describes an earlier period.
+    if _is_about_past(obs, live):
+        return _historical(obs, live, past, cfg)
+
+    # Only history is known: this is the new current value.
+    if not live:
+        latest = max(past, key=lambda b: b.valid_to or "", default=None)
+        links = [(LinkKind.SUPERSEDES, NEW, latest.belief_id, "follows historical value")] if latest else []
+        return Decision(Action.ADD, "Only historical values were known; this becomes the current value.",
+                        new_belief=NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to),
+                        links=links, slot_changed=True)
+
+    # Rule 4: same value -> reinforce.
+    match = next((c for c in live if c.value_norm == obs.value_norm), None)
+    if match:
+        return _reinforce(obs, match, live, cfg)
+
+    # Rule 5: less specific than what we know ("3.12" when we hold "3.12.4"): consistent.
+    finer = next((c for c in live if refines(c.value_norm, obs.value_norm)), None)
+    if finer:
+        d = _reinforce(obs, finer, live, cfg)
+        d.reason = (f"'{obs.value}' is a less specific form of {_label(finer)}; consistent, "
+                    f"so it is kept and gains a source. " + d.reason)
+        return d
+
+    # Rule 6: more specific ("3.12.4" when we hold "3.12") -> modify.
+    coarser = next((c for c in live if refines(obs.value_norm, c.value_norm)
+                    and c.status != Status.DISPUTED), None)
+    if coarser:
+        return Decision(
+            Action.MODIFY,
+            f"'{obs.value}' is a more specific form of {_label(coarser)}; same fact, more detail, "
+            f"so a new version of the belief carries the refined value.",
+            changes=[VersionChange(coarser.belief_id, f"Refined from '{coarser.value}' to '{obs.value}'.",
+                                   status=Status.CURRENT, value=obs.value, value_norm=obs.value_norm,
+                                   add_source=True)],
+            links=[(LinkKind.REFINES, coarser.belief_id, coarser.belief_id,
+                    f"v{coarser.version + 1} refines v{coarser.version}")],
+            target=coarser.belief_id)
+
+    # Rule 7: there is already an open dispute in this slot.
+    disputed = [c for c in live if c.status == Status.DISPUTED]
+    if disputed:
+        return _join_dispute(obs, disputed, cfg)
+
+    # Rule 8: a different value. Change over time, or contradiction?
+    top = max(live, key=lambda b: b.confidence)
+    return _conflict(obs, top, cfg)
+
+
+# ---------------------------------------------------------------------------
+# Individual rules
+# ---------------------------------------------------------------------------
+
+def _is_about_past(obs: Observation, live: list[Belief]) -> bool:
+    if obs.valid_to and obs.valid_to <= obs.learned_at:
+        return True  # "until March, X was Y" - a closed period
+    if obs.valid_from_explicit and live and obs.valid_from:
+        # The source dates the fact *before* every live belief started.
+        return all(c.valid_from and obs.valid_from < c.valid_from for c in live)
+    return False
+
+
+def _historical(obs: Observation, live: list[Belief], past: list[Belief], cfg: EngineConfig) -> Decision:
+    # Same value as a live belief, dated earlier: the live belief simply started earlier.
+    for c in live:
+        if c.value_norm == obs.value_norm and (obs.valid_to is None or (c.valid_from and obs.valid_to >= c.valid_from)):
+            d = _reinforce(obs, c, live, cfg)
+            d.reason = f"Confirms {_label(c)} and shows it already held from {obs.valid_from}. " + d.reason
+            return d
+
+    overlapping = [h for h in past if _overlaps(h.valid_from, h.valid_to, obs.valid_from, obs.valid_to)]
+    same = next((h for h in overlapping if h.value_norm == obs.value_norm), None)
+    if same:
+        return Decision(Action.REINFORCE, f"Confirms historical belief {_label(same)} for that period.",
+                        changes=[VersionChange(same.belief_id, "Historical value re-confirmed.",
+                                               add_source=True)],
+                        target=same.belief_id)
+    clash = next((h for h in overlapping if h.value_norm != obs.value_norm), None)
+    if clash:
+        return _same_time_conflict(obs, clash, cfg, about_past=True)
+
+    starts = [c.valid_from for c in live if c.valid_from]
+    valid_to = obs.valid_to or (min(starts) if starts else None)
+    successor = min(live, key=lambda c: c.valid_from or "", default=None)
+    links = [(LinkKind.SUPERSEDES, successor.belief_id, NEW, "later value")] if successor else []
+    when = f"{obs.valid_from or '?'} to {valid_to or '?'}"
+    return Decision(Action.HISTORICAL,
+                    f"Describes an earlier period ({when}); stored as history without touching the "
+                    f"current value.",
+                    new_belief=NewBelief(Status.HISTORICAL, obs.valid_from, valid_to), links=links)
+
+
+def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfig) -> Decision:
+    new_conf = noisy_or(c.confidence, obs.confidence)
+    earlier = obs.valid_from if (obs.valid_from_explicit and obs.valid_from and c.valid_from
+                                 and obs.valid_from < c.valid_from) else None
+    change = VersionChange(c.belief_id, f"Confirmed by {obs.source}; confidence {c.confidence:.2f} -> {new_conf:.2f}.",
+                           add_source=True, valid_from=earlier)
+
+    if c.status == Status.STALE:
+        change.status = Status.CURRENT
+        change.reason = f"Re-confirmed by {obs.source} after a dependency changed; no longer stale."
+        return Decision(Action.REINFORCE, change.reason, changes=[change], target=c.belief_id)
+
+    if c.status == Status.DISPUTED:
+        rivals = [d for d in live if d.status == Status.DISPUTED and d.belief_id != c.belief_id]
+        best_rival = max((d.confidence for d in rivals), default=0.0)
+        if new_conf - best_rival >= cfg.trust_margin:
+            # Enough independent evidence has accumulated to settle the question.
+            change.status = Status.CURRENT
+            change.reason = f"Dispute settled by accumulated evidence (conf {new_conf:.2f} vs {best_rival:.2f})."
+            changes = [change] + [
+                VersionChange(r.belief_id, f"Lost dispute to '{c.value}' ({new_conf:.2f} vs {r.confidence:.2f}).",
+                              status=Status.REJECTED) for r in rivals]
+            return Decision(Action.RESOLVE,
+                            f"{obs.source} confirms '{c.value}'; combined confidence {new_conf:.2f} now beats "
+                            f"the alternative ({best_rival:.2f}) by the trust margin, so the dispute is settled.",
+                            changes=changes, close_question=f"auto: evidence favoured '{c.value}'",
+                            slot_changed=True, target=c.belief_id)
+        change.reason = f"Supports one side of an open dispute (conf {new_conf:.2f} vs {best_rival:.2f}); still unresolved."
+        return Decision(Action.REINFORCE, change.reason, changes=[change], target=c.belief_id)
+
+    return Decision(Action.REINFORCE, f"Same value as {_label(c)}; added {obs.source} as a source.",
+                    changes=[change], target=c.belief_id)
+
+
+def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
+    stated_change = bool(obs.valid_from_explicit and obs.valid_from and top.valid_from
+                         and obs.valid_from > top.valid_from)
+    gap_days = days_between(top.last_confirmed, obs.learned_at)
+    inferred_change = gap_days > cfg.freshness_days
+    stale = top.status == Status.STALE
+
+    if stated_change or inferred_change or stale:
+        if not stale and top.confidence - obs.confidence >= cfg.trust_margin:
+            # A much weaker source claims something changed. Plausible, but not
+            # enough to overwrite a well-supported belief on its own: ask.
+            return _dispute(obs, [top],
+                            f"{obs.source} (conf {obs.confidence:.2f}) claims a change from {_label(top)}, "
+                            f"but it is much less trusted; asking instead of applying it.")
+        if stated_change:
+            why = f"{obs.source} states the value changed on {obs.valid_from}"
+        elif stale:
+            why = f"existing value was stale (a dependency changed)"
+        else:
+            why = (f"existing value was last confirmed {gap_days:.0f} days earlier "
+                   f"(> {cfg.freshness_days:g}-day freshness window), so this is treated as a change "
+                   f"that happened between {top.last_confirmed[:10]} and {obs.learned_at[:10]}")
+        return Decision(
+            Action.REPLACE,
+            f"Replaces {_label(top)} with '{obs.value}': {why}. The old value is kept as historical.",
+            new_belief=NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to),
+            changes=[VersionChange(top.belief_id, f"Superseded by '{obs.value}' from {obs.valid_from}.",
+                                   status=Status.HISTORICAL, valid_to=obs.valid_from)],
+            links=[(LinkKind.SUPERSEDES, NEW, top.belief_id, why)],
+            slot_changed=True, target=top.belief_id)
+
+    return _same_time_conflict(obs, top, cfg)
+
+
+def _same_time_conflict(obs: Observation, existing: Belief, cfg: EngineConfig,
+                        about_past: bool = False) -> Decision:
+    """Both claims describe the same time, so they cannot both be true. Trust decides."""
+    gap = obs.confidence - existing.confidence
+    period = "the same period" if about_past else "the same time"
+    if gap >= cfg.trust_margin:
+        return Decision(
+            Action.REPLACE,
+            f"Correction: '{obs.value}' from {obs.source} (conf {obs.confidence:.2f}) contradicts "
+            f"{_label(existing)} about {period} and is much more trusted. The old value is marked "
+            f"rejected, not historical, because it was never true.",
+            # A correction says the old value was never true, so unless the source
+            # dates its claim, the corrected value covers the old belief's period.
+            new_belief=NewBelief(Status.HISTORICAL if about_past else Status.CURRENT,
+                                 obs.valid_from if obs.valid_from_explicit else existing.valid_from,
+                                 obs.valid_to or existing.valid_to),
+            changes=[VersionChange(existing.belief_id,
+                                   f"Corrected by more trusted {obs.source} ('{obs.value}').",
+                                   status=Status.REJECTED)],
+            links=[(LinkKind.SUPERSEDES, NEW, existing.belief_id, "correction"),
+                   (LinkKind.CONTRADICTS, NEW, existing.belief_id, "same time, different value")],
+            slot_changed=not about_past, target=existing.belief_id)
+    if gap <= -cfg.trust_margin:
+        return Decision(
+            Action.REJECT,
+            f"'{obs.value}' from {obs.source} (conf {obs.confidence:.2f}) contradicts {_label(existing)} "
+            f"about {period}, and the existing belief is much more trusted. Stored as rejected "
+            f"for provenance.",
+            new_belief=NewBelief(Status.REJECTED, obs.valid_from, obs.valid_to),
+            links=[(LinkKind.CONTRADICTS, NEW, existing.belief_id, "outweighed")],
+            target=existing.belief_id)
+    if about_past:
+        # Equal-trust disagreement about history: keep both as historical claims,
+        # link them as contradicting, and ask. Point-in-time queries will report the conflict.
+        return Decision(
+            Action.DISPUTE,
+            f"'{obs.value}' and {_label(existing)} disagree about {period} with similar trust; both kept, "
+            f"question raised.",
+            new_belief=NewBelief(Status.HISTORICAL, obs.valid_from, obs.valid_to),
+            links=[(LinkKind.CONTRADICTS, NEW, existing.belief_id, "same period, similar trust")],
+            open_question=_question_text(obs, [existing], past=True), target=existing.belief_id)
+    return _dispute(obs, [existing],
+                    f"'{obs.value}' from {obs.source} (conf {obs.confidence:.2f}) contradicts "
+                    f"{_label(existing)} about the same time, and neither is clearly more trusted.")
+
+
+def _dispute(obs: Observation, rivals: list[Belief], reason: str) -> Decision:
+    return Decision(
+        Action.DISPUTE, reason + " Marked disputed; a question was opened instead of guessing.",
+        new_belief=NewBelief(Status.DISPUTED, obs.valid_from, obs.valid_to),
+        changes=[VersionChange(r.belief_id, f"Disputed by {obs.source} ('{obs.value}').",
+                               status=Status.DISPUTED) for r in rivals if r.status != Status.DISPUTED],
+        links=[(LinkKind.CONTRADICTS, NEW, r.belief_id, "unresolved") for r in rivals],
+        open_question=_question_text(obs, rivals), slot_changed=True,
+        target=rivals[0].belief_id if rivals else None)
+
+
+def _join_dispute(obs: Observation, disputed: list[Belief], cfg: EngineConfig) -> Decision:
+    strongest = max(disputed, key=lambda b: b.confidence)
+    if strongest.confidence - obs.confidence >= cfg.trust_margin:
+        return Decision(Action.REJECT,
+                        f"'{obs.value}' from {obs.source} is much weaker than the claims already in dispute; rejected.",
+                        new_belief=NewBelief(Status.REJECTED, obs.valid_from, obs.valid_to),
+                        links=[(LinkKind.CONTRADICTS, NEW, strongest.belief_id, "outweighed")],
+                        target=strongest.belief_id)
+    if obs.confidence - strongest.confidence >= cfg.trust_margin:
+        return Decision(
+            Action.RESOLVE,
+            f"{obs.source} (conf {obs.confidence:.2f}) is much more trusted than every side of the open "
+            f"dispute; its value '{obs.value}' settles it and the disputed claims are rejected.",
+            new_belief=NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to),
+            changes=[VersionChange(d.belief_id, f"Overruled by more trusted {obs.source}.",
+                                   status=Status.REJECTED) for d in disputed],
+            links=[(LinkKind.SUPERSEDES, NEW, d.belief_id, "settles dispute") for d in disputed],
+            close_question=f"auto: settled by {obs.source}", slot_changed=True)
+    return _dispute(obs, disputed,
+                    f"'{obs.value}' from {obs.source} adds a further competing value to an open dispute.")
+
+
+def _retract(obs: Observation, candidates: list[Belief], cfg: EngineConfig) -> Decision:
+    live = [c for c in candidates if c.context == obs.context and c.status in LIVE_STATUSES]
+    targets = [c for c in live if obs.value is None or c.value_norm == obs.value_norm]
+    if not targets:
+        return Decision(Action.RETRACT, "Nothing matching to retract; no change.")
+
+    allowed, refused = [], []
+    for t in targets:
+        own_claim = any(s.get("source") == obs.source for s in t.sources)
+        (allowed if own_claim or t.confidence - obs.confidence < cfg.trust_margin else refused).append(t)
+    if not allowed:
+        return Decision(Action.REJECT,
+                        f"Retraction by {obs.source} refused: it did not make the claim and is much less "
+                        f"trusted than {_label(refused[0])}.", target=refused[0].belief_id)
+
+    changes, links = [], []
+    for t in allowed:
+        changes.append(VersionChange(t.belief_id, f"Retracted by {obs.source}.", status=Status.REJECTED))
+        # Restore what the retracted belief had pushed into history: if
+        # "upgraded to 3.12" is retracted, "3.10" becomes current again.
+        prev = next((h for h in candidates if h.status == Status.HISTORICAL and h.context == t.context
+                     and h.valid_to and h.valid_to == t.valid_from), None)
+        if prev and len(allowed) == 1:
+            changes.append(VersionChange(prev.belief_id,
+                                         f"Restored: the change that superseded it ('{t.value}') was retracted.",
+                                         status=Status.CURRENT, clear_valid_to=True))
+    restored = " The value it had replaced is current again." if len(changes) > len(allowed) else ""
+    return Decision(Action.RETRACT,
+                    f"{obs.source} retracted {', '.join(_label(t) for t in allowed)}; marked rejected."
+                    + restored, changes=changes, links=links, slot_changed=True,
+                    target=allowed[0].belief_id)
+
+
+def _question_text(obs: Observation, rivals: list[Belief], past: bool = False) -> str:
+    where = f" in {obs.context}" if obs.context else ""
+    options = [f"'{r.value}' ({', '.join(s['source'] for s in r.sources)})" for r in rivals]
+    options.append(f"'{obs.value}' ({obs.source})")
+    when = f" during {obs.valid_from[:10] if obs.valid_from else 'that period'}" if past else ""
+    return (f"What is the {obs.attribute} of {obs.subject}{where}{when}? "
+            f"Sources disagree: {' vs '.join(options)}.")

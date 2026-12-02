@@ -1,0 +1,155 @@
+"""Unit tests for the pure decision function and normalisation."""
+
+from memorymesh.engine import EngineConfig, decide, noisy_or
+from memorymesh.models import Action, Belief, Observation, Status
+from memorymesh.normalize import (normalize_attribute, normalize_subject, normalize_value,
+                                  refines)
+
+
+def belief(value, status=Status.CURRENT, conf=0.9, context="", valid_from="2026-06-01T00:00:00",
+           valid_to=None, source="cmdb", learned="2026-06-01T00:00:00", bid="b1"):
+    return Belief(row_id=1, belief_id=bid, version=1, subject="server-a", attribute="python_version",
+                  value=value, subject_norm="server-a", attribute_norm="python_version",
+                  value_norm=normalize_value(value, "python_version"), context=context,
+                  valid_from=valid_from, valid_to=valid_to, recorded_at=learned, retired_at=None,
+                  status=status, confidence=conf,
+                  sources=[{"source": source, "trust": conf, "certainty": 1.0, "learned_at": learned}],
+                  reason="", action="add", observation_id=1)
+
+
+def obs(value, trust=0.9, learned="2026-06-03T00:00:00", valid_from=None, valid_to=None,
+        context="", op="assert", certainty=1.0, source="other"):
+    o = Observation(subject="server-a", attribute="python_version", value=value, source=source,
+                    learned_at=learned, valid_from=valid_from or learned, valid_to=valid_to,
+                    context=context, op=op, certainty=certainty)
+    o.subject_norm, o.attribute_norm = "server-a", "python_version"
+    o.value_norm = normalize_value(value, "python_version") if value else ""
+    o.trust = trust
+    o.valid_from_explicit = valid_from is not None
+    return o
+
+
+# -- normalisation ---------------------------------------------------------
+def test_subject_and_attribute_normalisation():
+    assert normalize_subject("Server A") == normalize_subject("server_a") == "server-a"
+    assert normalize_attribute("Python") == normalize_attribute("python version") == "python_version"
+
+
+def test_values_are_tokens_not_floats():
+    assert normalize_value("Python 3.12", "python_version") == "3 12"
+    assert normalize_value("3.10", "python_version") != normalize_value("3.1", "python_version")
+    assert normalize_value("16GB", "memory") == normalize_value("16 gb", "memory")
+
+
+def test_refines():
+    assert refines("3 12 4", "3 12")
+    assert not refines("3 12", "3 12")
+    assert not refines("3 12", "3 1")
+
+
+def test_noisy_or():
+    assert noisy_or(0.5, 0.5) == 0.75
+    assert noisy_or() == 0.0
+
+
+# -- decisions ---------------------------------------------------------------
+def test_add_when_slot_empty():
+    assert decide(obs("3.10"), []).action == Action.ADD
+
+
+def test_reinforce_same_value():
+    d = decide(obs("Python 3.10"), [belief("3.10")])
+    assert d.action == Action.REINFORCE and d.changes[0].add_source
+
+
+def test_stated_change_replaces_and_keeps_history():
+    d = decide(obs("3.12", valid_from="2026-07-12T00:00:00", learned="2026-07-14T00:00:00"), [belief("3.10")])
+    assert d.action == Action.REPLACE
+    assert d.changes[0].status == Status.HISTORICAL
+    assert d.changes[0].valid_to == "2026-07-12T00:00:00"
+    assert d.slot_changed
+
+
+def test_much_weaker_contradiction_is_rejected():
+    d = decide(obs("3.11", trust=0.5), [belief("3.10", conf=0.95)])
+    assert d.action == Action.REJECT
+    assert d.new_belief.status == Status.REJECTED
+
+
+def test_much_stronger_contradiction_is_a_correction():
+    d = decide(obs("3.11", trust=0.95), [belief("3.10", conf=0.3)])
+    assert d.action == Action.REPLACE
+    assert d.changes[0].status == Status.REJECTED  # never true, so not historical
+
+
+def test_close_trust_contradiction_is_disputed_with_question():
+    d = decide(obs("3.11", trust=0.7), [belief("3.10", conf=0.8)])
+    assert d.action == Action.DISPUTE
+    assert d.open_question and "3.11" in d.open_question
+
+
+def test_weak_source_claiming_change_is_disputed():
+    d = decide(obs("3.12", trust=0.3, valid_from="2026-06-02T00:00:00"), [belief("3.10", conf=0.95)])
+    assert d.action == Action.DISPUTE
+
+
+def test_freshness_window_turns_old_contradiction_into_change():
+    cfg = EngineConfig(freshness_days=14)
+    d = decide(obs("3.12", trust=0.7, learned="2026-09-01T00:00:00"), [belief("3.10", conf=0.7)], cfg)
+    assert d.action == Action.REPLACE
+    d2 = decide(obs("3.12", trust=0.7, learned="2026-06-05T00:00:00"), [belief("3.10", conf=0.7)], cfg)
+    assert d2.action == Action.DISPUTE
+
+
+def test_more_specific_value_modifies_same_belief():
+    d = decide(obs("3.12.4"), [belief("3.12")])
+    assert d.action == Action.MODIFY
+    assert d.changes[0].belief_id == "b1" and d.changes[0].value == "3.12.4"
+
+
+def test_less_specific_value_reinforces():
+    d = decide(obs("3.12"), [belief("3.12.4")])
+    assert d.action == Action.REINFORCE
+
+
+def test_other_context_coexists():
+    d = decide(obs("3.11", context="staging"), [belief("3.10")])
+    assert d.action == Action.COEXIST
+
+
+def test_closed_past_period_is_historical():
+    d = decide(obs("3.8", valid_from="2026-01-01T00:00:00", valid_to="2026-05-01T00:00:00"), [belief("3.10")])
+    assert d.action == Action.HISTORICAL
+    assert d.new_belief.status == Status.HISTORICAL
+
+
+def test_stale_belief_is_replaced_by_new_value():
+    d = decide(obs("no", trust=0.5), [belief("yes", status=Status.STALE, conf=0.9)])
+    assert d.action == Action.REPLACE
+
+
+def test_reconfirming_stale_belief_makes_it_current():
+    d = decide(obs("3.10"), [belief("3.10", status=Status.STALE)])
+    assert d.action == Action.REINFORCE and d.changes[0].status == Status.CURRENT
+
+
+def test_evidence_settles_dispute():
+    a = belief("friday", status=Status.DISPUTED, conf=0.7, bid="b1")
+    b = belief("thursday", status=Status.DISPUTED, conf=0.5, bid="b2")
+    d = decide(obs("friday", trust=0.85), [a, b])
+    assert d.action == Action.RESOLVE
+    assert {c.belief_id: c.status for c in d.changes} == {"b1": Status.CURRENT, "b2": Status.REJECTED}
+
+
+def test_retraction_restores_superseded_value():
+    old = belief("3.10", status=Status.HISTORICAL, valid_to="2026-07-12T00:00:00", bid="b1")
+    new = belief("3.12", valid_from="2026-07-12T00:00:00", bid="b2", source="deploy-log")
+    d = decide(obs("3.12", op="retract", source="deploy-log"), [old, new])
+    assert d.action == Action.RETRACT
+    statuses = {c.belief_id: c.status for c in d.changes}
+    assert statuses == {"b2": Status.REJECTED, "b1": Status.CURRENT}
+
+
+def test_weak_source_cannot_retract_strong_claim_it_did_not_make():
+    d = decide(obs("3.10", op="retract", trust=0.3, source="slack"), [belief("3.10", conf=0.95)])
+    assert d.action == Action.REJECT

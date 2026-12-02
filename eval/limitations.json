@@ -1,0 +1,37 @@
+{
+  "description": "Known limitations: cases MemoryMesh currently gets wrong. Kept in the repo so the main eval is not mistaken for proof of perfection. Run with: python eval/run_eval.py --scenarios eval/limitations.json",
+  "sources": {"cmdb": 0.95, "deploy-log": 0.9, "standup": 0.7},
+  "scenarios": [
+    {
+      "id": "L01", "category": "matching", "name": "Unknown attribute synonym ('interpreter') splits the slot",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12"}}
+      ]
+    },
+    {
+      "id": "L02", "category": "temporal", "name": "A scheduled (future-dated) change is treated as current immediately",
+      "observations": [
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "15", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "16", "source": "deploy-log", "learned_at": "2026-07-02", "valid_from": "2026-08-01", "quote": "Upgrade to 16 scheduled for 1 Aug."}
+      ],
+      "queries": [
+        {"type": "as_of", "subject": "payments-db", "attribute": "postgres_version", "when": "2026-07-15", "expect": {"value": "15"}},
+        {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-07-03", "expect": {"value": "15"}}
+      ]
+    },
+    {
+      "id": "L03", "category": "matching", "name": "Equivalent values in different units are seen as a conflict",
+      "observations": [
+        {"subject": "server-a", "attribute": "memory", "value": "16GB", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "server-a", "attribute": "memory", "value": "16384 MB", "source": "standup", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "memory", "expect": {"value": "16GB"}}
+      ]
+    }
+  ]
+}

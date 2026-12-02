@@ -1,0 +1,604 @@
+"""MemoryMesh: the public facade.
+
+Ties the pieces together:
+
+    observation --normalise--> engine.decide() --apply--> SQLite (new versions, links,
+                                                           questions, stale cascade)
+
+and answers questions against the two timelines:
+
+    current(...)      what is true now (with context fallback, disputes and staleness flagged)
+    as_of(...)        what was true on a date (valid time, using everything known today)
+    believed_at(...)  what the agent believed at a past moment (transaction time replay)
+    recall(...)       keyword search over the memory, context-aware
+
+Every write happens inside one SQLite transaction per observation, so a
+decision and its side effects (links, questions, stale cascade) land together
+or not at all.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import re
+import threading
+from collections import defaultdict
+from typing import Iterable, Optional, Union
+
+from .engine import NEW, Decision, EngineConfig, VersionChange, decide, noisy_or
+from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, now_ts,
+                     to_ts)
+from .normalize import (normalize_attribute, normalize_context, normalize_subject,
+                        normalize_value)
+from .store import Store
+
+DEFAULT_TRUST = 0.5
+
+# When several beliefs answer a query, prefer them in this order, then by confidence.
+_STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3,
+                Status.REJECTED: 4}
+
+
+def _contains(b: Belief, when: str) -> bool:
+    """Is ``when`` inside the belief's valid-time interval [valid_from, valid_to)?"""
+    return (b.valid_from is None or b.valid_from <= when) and (b.valid_to is None or when < b.valid_to)
+
+
+def _source_conf(sources: list[dict]) -> float:
+    """Noisy-OR over *independent* sources: one source repeating itself counts once."""
+    best: dict[str, float] = {}
+    for s in sources:
+        c = s.get("trust", DEFAULT_TRUST) * s.get("certainty", 1.0)
+        best[s["source"]] = max(best.get(s["source"], 0.0), c)
+    return noisy_or(*best.values())
+
+
+def _locked(fn):
+    """Serialise a public method on the instance lock.
+
+    One SQLite connection is shared by every thread (FastAPI serves requests
+    from a thread pool), and interleaved cursors on one connection corrupt
+    each other, so reads take the same lock as writes.
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return fn(self, *args, **kwargs)
+    return wrapper
+
+
+class MemoryMesh:
+    def __init__(self, path: str = ":memory:", config: Optional[EngineConfig] = None,
+                 adjust_trust_on_resolution: bool = True):
+        self.store = Store(path)
+        self.config = config or EngineConfig()
+        self.adjust_trust_on_resolution = adjust_trust_on_resolution
+        self._lock = threading.RLock()
+
+    # ------------------------------------------------------------------ setup
+    def set_trust(self, source: str, trust: float, description: str = "") -> None:
+        if not 0.0 <= trust <= 1.0:
+            raise ValueError("trust must be in [0, 1]")
+        with self._lock:
+            self.store.set_source(source, trust, description)
+            self.store.commit()
+
+    def trust_of(self, source: str) -> float:
+        row = self.store.get_source(source)
+        if row is None:
+            self.store.set_source(source, DEFAULT_TRUST, "auto-registered (default trust)")
+            return DEFAULT_TRUST
+        return row["trust"]
+
+    def add_alias(self, kind: str, alias: str, canonical: str) -> None:
+        """Teach the memory that e.g. subject 'srv-a' means 'server-a'."""
+        if kind not in ("subject", "attribute"):
+            raise ValueError("kind must be 'subject' or 'attribute'")
+        norm = normalize_subject if kind == "subject" else normalize_attribute
+        with self._lock:
+            self.store.set_alias(kind, norm(alias), norm(canonical))
+            self.store.commit()
+
+    def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
+        s = normalize_subject(subject, self.store.aliases("subject"))
+        a = normalize_attribute(attribute, self.store.aliases("attribute")) if attribute else None
+        return s, a
+
+    # ----------------------------------------------------------------- ingest
+    def ingest(self, item: Union[dict, Observation]) -> dict:
+        """Process one observation and return what the engine decided and why."""
+        obs = Observation.from_dict(item) if isinstance(item, dict) else item
+        with self._lock:
+            try:
+                result = self._ingest(obs)
+                self.store.commit()
+                return result
+            except Exception:
+                self.store.rollback()
+                raise
+
+    def ingest_many(self, items: Iterable[Union[dict, Observation]]) -> list[dict]:
+        return [self.ingest(i) for i in items]
+
+    def retract(self, subject: str, attribute: str, value: Optional[str], source: str,
+                learned_at: Optional[str] = None, context: str = "") -> dict:
+        return self.ingest({"subject": subject, "attribute": attribute, "value": value,
+                            "source": source, "learned_at": learned_at, "context": context,
+                            "op": "retract"})
+
+    def _ingest(self, obs: Observation) -> dict:
+        learned_at = to_ts(obs.learned_at) or now_ts()
+        clock = self.store.get_meta("clock")
+        if clock and learned_at < clock:
+            # Transaction time must only move forward, otherwise "what did we
+            # believe at T" would be rewritten after the fact.
+            raise ValueError(f"observations must arrive in time order: learned_at {learned_at} "
+                             f"is earlier than the memory clock {clock}")
+        if obs.op not in ("assert", "retract"):
+            raise ValueError("op must be 'assert' or 'retract'")
+        if obs.op == "assert" and (obs.value is None or str(obs.value).strip() == ""):
+            raise ValueError("an assert needs a value")
+
+        obs.learned_at = learned_at
+        obs.subject_norm, obs.attribute_norm = self._norm_slot(obs.subject, obs.attribute)
+        obs.context = normalize_context(obs.context)
+        obs.value_norm = normalize_value(obs.value, obs.attribute_norm) if obs.value is not None else ""
+        obs.valid_from_explicit = bool(obs.valid_from)
+        obs.valid_to = to_ts(obs.valid_to)
+        # Design decision: an undated statement is taken to describe the moment it
+        # was made, so valid_from defaults to learned_at. A statement that only
+        # says when something *ended* has an unknown start (None).
+        obs.valid_from = to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
+        obs.trust = self.trust_of(obs.source)
+
+        payload = {k: v for k, v in {
+            "subject": obs.subject, "attribute": obs.attribute, "value": obs.value,
+            "context": obs.context, "source": obs.source, "learned_at": learned_at,
+            "valid_from": obs.valid_from if obs.valid_from_explicit else None,
+            "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
+            "quote": obs.quote,
+            "depends_on": [vars(d) for d in obs.depends_on],
+        }.items() if v not in (None, "", [])}
+        obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
+
+        candidates = self.store.active_rows_for_slot(obs.subject_norm, obs.attribute_norm)
+        decision = decide(obs, candidates, self.config)
+        result = self._apply(obs, decision, candidates)
+        self.store.set_meta("clock", learned_at)
+        return result
+
+    def _source_entry(self, obs: Observation) -> dict:
+        return {"source": obs.source, "trust": obs.trust, "certainty": obs.certainty,
+                "learned_at": obs.learned_at, "observation_id": obs.observation_id,
+                "quote": obs.quote}
+
+    def _apply(self, obs: Observation, d: Decision, candidates: list[Belief]) -> dict:
+        T, oid = obs.learned_at, obs.observation_id
+        src = self._source_entry(obs)
+        before = {c.belief_id: c for c in candidates}
+
+        new_id = None
+        if d.new_belief:
+            new_id = self.store.next_belief_id()
+            self.store.insert_row(
+                belief_id=new_id, version=1, subject=obs.subject, attribute=obs.attribute,
+                value=obs.value, subject_norm=obs.subject_norm, attribute_norm=obs.attribute_norm,
+                value_norm=obs.value_norm, context=obs.context,
+                valid_from=d.new_belief.valid_from, valid_to=d.new_belief.valid_to,
+                recorded_at=T, status=d.new_belief.status.value, confidence=obs.confidence,
+                sources=[src], reason=d.reason, action=d.action.value, observation_id=oid)
+
+        for ch in d.changes:
+            self._write_version(ch, T, oid, d.action.value, src)
+
+        for kind, frm, to, why in d.links:
+            frm_id = new_id if frm == NEW else frm
+            to_id = new_id if to == NEW else to
+            fv = tv = None
+            if kind == LinkKind.REFINES and frm_id in before:
+                fv, tv = before[frm_id].version + 1, before[frm_id].version
+            self.store.add_link(kind.value, frm_id, to_id, T, oid, why, fv, tv)
+
+        # The belief this observation ended up supporting gets its dependencies.
+        home = new_id or (d.target if d.action in (Action.REINFORCE, Action.MODIFY, Action.RESOLVE) else None)
+        if home and obs.depends_on:
+            for dep in obs.depends_on:
+                ds, da = self._norm_slot(dep.subject, dep.attribute)
+                self.store.add_dependency(home, ds, da, normalize_context(dep.context),
+                                          dep.subject, dep.attribute, T)
+
+        question = None
+        slot = (obs.subject_norm, obs.attribute_norm, obs.context)
+        if d.open_question:
+            rivals = [to for kind, _, to, _ in d.links if kind == LinkKind.CONTRADICTS]
+            ids = [new_id] + [r for r in rivals if r != NEW]
+            existing = self.store.open_question_for(*slot)
+            if existing:
+                merged = list(dict.fromkeys(json.loads(existing["belief_ids"]) + ids))
+                self.store.update_question(existing["id"], merged, d.open_question)
+                question = existing["id"]
+            else:
+                question = self.store.create_question(*slot, ids, d.open_question, T)
+        if d.close_question:
+            q = self.store.open_question_for(*slot)
+            if q:
+                self.store.close_question(q["id"], T, d.close_question)
+                question = q["id"]
+
+        stale: list[str] = []
+        if d.slot_changed:
+            old = before.get(d.target) if d.target else None
+            cause = f"{obs.subject}.{obs.attribute}: {d.action.value}"
+            if old and old.value != obs.value:
+                cause += f" '{old.value}' -> '{obs.value}'"
+            stale = self._cascade(obs.subject_norm, obs.attribute_norm, obs.context, T, oid, cause,
+                                  visited=set(filter(None, [new_id, d.target])))
+
+        affected = list(dict.fromkeys([c.belief_id for c in d.changes] + stale))
+        self.store.finish_observation(oid, d.action.value, d.reason, new_id or d.target, affected)
+        belief_id = new_id or d.target
+        row = self.store.active_row(belief_id) if belief_id else None
+        return {
+            "observation_id": oid,
+            "action": d.action.value,
+            "reason": d.reason,
+            "belief_id": belief_id,
+            "belief": row.to_dict() if row else None,
+            "affected": affected,
+            "stale": stale,
+            "question_id": question,
+        }
+
+    def _write_version(self, ch: VersionChange, T: str, oid: Optional[int], action: str,
+                       src: Optional[dict]) -> Optional[Belief]:
+        """Retire the belief's active row and insert version N+1 with the changes applied."""
+        old = self.store.active_row(ch.belief_id)  # always re-read: it may have changed this transaction
+        if old is None:
+            return None
+        sources = old.sources + ([src] if ch.add_source and src else [])
+        confidence = _source_conf(sources) if ch.add_source else old.confidence
+        self.store.retire_row(old.row_id, T)
+        self.store.insert_row(
+            belief_id=old.belief_id, version=old.version + 1, subject=old.subject,
+            attribute=old.attribute, value=ch.value if ch.value is not None else old.value,
+            subject_norm=old.subject_norm, attribute_norm=old.attribute_norm,
+            value_norm=ch.value_norm if ch.value_norm is not None else old.value_norm,
+            context=old.context,
+            valid_from=ch.valid_from or old.valid_from,
+            valid_to=None if ch.clear_valid_to else (ch.valid_to or old.valid_to),
+            recorded_at=T, status=(ch.status or old.status).value, confidence=confidence,
+            sources=sources, reason=ch.reason, action=action, observation_id=oid)
+        return old
+
+    def _cascade(self, s: str, a: str, ctx: str, T: str, oid: Optional[int], cause: str,
+                 visited: set) -> list[str]:
+        """Mark beliefs that depend on slot (s, a, ctx) as STALE, recursively.
+
+        A stale belief is itself a change in *its* slot, so anything depending on
+        it goes stale too. ``visited`` stops cycles (A depends on B depends on A).
+        """
+        out: list[str] = []
+        for dep_id in self.store.dependents_of(s, a, ctx):
+            if dep_id in visited:
+                continue
+            visited.add(dep_id)
+            row = self.store.active_row(dep_id)
+            if row is None or row.status != Status.CURRENT:
+                continue
+            reason = f"Stale: depends on {s}.{a}{'@' + ctx if ctx else ''}, which changed ({cause}). Needs re-confirmation."
+            self._write_version(VersionChange(dep_id, reason, status=Status.STALE), T, oid, "stale", None)
+            out.append(dep_id)
+            out += self._cascade(row.subject_norm, row.attribute_norm, row.context, T, oid,
+                                 f"{row.subject}.{row.attribute} became stale", visited)
+        return out
+
+    # -------------------------------------------------------------- disputes
+    @_locked
+    def questions(self, status: Optional[str] = None) -> list[dict]:
+        out = self.store.list_questions(status)
+        for q in out:
+            q["options"] = [r.to_dict() for r in (self.store.active_row(b) for b in q["belief_ids"]) if r]
+        return out
+
+    def resolve_question(self, qid: int, belief_id: str, mode: str = "correct",
+                         at: Optional[str] = None, note: str = "") -> dict:
+        """A person answers an open question.
+
+        mode="correct": the other values were simply wrong -> rejected.
+        mode="changed": the other values were true earlier -> historical.
+        """
+        if mode not in ("correct", "changed"):
+            raise ValueError("mode must be 'correct' or 'changed'")
+        with self._lock:
+            try:
+                q = self.store.get_question(qid)
+                if q is None or q["status"] != "open":
+                    raise ValueError(f"question {qid} is not open")
+                ids = json.loads(q["belief_ids"])
+                if belief_id not in ids:
+                    raise ValueError(f"{belief_id} is not an option of question {qid}")
+                T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
+                oid = self.store.insert_observation(
+                    {"resolve_question": qid, "chosen": belief_id, "mode": mode, "note": note},
+                    "user", T)
+                winner = self.store.active_row(belief_id)
+                keep_hist = winner.status == Status.HISTORICAL
+                self._write_version(VersionChange(
+                    belief_id, f"Chosen by user when resolving question #{qid}. {note}".strip(),
+                    status=Status.HISTORICAL if keep_hist else Status.CURRENT), T, oid, "resolve", None)
+                losers = []
+                for other in ids:
+                    if other == belief_id:
+                        continue
+                    row = self.store.active_row(other)
+                    if row is None or row.status == Status.REJECTED:
+                        continue
+                    if mode == "changed":
+                        ch = VersionChange(other, f"User resolution #{qid}: was true before '{winner.value}'.",
+                                           status=Status.HISTORICAL, valid_to=winner.valid_from)
+                    else:
+                        ch = VersionChange(other, f"User resolution #{qid}: '{winner.value}' is correct.",
+                                           status=Status.REJECTED)
+                    self._write_version(ch, T, oid, "resolve", None)
+                    losers.append(row)
+                if self.adjust_trust_on_resolution:
+                    # Light-touch trust learning: sources that were right gain a
+                    # little trust, sources that were wrong lose a little.
+                    for s in {x["source"] for x in winner.sources}:
+                        self.store.set_source(s, min(1.0, self.trust_of(s) + 0.05))
+                    if mode == "correct":
+                        for row in losers:
+                            for s in {x["source"] for x in row.sources}:
+                                self.store.set_source(s, max(0.0, self.trust_of(s) - 0.05))
+                self.store.close_question(qid, T, f"user chose {belief_id} ({mode})")
+                reason = f"Question #{qid} resolved by user: '{winner.value}' ({mode})."
+                self.store.finish_observation(oid, Action.RESOLVE.value, reason, belief_id,
+                                              [r.belief_id for r in losers])
+                self.store.set_meta("clock", T)
+                self.store.commit()
+                return {"question_id": qid, "action": "resolve", "reason": reason,
+                        "belief": self.store.active_row(belief_id).to_dict()}
+            except Exception:
+                self.store.rollback()
+                raise
+
+    # --------------------------------------------------------------- queries
+    def _pick_context(self, rows: list[Belief], context: Optional[str]) -> tuple[list[Belief], str, list[Belief]]:
+        """Context-aware selection. Returns (chosen rows, note, rows from other contexts)."""
+        if context is not None:
+            ctx = normalize_context(context)
+            exact = [r for r in rows if r.context == ctx]
+            others = [r for r in rows if r.context != ctx]
+            if exact or not ctx:
+                return exact, "", others
+            glob = [r for r in rows if r.context == ""]
+            if glob:
+                return glob, f"No value specific to '{ctx}'; using the global value.", others
+            return [], f"No value for context '{ctx}'.", others
+        glob = [r for r in rows if r.context == ""]
+        others = [r for r in rows if r.context != ""]
+        if glob:
+            return glob, "", others
+        ctxs = {r.context for r in rows}
+        if len(ctxs) == 1:
+            return rows, "", []
+        return [], "", rows  # value depends on context; caller reports alternatives
+
+    def _answer(self, subject: str, attribute: str, rows: list[Belief], context: Optional[str],
+                mode: str, extra: Optional[dict] = None) -> dict:
+        chosen, note, others = self._pick_context(rows, context)
+        s_norm, a_norm = self._norm_slot(subject, attribute)
+        ans = {"subject": subject, "attribute": attribute, "subject_norm": s_norm,
+               "attribute_norm": a_norm, "context": context, "mode": mode, "note": note}
+        ans.update(extra or {})
+        if not chosen and others:
+            ans.update(status="context_dependent", value=None,
+                       values=sorted({r.value for r in others}),
+                       note=note or "The value depends on context; specify one.",
+                       beliefs=[], alternatives=[r.to_dict() for r in others], question=None)
+            return ans
+        chosen.sort(key=lambda b: (_STATUS_RANK[b.status], -b.confidence))
+        values = list(dict.fromkeys(b.value for b in chosen))
+        norm_values = {b.value_norm for b in chosen}
+        if not chosen:
+            status = "none"
+        elif any(b.status == Status.DISPUTED for b in chosen) or len(norm_values) > 1:
+            status = "disputed"
+        else:
+            status = chosen[0].status.value
+        q = None
+        if status == "disputed" and mode == "current":
+            row = self.store.open_question_for(s_norm, a_norm, chosen[0].context)
+            q = {"id": row["id"], "question": row["question"]} if row else None
+        ans.update(
+            status=status,
+            value=None if status in ("none", "disputed") else chosen[0].value,
+            values=values,
+            confidence=chosen[0].confidence if chosen else None,
+            beliefs=[b.to_dict() for b in chosen],
+            alternatives=[r.to_dict() for r in others if r.status in LIVE_STATUSES],
+            question=q)
+        if status == "stale":
+            ans["note"] = (note + " " if note else "") + "A dependency changed; re-confirm before relying on this."
+        return ans
+
+    @_locked
+    def current(self, subject: str, attribute: str, context: Optional[str] = None) -> dict:
+        s, a = self._norm_slot(subject, attribute)
+        rows = [r for r in self.store.rows_at(None, s, a) if r.status in LIVE_STATUSES]
+        ans = self._answer(subject, attribute, rows, context, "current")
+        ans["history"] = self._slot_history(s, a)
+        return ans
+
+    @_locked
+    def as_of(self, subject: str, attribute: str, when: str, context: Optional[str] = None) -> dict:
+        """Valid time: what was true on ``when``, according to everything known now."""
+        s, a = self._norm_slot(subject, attribute)
+        w = to_ts(when)
+        rows = [r for r in self.store.rows_at(None, s, a)
+                if r.status != Status.REJECTED and _contains(r, w)]
+        return self._answer(subject, attribute, rows, context, "as_of", {"as_of": w})
+
+    @_locked
+    def believed_at(self, subject: str, attribute: str, at: str, context: Optional[str] = None,
+                    valid_at: Optional[str] = None) -> dict:
+        """Transaction time: what the memory would have answered at moment ``at``.
+
+        With ``valid_at`` it is fully bitemporal: "on ``at``, what did we think
+        was true on ``valid_at``?"
+        """
+        s, a = self._norm_slot(subject, attribute)
+        t = to_ts(at)
+        rows = self.store.rows_at(t, s, a)
+        if valid_at:
+            v = to_ts(valid_at)
+            rows = [r for r in rows if r.status != Status.REJECTED and _contains(r, v)]
+        else:
+            rows = [r for r in rows if r.status in LIVE_STATUSES]
+        return self._answer(subject, attribute, rows, context, "believed_at",
+                            {"at": t, "valid_at": to_ts(valid_at)})
+
+    @_locked
+    def subject(self, subject: str, context: Optional[str] = None) -> list[dict]:
+        """Everything currently known about a subject, one answer per attribute."""
+        s, _ = self._norm_slot(subject, None)
+        attrs = {}
+        for r in self.store.rows_at(None, s):
+            attrs.setdefault(r.attribute_norm, r.attribute)
+        return [self.current(subject, attr, context) for attr in attrs.values()]
+
+    @_locked
+    def recall(self, query: str, context: Optional[str] = None, at: Optional[str] = None,
+               limit: int = 5) -> list[dict]:
+        """Context-aware keyword retrieval. No embeddings, so it runs offline.
+
+        Scores each live slot by token overlap with the query (subject words count
+        most), boosts slots in the requested context, then answers the top slots
+        with current() - or believed_at() when replaying a past moment.
+        """
+        stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
+                "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
+        q = {t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in stop}
+        if not q:
+            return []
+        ctx = normalize_context(context) if context else None
+        slots: dict[tuple, float] = {}
+        names: dict[tuple, tuple] = {}
+        for r in self.store.rows_at(to_ts(at) if at else None):
+            if r.status not in LIVE_STATUSES:
+                continue
+            subj = set(r.subject_norm.split("-"))
+            attr = set(r.attribute_norm.split("_"))
+            val = set(r.value_norm.split())
+            score = 2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
+            if score == 0:
+                continue
+            if ctx is not None:
+                score += 1.0 if r.context == ctx else (-0.5 if r.context else 0.0)
+            key = (r.subject_norm, r.attribute_norm)
+            if score > slots.get(key, 0):
+                slots[key] = score
+                names[key] = (r.subject, r.attribute)
+        ranked = sorted(slots, key=lambda k: -slots[k])[:limit]
+        out = []
+        for key in ranked:
+            subj, attr = names[key]
+            ans = self.believed_at(subj, attr, at, context) if at else self.current(subj, attr, context)
+            ans["score"] = slots[key]
+            ans.pop("history", None)
+            out.append(ans)
+        return out
+
+    # ------------------------------------------------------ history & graph
+    def _slot_history(self, s: str, a: str) -> list[dict]:
+        """Latest version of every belief ever held in the slot (incl. rejected), oldest first."""
+        latest: dict[str, Belief] = {}
+        for r in self.store.rows_for_slot_all_versions(s, a):
+            latest[r.belief_id] = r
+        return [{"belief_id": b.belief_id, "value": b.value, "context": b.context,
+                 "status": b.status.value, "valid_from": b.valid_from, "valid_to": b.valid_to,
+                 "confidence": b.confidence, "sources": [x["source"] for x in b.sources],
+                 "reason": b.reason} for b in latest.values()]
+
+    @_locked
+    def slot_versions(self, subject: str, attribute: str) -> dict:
+        """Every version of every belief in a slot - the data for the bitemporal timeline."""
+        s, a = self._norm_slot(subject, attribute)
+        rows = self.store.rows_for_slot_all_versions(s, a)
+        ids = {r.belief_id for r in rows}
+        return {"subject": subject, "attribute": attribute, "subject_norm": s, "attribute_norm": a,
+                "versions": [r.to_dict() for r in rows],
+                "links": self.store.links_for(ids),
+                "questions": [q for q in self.store.list_questions() if q["subject_norm"] == s
+                              and q["attribute_norm"] == a]}
+
+    @_locked
+    def belief(self, belief_id: str) -> dict:
+        versions = self.store.versions(belief_id)
+        if not versions:
+            raise KeyError(belief_id)
+        return {"belief_id": belief_id, "versions": [v.to_dict() for v in versions],
+                "links": self.store.links_for([belief_id]),
+                "depends_on": self.store.dependencies_of(belief_id),
+                "dependents": [d for d in self.store.all_dependencies()
+                               if d["on_subject_norm"] == versions[-1].subject_norm
+                               and d["on_attribute_norm"] == versions[-1].attribute_norm
+                               and d["on_context"] == versions[-1].context]}
+
+    @_locked
+    def snapshot(self, at: Optional[str] = None) -> dict:
+        """The memory graph as it stood at transaction time ``at`` (None = now)."""
+        t = to_ts(at) if at else None
+        rows = self.store.rows_at(t)
+        ids = {r.belief_id for r in rows}
+        nodes, edges = [], []
+        seen_subjects = set()
+        by_slot: dict[tuple, list[Belief]] = defaultdict(list)
+        for r in rows:
+            by_slot[(r.subject_norm, r.attribute_norm, r.context)].append(r)
+            if r.subject_norm not in seen_subjects:
+                seen_subjects.add(r.subject_norm)
+                nodes.append({"id": "s:" + r.subject_norm, "type": "subject", "label": r.subject})
+            nodes.append({"id": r.belief_id, "type": "belief", "parent": "s:" + r.subject_norm,
+                          "label": f"{r.attribute}{'@' + r.context if r.context else ''}: {r.value}",
+                          "subject": r.subject, "attribute": r.attribute, "value": r.value,
+                          "context": r.context, "status": r.status.value, "confidence": r.confidence,
+                          "version": r.version, "valid_from": r.valid_from, "valid_to": r.valid_to,
+                          "recorded_at": r.recorded_at, "reason": r.reason,
+                          "sources": [x["source"] for x in r.sources]})
+            edges.append({"source": "s:" + r.subject_norm, "target": r.belief_id, "kind": "has"})
+        for l in self.store.links_for(ids, t):
+            if l["from_belief"] in ids and l["to_belief"] in ids and l["from_belief"] != l["to_belief"]:
+                edges.append({"source": l["from_belief"], "target": l["to_belief"], "kind": l["kind"],
+                              "reason": l["reason"]})
+        for d in self.store.all_dependencies(t):
+            if d["dependent_belief"] not in ids:
+                continue
+            targets = by_slot.get((d["on_subject_norm"], d["on_attribute_norm"], d["on_context"]), [])
+            live = [b for b in targets if b.status in LIVE_STATUSES] or targets[-1:]
+            for b in live:
+                edges.append({"source": d["dependent_belief"], "target": b.belief_id, "kind": "depends_on"})
+        counts = defaultdict(int)
+        for r in rows:
+            counts[r.status.value] += 1
+        questions = [q for q in self.store.list_questions()
+                     if t is None or q["created_at"] <= t]
+        for q in questions:  # show the question state as of `at`
+            if t is not None and q["resolved_at"] and q["resolved_at"] > t:
+                q["status"] = "open"
+        return {"at": t, "nodes": nodes, "edges": edges, "counts": dict(counts),
+                "questions": questions}
+
+    @_locked
+    def log(self, limit: int = 500) -> list[dict]:
+        return self.store.list_observations(limit)
+
+    @_locked
+    def timeline(self) -> list[str]:
+        """Distinct transaction times - the stops of the replay slider."""
+        return self.store.transaction_times()
+
+    @_locked
+    def sources(self) -> list[dict]:
+        return self.store.list_sources()
