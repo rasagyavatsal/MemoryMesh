@@ -19,6 +19,7 @@ or not at all.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import re
@@ -43,6 +44,25 @@ _STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.H
 def _contains(b: Belief, when: str) -> bool:
     """Is ``when`` inside the belief's valid-time interval [valid_from, valid_to)?"""
     return (b.valid_from is None or b.valid_from <= when) and (b.valid_to is None or when < b.valid_to)
+
+
+def _in_force(live: list[Belief], held: list[Belief], at: str) -> tuple[list[Belief], list[Belief]]:
+    """Split live beliefs into those in force at ``at`` and those scheduled for later.
+
+    A source can announce a change before it happens ("upgrade to 16 on 1 Aug").
+    The engine stores the new value as current from 1 Aug and closes the old one
+    on that date, so until then the old value still holds. ``held`` is every row
+    the memory held at the time; the old value is found there and reported as
+    current, since it is the one in force at ``at``.
+    """
+    scheduled = [r for r in live if r.valid_from and r.valid_from > at]
+    if not scheduled:
+        return live, []
+    later = {r.row_id for r in scheduled}
+    starts = {r.valid_from for r in scheduled}
+    superseded = [dataclasses.replace(r, status=Status.CURRENT) for r in held
+                  if r.status == Status.HISTORICAL and r.valid_to in starts and _contains(r, at)]
+    return [r for r in live if r.row_id not in later] + superseded, scheduled
 
 
 def _source_conf(sources: list[dict]) -> float:
@@ -386,11 +406,20 @@ class MemoryMesh:
         return [], "", rows  # value depends on context; caller reports alternatives
 
     def _answer(self, subject: str, attribute: str, rows: list[Belief], context: Optional[str],
-                mode: str, extra: Optional[dict] = None) -> dict:
+                mode: str, extra: Optional[dict] = None,
+                scheduled: Optional[list[Belief]] = None) -> dict:
         chosen, note, others = self._pick_context(rows, context)
         s_norm, a_norm = self._norm_slot(subject, attribute)
+        upcoming = sorted(self._pick_context(scheduled or [], context)[0], key=lambda b: b.valid_from)
+        if upcoming:
+            when = "; ".join(f"to '{b.value}' on {b.valid_from[:10]} ({', '.join(x['source'] for x in b.sources)})"
+                             for b in upcoming)
+            note = (note + " " if note else "") + f"Scheduled to change {when}."
         ans = {"subject": subject, "attribute": attribute, "subject_norm": s_norm,
-               "attribute_norm": a_norm, "context": context, "mode": mode, "note": note}
+               "attribute_norm": a_norm, "context": context, "mode": mode, "note": note,
+               "scheduled": [{"belief_id": b.belief_id, "value": b.value, "valid_from": b.valid_from,
+                              "confidence": b.confidence, "sources": [x["source"] for x in b.sources]}
+                             for b in upcoming]}
         ans.update(extra or {})
         if not chosen and others:
             ans.update(status="context_dependent", value=None,
@@ -426,8 +455,12 @@ class MemoryMesh:
     @_locked
     def current(self, subject: str, attribute: str, context: Optional[str] = None) -> dict:
         s, a = self._norm_slot(subject, attribute)
-        rows = [r for r in self.store.rows_at(None, s, a) if r.status in LIVE_STATUSES]
-        ans = self._answer(subject, attribute, rows, context, "current")
+        held = self.store.rows_at(None, s, a)
+        # Never earlier than the last observation, so data dated ahead of the
+        # wall clock (demos, tests) does not all look scheduled.
+        now = max(now_ts(), self.store.get_meta("clock") or "")
+        rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, now)
+        ans = self._answer(subject, attribute, rows, context, "current", scheduled=scheduled)
         ans["history"] = self._slot_history(s, a)
         return ans
 
@@ -450,14 +483,15 @@ class MemoryMesh:
         """
         s, a = self._norm_slot(subject, attribute)
         t = to_ts(at)
-        rows = self.store.rows_at(t, s, a)
+        held = self.store.rows_at(t, s, a)
+        scheduled: list[Belief] = []
         if valid_at:
             v = to_ts(valid_at)
-            rows = [r for r in rows if r.status != Status.REJECTED and _contains(r, v)]
+            rows = [r for r in held if r.status != Status.REJECTED and _contains(r, v)]
         else:
-            rows = [r for r in rows if r.status in LIVE_STATUSES]
+            rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, t)
         return self._answer(subject, attribute, rows, context, "believed_at",
-                            {"at": t, "valid_at": to_ts(valid_at)})
+                            {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled)
 
     @_locked
     def subject(self, subject: str, context: Optional[str] = None) -> list[dict]:

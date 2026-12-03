@@ -108,6 +108,33 @@ def test_recall_finds_slot_by_keywords(m):
     assert past[0]["value"] == "3.10"
 
 
+def scheduled_upgrade(m, year):
+    m.ingest({"subject": "payments-db", "attribute": "postgres_version", "value": "15",
+              "source": "cmdb", "learned_at": f"{year}-07-01"})
+    m.ingest({"subject": "payments-db", "attribute": "postgres_version", "value": "16",
+              "source": "deploy-log", "learned_at": f"{year}-07-02", "valid_from": f"{year}-08-01"})
+
+
+def test_scheduled_change_waits_for_its_date(m):
+    scheduled_upgrade(m, 2026)
+    before = m.believed_at("payments-db", "postgres_version", "2026-07-03")
+    assert before["value"] == "15" and before["status"] == "current"
+    assert [s["value"] for s in before["scheduled"]] == ["16"]
+    assert before["scheduled"][0]["valid_from"].startswith("2026-08-01")
+    assert "Scheduled to change to '16' on 2026-08-01 (deploy-log)" in before["note"]
+    after = m.believed_at("payments-db", "postgres_version", "2026-08-02")
+    assert after["value"] == "16" and after["scheduled"] == []
+    assert m.as_of("payments-db", "postgres_version", "2026-07-15")["value"] == "15"
+
+
+def test_current_mentions_upcoming_change(m):
+    # Dated ahead of the wall clock, so "now" is the memory's clock: before the change.
+    scheduled_upgrade(m, 2099)
+    now = m.current("payments-db", "postgres_version")
+    assert now["value"] == "15" and now["status"] == "current"
+    assert [s["value"] for s in now["scheduled"]] == ["16"]
+
+
 def test_transaction_time_must_move_forward(m):
     m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
     with pytest.raises(ValueError):
