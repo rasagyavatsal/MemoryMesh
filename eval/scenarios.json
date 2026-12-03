@@ -1,5 +1,5 @@
 {
-  "description": "Conflict scenarios for MemoryMesh. Each scenario feeds observations in time order, then asks queries with expected answers. Expectation keys: value (exact normalised value; null = nothing known), status (current|historical|disputed|stale|none|context_dependent), values (all listed values must be among the answer's values).",
+  "description": "Conflict scenarios for MemoryMesh. Each scenario feeds observations in time order, then asks queries with expected answers. Expectation keys: value (exact normalised value; null = nothing known), status (current|historical|disputed|stale|none|context_dependent), values (all listed values must be among the answer's values), scheduled (all listed values must be reported as upcoming changes).",
   "sources": {
     "cmdb": 0.95,
     "pagerduty": 0.95,
@@ -305,6 +305,18 @@
       ],
       "queries": [
         {"type": "current", "subject": "payments-db", "attribute": "backup_schedule", "expect": {"value": "hourly"}}
+      ]
+    },
+    {
+      "id": "S28", "category": "temporal", "name": "A scheduled change waits for its date and is mentioned until then",
+      "observations": [
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "15", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "16", "source": "deploy-log", "learned_at": "2026-07-02", "valid_from": "2026-08-01", "quote": "Upgrade to 16 scheduled for 1 Aug."}
+      ],
+      "queries": [
+        {"type": "as_of", "subject": "payments-db", "attribute": "postgres_version", "when": "2026-07-15", "expect": {"value": "15"}},
+        {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-07-03", "expect": {"value": "15", "scheduled": ["16"]}},
+        {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-08-02", "expect": {"value": "16"}}
       ]
     }
   ]

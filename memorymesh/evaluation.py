@@ -10,6 +10,8 @@ every key in the expectation:
 * ``status`` - e.g. ``disputed`` or ``stale``. Systems that cannot flag
   uncertainty fail these; that is the capability being measured.
 * ``values`` - every listed value must appear among the returned candidates.
+* ``scheduled`` - every listed value must be reported as an upcoming change
+  (a value announced for a later date that is not yet in force).
 
 Baselines get the same normalisation (aliases, "Python 3.12" == "3.12"), so
 the comparison isolates conflict handling.
@@ -59,6 +61,11 @@ def check(answer: dict, expect: dict, attribute: str) -> tuple[bool, str]:
         missing = {n(v) for v in expect["values"]} - {n(v) for v in got_vals}
         if missing:
             return False, f"missing candidate values {sorted(missing)}"
+    if "scheduled" in expect:
+        upcoming = [s["value"] for s in answer.get("scheduled") or []]
+        missing = {n(v) for v in expect["scheduled"]} - {n(v) for v in upcoming}
+        if missing:
+            return False, f"missing scheduled values {sorted(missing)} (scheduled {upcoming})"
     return True, "ok"
 
 

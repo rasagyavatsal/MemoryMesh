@@ -1,25 +1,25 @@
 {
-  "n_scenarios": 27,
-  "n_queries": 43,
+  "n_scenarios": 28,
+  "n_queries": 46,
   "totals": {
     "MemoryMesh": {
-      "correct": 43,
-      "total": 43,
+      "correct": 46,
+      "total": 46,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 23,
-      "total": 43,
-      "accuracy": 0.535
+      "correct": 24,
+      "total": 46,
+      "accuracy": 0.522
     },
     "Append-only": {
       "correct": 8,
-      "total": 43,
-      "accuracy": 0.186
+      "total": 46,
+      "accuracy": 0.174
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 27,
+    "MemoryMesh": 28,
     "Latest-write-wins": 9,
     "Append-only": 4
   },
@@ -40,16 +40,16 @@
     },
     "temporal": {
       "MemoryMesh": {
-        "correct": 10,
-        "total": 10
+        "correct": 13,
+        "total": 13
       },
       "Latest-write-wins": {
-        "correct": 5,
-        "total": 10
+        "correct": 6,
+        "total": 13
       },
       "Append-only": {
         "correct": 1,
-        "total": 10
+        "total": 13
       }
     },
     "trust": {
@@ -1441,6 +1441,96 @@
       "system": "Append-only",
       "ok": true,
       "why": "ok"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 0,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 2,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 0,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '15', got '16' (values ['16'])"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '15', got '16' (values ['16'])"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 2,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 0,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '15', got None (values ['15', '16'])"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '15', got None (values ['15', '16'])"
+    },
+    {
+      "scenario": "S28",
+      "name": "A scheduled change waits for its date and is mentioned until then",
+      "category": "temporal",
+      "query": 2,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '16', got None (values ['15', '16'])"
     }
   ]
 }

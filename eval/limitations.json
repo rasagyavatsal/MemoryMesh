@@ -13,17 +13,6 @@
       ]
     },
     {
-      "id": "L02", "category": "temporal", "name": "A scheduled (future-dated) change is treated as current immediately",
-      "observations": [
-        {"subject": "payments-db", "attribute": "postgres_version", "value": "15", "source": "cmdb", "learned_at": "2026-07-01"},
-        {"subject": "payments-db", "attribute": "postgres_version", "value": "16", "source": "deploy-log", "learned_at": "2026-07-02", "valid_from": "2026-08-01", "quote": "Upgrade to 16 scheduled for 1 Aug."}
-      ],
-      "queries": [
-        {"type": "as_of", "subject": "payments-db", "attribute": "postgres_version", "when": "2026-07-15", "expect": {"value": "15"}},
-        {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-07-03", "expect": {"value": "15"}}
-      ]
-    },
-    {
       "id": "L03", "category": "matching", "name": "Equivalent values in different units are seen as a conflict",
       "observations": [
         {"subject": "server-a", "attribute": "memory", "value": "16GB", "source": "standup", "learned_at": "2026-07-01"},
