@@ -135,6 +135,31 @@ def test_current_mentions_upcoming_change(m):
     assert [s["value"] for s in now["scheduled"]] == ["16"]
 
 
+@pytest.mark.parametrize("learned_at, starts", [
+    ("2026-12-02T15:58:00", "2026-12-02T15:58:00"),   # told the same day: in force by then
+    ("2026-12-05T10:00:00", "2026-12-02T23:59:59"),   # told later: in force by the end of that day
+])
+def test_bare_date_on_same_day_as_undated_value_is_a_change(m, learned_at, starts):
+    m.ingest({"subject": "moldgpt", "attribute": "location", "value": "mac", "source": "slack",
+              "learned_at": "2026-12-02T09:00:00"})
+    r = m.ingest({"subject": "moldgpt", "attribute": "location", "value": "pavilion", "source": "slack",
+                  "learned_at": learned_at, "valid_from": "2026-12-02"})
+    assert r["action"] == "replace"
+    now = m.current("moldgpt", "location")
+    assert now["value"] == "pavilion"
+    assert now["beliefs"][0]["valid_from"] == starts
+    assert m.as_of("moldgpt", "location", "2026-12-02T10:00:00")["value"] == "mac"
+
+
+def test_bare_date_on_an_earlier_day_is_still_history(m):
+    m.ingest({"subject": "moldgpt", "attribute": "location", "value": "mac", "source": "slack",
+              "learned_at": "2026-12-02T09:00:00"})
+    r = m.ingest({"subject": "moldgpt", "attribute": "location", "value": "laptop", "source": "slack",
+                  "learned_at": "2026-12-02T10:00:00", "valid_from": "2026-11-20"})
+    assert r["action"] == "historical"
+    assert m.current("moldgpt", "location")["value"] == "mac"
+
+
 def test_transaction_time_must_move_forward(m):
     m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
     with pytest.raises(ValueError):

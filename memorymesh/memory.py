@@ -28,8 +28,8 @@ from collections import defaultdict
 from typing import Iterable, Optional, Union
 
 from .engine import NEW, Decision, EngineConfig, VersionChange, decide, noisy_or
-from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, now_ts,
-                     to_ts)
+from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
+                     now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_subject,
                         normalize_value)
 from .store import Store
@@ -165,6 +165,7 @@ class MemoryMesh:
         obs.context = normalize_context(obs.context)
         obs.value_norm = normalize_value(obs.value, obs.attribute_norm) if obs.value is not None else ""
         obs.valid_from_explicit = bool(obs.valid_from)
+        obs.valid_from_day_only = obs.valid_from_explicit and is_day_only(obs.valid_from)
         obs.valid_to = to_ts(obs.valid_to)
         # Design decision: an undated statement is taken to describe the moment it
         # was made, so valid_from defaults to learned_at. A statement that only

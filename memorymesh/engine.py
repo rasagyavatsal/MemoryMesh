@@ -130,6 +130,7 @@ def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = Engin
 
     live = [c for c in same_ctx if c.status in LIVE_STATUSES]
     past = [c for c in same_ctx if c.status == Status.HISTORICAL]
+    _place_day_only_start(obs, live)
 
     # Rule 3: the observation describes an earlier period.
     if _is_about_past(obs, live):
@@ -184,6 +185,26 @@ def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = Engin
 # ---------------------------------------------------------------------------
 # Individual rules
 # ---------------------------------------------------------------------------
+
+def _place_day_only_start(obs: Observation, live: list[Belief]) -> None:
+    """Pin a bare date ("changed on 2 Dec") to a moment that respects what is already known.
+
+    A bare date is stored as midnight, but it names the whole day. If a live
+    belief started later that same day, midnight would put this claim before
+    it and file it as history, though the source is reporting a change that
+    came after. Place it after that start instead: at the moment it was
+    learned if that was the same day, otherwise at the end of the day.
+    """
+    if not (obs.valid_from_day_only and obs.valid_from):
+        return
+    day = obs.valid_from[:10]
+    later_same_day = [c.valid_from for c in live
+                      if c.valid_from and c.valid_from[:10] == day and c.valid_from > obs.valid_from]
+    if not later_same_day:
+        return
+    by = obs.learned_at if obs.learned_at and obs.learned_at[:10] == day else f"{day}T23:59:59"
+    obs.valid_from = max(max(later_same_day), by)
+
 
 def _is_about_past(obs: Observation, live: list[Belief]) -> bool:
     if obs.valid_to and obs.valid_to <= obs.learned_at:

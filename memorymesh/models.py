@@ -86,6 +86,15 @@ def to_ts(value: Any) -> Optional[str]:
     return dt.replace(microsecond=0).isoformat()
 
 
+def is_day_only(value: Any) -> bool:
+    """True for a bare date ('2026-12-02' or a ``date``), which names a whole day, not a moment."""
+    if isinstance(value, datetime):
+        return False
+    if isinstance(value, date):
+        return True
+    return isinstance(value, str) and len(value.strip()) == 10
+
+
 def now_ts() -> str:
     return datetime.now().replace(microsecond=0).isoformat()
 
@@ -124,6 +133,7 @@ class Observation:
     value_norm: str = ""
     trust: float = 0.5                      # trust of `source` at ingest time
     valid_from_explicit: bool = False       # did the source state a date, or did we assume one?
+    valid_from_day_only: bool = False       # did it give only a day, with no time of day?
     observation_id: Optional[int] = None
 
     @property
