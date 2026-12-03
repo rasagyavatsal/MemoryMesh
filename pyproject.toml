@@ -11,8 +11,12 @@ dependencies = [
     "anthropic>=2.0",
 ]
 
+[project.scripts]
+memorymesh-mcp = "memorymesh.mcp_server:main"
+
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27"]
+mcp = ["mcp>=2.3"]
+dev = ["pytest>=8", "httpx>=0.27", "mcp>=2.3"]
 
 [build-system]
 requires = ["setuptools>=68"]
