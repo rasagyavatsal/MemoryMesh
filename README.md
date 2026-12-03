@@ -53,6 +53,14 @@ I wrote these scenarios alongside the rules, so 100% shows that the rules do wha
 
 `eval/limitations.json` holds two cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two. And "16GB" and "16384 MB" look like a conflict. These and other planned improvements are tracked as GitHub issues.
 
+## How it compares
+
+The closest existing system is Graphiti, the temporal knowledge graph behind Zep. It also gives every fact two timelines and keeps a contradicted fact as history instead of deleting it. The difference is who decides: Graphiti asks an LLM whether a new fact invalidates an old one, while MemoryMesh uses fixed rules that weigh how much each source is trusted, and it asks a person when equally trusted sources disagree. Graphiti also doesn't mark the facts that depend on a changed fact as stale.
+
+Mem0, probably the best-known memory layer for agents, has an LLM choose whether each new fact adds, updates or deletes a memory. That's the same question MemoryMesh asks, but with fewer possible answers, and without history, time, or any idea of which source said what. Letta (formerly MemGPT) lets the agent edit its own memory, so whatever it writes last wins, which is the latest-write-wins baseline in the evaluation.
+
+The individual ideas are older than LLM agents. Bitemporal databases like XTDB keep the same two timelines, truth maintenance systems from 1980s AI tracked which beliefs rest on which, and research on truth discovery weighs conflicting claims by how reliable their sources are. MemoryMesh brings these together for agent memory and keeps the LLM out of the decisions.
+
 ## The demo
 
 `demo/team_notes.json` holds notes from a fictional payments team, written between June and September 2026 by eight sources ranging from the CMDB (most trusted) to unreviewed wiki drafts (least trusted). It includes a Python upgrade that makes dependent facts stale, a wiki draft corrected by the CMDB, a deadline two people disagree on until the runbook settles it, prod and staging values that both hold, a retracted claim, a hedged guess that gets rejected, and one dispute left open to answer live.
