@@ -8,3 +8,4 @@ memorymesh.db*
 *.db-shm
 .env
 .claude/settings.local.json
+CLAUDE.md
