@@ -74,13 +74,19 @@ m.current("server-a", "python_version")
 m.believed_at("server-a", "python_version", "2026-07-13")
 ```
 
+## Using it from an agent
+
+MemoryMesh also runs as an MCP server, so Claude Code, Claude Desktop or any other MCP client can use it as memory. The repo's `.mcp.json` registers it for Claude Code: install the requirements, open Claude Code in this folder and approve the `memorymesh` server. Other clients can run `python -m memorymesh.mcp_server` over stdio.
+
+The agent's facts go through the same rules as everything else, so the engine still decides every conflict, and when equally trusted sources disagree the agent gets a question to ask you instead of a value. The server reads the same `MEMORYMESH_DB` as the web UI, so the UI shows what the agent wrote. The tools are described in `memorymesh/mcp_server.py`.
+
 ## Scaling
 
 Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is enough for one agent or team, and the storage layer is plain SQL that could move to Postgres for heavier use. Recall is keyword search with no embeddings, and the UI loads the whole graph at once, which works for thousands of facts but would need paging beyond that.
 
 ## Third-party tools and AI use
 
-MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Claude never decides conflicts, and everything except free-text extraction runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
+MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Claude never decides conflicts, and everything except free-text extraction runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
 The code was written with help from Claude Code. The demo notes and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 
