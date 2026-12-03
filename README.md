@@ -47,11 +47,11 @@ The rules live in `memorymesh/engine.py`, which is the best place to start readi
 
 ## Evaluation
 
-`eval/run_eval.py` runs 27 scenarios with 43 questions against MemoryMesh and two simpler memories: one that keeps every claim, and one where the latest write wins. MemoryMesh answers all 43 correctly, the latest-write-wins memory 53.5% and the keep-everything memory 18.6%. The full breakdown by category is in `eval/results.md`.
+`eval/run_eval.py` runs 28 scenarios with 46 questions against MemoryMesh and two simpler memories: one that keeps every claim, and one where the latest write wins. MemoryMesh answers all 46 correctly, the latest-write-wins memory 52.2% and the keep-everything memory 17.4%. The full breakdown by category is in `eval/results.md`.
 
 I wrote these scenarios alongside the rules, so 100% shows that the rules do what they claim, not how well MemoryMesh does on data it hasn't seen. What the comparison does show is what the simpler designs can't do: flag disputes or stale facts, keep history, or respect context and trust.
 
-`eval/limitations.json` holds three cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two. A change scheduled for the future counts as current straight away. And "16GB" and "16384 MB" look like a conflict. These and other planned improvements are tracked as GitHub issues.
+`eval/limitations.json` holds two cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two. And "16GB" and "16384 MB" look like a conflict. These and other planned improvements are tracked as GitHub issues.
 
 ## The demo
 
