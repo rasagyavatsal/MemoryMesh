@@ -51,7 +51,7 @@ The rules live in `memorymesh/engine.py`, which is the best place to start readi
 
 I wrote these scenarios alongside the rules, so 100% shows that the rules do what they claim, not how well MemoryMesh does on data it hasn't seen. What the comparison does show is what the simpler designs can't do: flag disputes or stale facts, keep history, or respect context and trust.
 
-`eval/limitations.json` holds two cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two. And "16GB" and "16384 MB" look like a conflict. These and other planned improvements are tracked as GitHub issues.
+`eval/limitations.json` holds five cases MemoryMesh still gets wrong. A synonym it doesn't know, like "interpreter" for "python_version", splits one fact into two, and "16GB" and "16384 MB" look like a conflict. When an equally trusted source contradicts a fact more than 14 days old without giving a date, MemoryMesh assumes the value changed, though it may have been a correction, and doesn't ask. An attribute that can hold several values at once, like the services a server runs, turns each new value into a dispute. And copies of one claim count as independent sources, so enough of them can settle a dispute. These and other planned improvements are tracked as GitHub issues.
 
 ## How it compares
 
