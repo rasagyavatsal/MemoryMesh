@@ -155,9 +155,11 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         canonical: str,
     ) -> dict[str, Any]:
         """Teach the memory that two names mean the same thing, e.g. attribute
-        'interpreter' means 'python_version', so their facts are compared."""
-        _call(memory.add_alias, kind, alias, canonical)
-        return {"kind": kind, "alias": alias, "canonical": canonical}
+        'interpreter' means 'python_version', so their facts are compared.
+        Facts already stored under the alias move to the canonical name; any
+        that then disagree are marked disputed and a question is opened."""
+        result = _call(memory.add_alias, kind, alias, canonical)
+        return {"kind": kind, "alias": alias, "canonical": canonical, **result}
 
     # ----------------------------------------------------------------- reads
     @server.tool(annotations=READ_ONLY)

@@ -53,6 +53,7 @@ class Action(str, Enum):
     DISPUTE = "dispute"        # contradicts an equally trusted belief: ask, don't guess
     RETRACT = "retract"        # a source withdrew a claim
     RESOLVE = "resolve"        # a dispute was settled (by a person or by more evidence)
+    RENAME = "rename"          # an alias moved the belief to its canonical subject or attribute
 
 
 class LinkKind(str, Enum):

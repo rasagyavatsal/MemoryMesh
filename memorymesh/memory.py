@@ -111,14 +111,73 @@ class MemoryMesh:
             return DEFAULT_TRUST
         return row["trust"]
 
-    def add_alias(self, kind: str, alias: str, canonical: str) -> None:
-        """Teach the memory that e.g. subject 'srv-a' means 'server-a'."""
+    def add_alias(self, kind: str, alias: str, canonical: str) -> dict:
+        """Teach the memory that e.g. subject 'srv-a' means 'server-a'.
+
+        Facts already stored under the alias get a new version under the
+        canonical name, so they stay reachable. Where that puts two different
+        current values in one slot, both are marked disputed and a question is
+        opened, as if they had been told under the same name.
+        """
         if kind not in ("subject", "attribute"):
             raise ValueError("kind must be 'subject' or 'attribute'")
         norm = normalize_subject if kind == "subject" else normalize_attribute
+        old, new = norm(alias), norm(canonical)
         with self._lock:
-            self.store.set_alias(kind, norm(alias), norm(canonical))
-            self.store.commit()
+            try:
+                self.store.set_alias(kind, old, new)
+                moved, disputed = self._move_alias_rows(kind, old, new) if old != new else ([], [])
+                self.store.commit()
+            except Exception:
+                self.store.rollback()
+                raise
+        return {"moved": moved, "disputed": disputed}
+
+    def _move_alias_rows(self, kind: str, old: str, new: str) -> tuple[list[str], list[str]]:
+        rows = self.store.active_rows_named(kind, old)
+        self.store.rename_references(kind, old, new)
+        if not rows:
+            return [], []
+        T = max(now_ts(), self.store.get_meta("clock") or "")
+        slots: set[tuple[str, str]] = set()
+        for r in rows:
+            s = new if kind == "subject" else r.subject_norm
+            a = new if kind == "attribute" else r.attribute_norm
+            self.store.retire_row(r.row_id, T)
+            self.store.insert_row(
+                belief_id=r.belief_id, version=r.version + 1, subject=r.subject, attribute=r.attribute,
+                value=r.value, subject_norm=s, attribute_norm=a, value_norm=r.value_norm,
+                context=r.context, valid_from=r.valid_from, valid_to=r.valid_to, recorded_at=T,
+                status=r.status.value, confidence=r.confidence, sources=r.sources,
+                reason=f"Moved from '{old}' to '{new}': {kind} '{old}' is now an alias of '{new}'.",
+                action=Action.RENAME.value, observation_id=None)
+            slots.add((s, a))
+        disputed: list[str] = []
+        for s, a in sorted(slots):
+            disputed += self._dispute_merged_slot(s, a, T)
+        self.store.set_meta("clock", T)
+        return [r.belief_id for r in rows], disputed
+
+    def _dispute_merged_slot(self, s: str, a: str, T: str) -> list[str]:
+        """After a merge, current values in one context that disagree become a dispute."""
+        by_ctx: dict[str, list[Belief]] = defaultdict(list)
+        for r in self.store.active_rows_for_slot(s, a):
+            if r.status == Status.CURRENT:
+                by_ctx[r.context].append(r)
+        out: list[str] = []
+        for ctx, rivals in by_ctx.items():
+            if len({r.value_norm for r in rivals}) < 2:
+                continue
+            ids = [r.belief_id for r in rivals]
+            for r in rivals:
+                self._write_version(VersionChange(
+                    r.belief_id, "Disputed after an alias merged two names with different values.",
+                    status=Status.DISPUTED), T, None, Action.RENAME.value, None)
+            values = " vs ".join(f"'{r.value}'" for r in rivals)
+            self.store.create_question(s, a, ctx, ids, f"What is the {a} of {s}? Two names for it "
+                                       f"were merged and disagree: {values}.", T)
+            out += ids
+        return out
 
     def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
         s = normalize_subject(subject, self.store.aliases("subject"))

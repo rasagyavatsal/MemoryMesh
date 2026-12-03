@@ -160,6 +160,33 @@ def test_bare_date_on_an_earlier_day_is_still_history(m):
     assert m.current("moldgpt", "location")["value"] == "mac"
 
 
+def test_alias_moves_facts_stored_under_the_old_name(m):
+    m.ingest({"subject": "my-house", "attribute": "location", "value": "~/code/my-house",
+              "context": "pavilion", "source": "slack", "learned_at": "2026-12-02"})
+    m.ingest({"subject": "house-3d-map", "attribute": "github_repo", "value": "me/house-3d-map",
+              "source": "slack", "learned_at": "2026-12-03"})
+    r = m.add_alias("subject", "my-house", "house-3d-map")
+    assert len(r["moved"]) == 1 and r["disputed"] == []
+    for name in ("my-house", "house-3d-map"):
+        here = m.current(name, "location", context="pavilion")
+        assert here["value"] == "~/code/my-house" and here["status"] == "current"
+    assert m.current("house-3d-map", "github_repo")["value"] == "me/house-3d-map"
+    # Before the alias existed, the memory did not know the two names were one thing.
+    assert m.believed_at("house-3d-map", "location", "2026-12-02T12:00:00", context="pavilion")["value"] is None
+
+
+def test_alias_merging_different_values_opens_a_question(m):
+    m.ingest({"subject": "srv-a", "attribute": "os", "value": "debian", "source": "slack",
+              "learned_at": "2026-12-01"})
+    m.ingest({"subject": "server-a", "attribute": "os", "value": "ubuntu", "source": "slack",
+              "learned_at": "2026-12-02"})
+    r = m.add_alias("subject", "srv-a", "server-a")
+    assert len(r["disputed"]) == 2
+    now = m.current("server-a", "os")
+    assert now["status"] == "disputed" and sorted(now["values"]) == ["debian", "ubuntu"]
+    assert any(q["subject_norm"] == "server-a" for q in m.store.list_questions("open"))
+
+
 def test_transaction_time_must_move_forward(m):
     m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
     with pytest.raises(ValueError):

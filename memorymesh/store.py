@@ -205,6 +205,20 @@ class Store:
             "AND retired_at IS NULL ORDER BY row_id", (subject_norm, attribute_norm))
         return [Belief.from_row(r) for r in rows]
 
+    def active_rows_named(self, kind: str, name_norm: str) -> list[Belief]:
+        """Active rows whose subject (kind='subject') or attribute (kind='attribute') is ``name_norm``."""
+        column = {"subject": "subject_norm", "attribute": "attribute_norm"}[kind]
+        rows = self.conn.execute(
+            f"SELECT * FROM beliefs WHERE {column} = ? AND retired_at IS NULL ORDER BY row_id", (name_norm,))
+        return [Belief.from_row(r) for r in rows]
+
+    def rename_references(self, kind: str, old_norm: str, new_norm: str) -> None:
+        """Point dependencies and questions that name ``old_norm`` at ``new_norm``."""
+        dep_col = {"subject": "on_subject_norm", "attribute": "on_attribute_norm"}[kind]
+        q_col = {"subject": "subject_norm", "attribute": "attribute_norm"}[kind]
+        self.conn.execute(f"UPDATE dependencies SET {dep_col} = ? WHERE {dep_col} = ?", (new_norm, old_norm))
+        self.conn.execute(f"UPDATE questions SET {q_col} = ? WHERE {q_col} = ?", (new_norm, old_norm))
+
     def active_row(self, belief_id: str) -> Optional[Belief]:
         r = self.conn.execute(
             "SELECT * FROM beliefs WHERE belief_id = ? AND retired_at IS NULL", (belief_id,)).fetchone()
