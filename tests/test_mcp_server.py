@@ -1,0 +1,87 @@
+"""MCP server tests: an in-process MCP client calls the tools over the real protocol."""
+
+import asyncio
+
+from mcp import Client
+
+from memorymesh import MemoryMesh
+from memorymesh.demo import load_demo
+from memorymesh.mcp_server import build_server
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+async def call(server, name, **args):
+    async with Client(server) as client:
+        return await client.call_tool(name, args)
+
+
+def demo_server():
+    memory = MemoryMesh(":memory:")
+    load_demo(memory)
+    return build_server(memory)
+
+
+def test_lists_tools_with_read_only_hints():
+    async def go():
+        async with Client(build_server(MemoryMesh(":memory:"))) as client:
+            return (await client.list_tools()).tools
+    tools = {t.name: t for t in run(go())}
+    assert {"remember", "retract", "recall", "current_value", "value_on", "believed_at",
+            "describe_subject", "open_questions", "resolve_question", "list_sources",
+            "set_trust", "add_alias"} <= set(tools)
+    assert tools["recall"].annotations.read_only_hint is True
+    assert tools["remember"].annotations.read_only_hint is False
+
+
+def test_both_timelines_over_mcp():
+    server = demo_server()
+    now = run(call(server, "current_value", subject="server-a", attribute="python_version"))
+    assert not now.is_error and now.structured_content["value"] == "3.12"
+    then = run(call(server, "value_on", subject="server-a", attribute="python_version",
+                    date="2026-07-01"))
+    assert then.structured_content["value"] == "3.10"
+    believed = run(call(server, "believed_at", subject="server-a", attribute="python_version",
+                        at="2026-07-13"))
+    assert believed.structured_content["value"] == "3.10"
+    hits = run(call(server, "recall", query="server-a python"))
+    assert hits.structured_content["results"][0]["value"] == "3.12"
+
+
+def test_remember_reports_decisions_and_disputes_reach_the_user():
+    server = build_server(MemoryMesh(":memory:"))
+    first = run(call(server, "remember", subject="api", attribute="port", value="8080",
+                     source="alice", learned_at="2026-08-01"))
+    assert first.structured_content["action"] == "add"
+    again = run(call(server, "remember", subject="API", attribute="Port", value="8080",
+                     source="bob", learned_at="2026-08-02"))
+    assert again.structured_content["action"] == "reinforce"
+    clash = run(call(server, "remember", subject="api", attribute="port", value="9090",
+                     source="carol", learned_at="2026-08-02"))
+    assert clash.structured_content["action"] in ("dispute", "reject")
+
+    run(call(server, "set_trust", source="dave", trust=0.5))
+    rival = run(call(server, "remember", subject="cache", attribute="ttl", value="60",
+                     source="dave", learned_at="2026-08-03"))
+    other = run(call(server, "remember", subject="cache", attribute="ttl", value="90",
+                     source="erin", learned_at="2026-08-03"))
+    assert other.structured_content["action"] == "dispute"
+    qs = run(call(server, "open_questions")).structured_content["questions"]
+    q = next(q for q in qs if q["subject_norm"] == "cache")
+    pick = rival.structured_content["belief_id"]
+    res = run(call(server, "resolve_question", question_id=q["id"], belief_id=pick))
+    assert not res.is_error
+    now = run(call(server, "current_value", subject="cache", attribute="ttl"))
+    assert now.structured_content["value"] == "60"
+
+
+def test_bad_input_comes_back_as_a_readable_tool_error():
+    server = build_server(MemoryMesh(":memory:"))
+    run(call(server, "remember", subject="x", attribute="y", value="1", learned_at="2026-08-02"))
+    late = run(call(server, "remember", subject="x", attribute="y", value="2",
+                    learned_at="2026-08-01"))
+    assert late.is_error and "time order" in late.content[0].text
+    missing = run(call(server, "resolve_question", question_id=999, belief_id="b1"))
+    assert missing.is_error and "not open" in missing.content[0].text

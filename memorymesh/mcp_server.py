@@ -1,0 +1,225 @@
+"""MCP server: lets any MCP client (Claude Code, Claude Desktop, other agents) use MemoryMesh.
+
+    python -m memorymesh.mcp_server        # stdio transport
+
+Environment (same as the web API, so both can share one database):
+    MEMORYMESH_DB        SQLite file (default: memorymesh.db)
+    MEMORYMESH_DEMO      "1" (default) loads the demo notes when the database is empty
+
+Each tool is a thin wrapper over a ``MemoryMesh`` method. The conflict rules
+are unchanged: the agent proposes facts, the engine decides what they do to
+memory, and every result says which action it took and why.
+
+Free-text extraction (``extract.py``) is not exposed: the calling agent is
+already a language model, so it passes structured facts to ``remember``.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Annotated, Any, Literal, Optional
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field
+
+from .demo import load_demo
+from .memory import MemoryMesh
+
+INSTRUCTIONS = """MemoryMesh is a long-term memory that keeps facts about systems, people and \
+processes, and decides for itself what a new fact does to what it already knows: add, reinforce, \
+replace, refine, coexist in another context, reject, or open a question when equally trusted \
+sources disagree.
+
+How to use it:
+- Before relying on a fact from earlier work, look it up with `recall` or `current_value`.
+- When you learn a durable fact, store it with `remember`. Use short lowercase slugs for subjects \
+("server-a", "payments-db") and snake_case attributes ("python_version"); reuse names already in \
+memory (`recall` and `describe_subject` show them). Name the real source ("deploy-log", "alice", \
+"user"), and pass `valid_from` when the source says when the fact became true.
+- Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
+a question; tell the user and do not guess the answer.
+- Answers have a `status`. Treat "disputed" and "stale" values as uncertain and say so.
+- Only call `resolve_question` with the user's own answer, and only call `set_trust` or \
+`add_alias` when the user asks for it."""
+
+READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+
+Subject = Annotated[str, Field(description="Thing the fact is about, e.g. 'server-a'.")]
+Attribute = Annotated[str, Field(description="Property name in snake_case, e.g. 'python_version'.")]
+Context = Annotated[Optional[str], Field(
+    description="Scope such as 'prod' or 'staging'. Omit for the global value.")]
+
+
+class Dependency(BaseModel):
+    subject: str
+    attribute: str
+    context: str = ""
+
+
+def open_memory() -> MemoryMesh:
+    memory = MemoryMesh(os.environ.get("MEMORYMESH_DB", "memorymesh.db"))
+    if os.environ.get("MEMORYMESH_DEMO", "1") == "1" and not memory.store.subjects():
+        load_demo(memory)
+    return memory
+
+
+def _call(fn, *args, **kwargs):
+    """Turn the memory's input errors into tool errors the model can read and fix."""
+    try:
+        return fn(*args, **kwargs)
+    except (ValueError, KeyError) as e:
+        raise ToolError(str(e).strip("'\"")) from e
+
+
+def build_server(memory: MemoryMesh) -> MCPServer:
+    server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=INSTRUCTIONS,
+                       version="0.1.0")
+
+    # ---------------------------------------------------------------- writes
+    @server.tool(annotations=WRITE)
+    def remember(
+        subject: Subject,
+        attribute: Attribute,
+        value: Annotated[str, Field(description="The value as stated, e.g. '3.12'.")],
+        source: Annotated[str, Field(
+            description="Who or what said it, e.g. 'deploy-log', 'alice', 'user'. "
+                        "Trust is per source.")] = "user",
+        context: Annotated[str, Field(
+            description="Scope such as 'prod' or 'staging'; empty for a global fact.")] = "",
+        valid_from: Annotated[Optional[str], Field(
+            description="ISO date the fact became true, only if the source says so.")] = None,
+        valid_to: Annotated[Optional[str], Field(
+            description="ISO date the fact stopped being true, if known.")] = None,
+        certainty: Annotated[float, Field(
+            ge=0.0, le=1.0, description="1.0 for plain statements, lower for hedged ones.")] = 1.0,
+        quote: Annotated[str, Field(description="The text that supports the fact.")] = "",
+        depends_on: Annotated[list[Dependency], Field(
+            description="Facts this one only holds because of. When one of them changes, "
+                        "this fact is marked stale.")] = [],
+        learned_at: Annotated[Optional[str], Field(
+            description="When the memory was told; defaults to now. Only set it when "
+                        "replaying older notes, in time order.")] = None,
+    ) -> dict[str, Any]:
+        """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
+        coexists with, or is rejected by what is already known, or opens a question."""
+        return _call(memory.ingest, {
+            "subject": subject, "attribute": attribute, "value": value, "source": source,
+            "context": context, "valid_from": valid_from, "valid_to": valid_to,
+            "certainty": certainty, "quote": quote, "learned_at": learned_at,
+            "depends_on": [d.model_dump() for d in depends_on]})
+
+    @server.tool(annotations=WRITE)
+    def retract(
+        subject: Subject,
+        attribute: Attribute,
+        source: Annotated[str, Field(description="The source withdrawing its claim.")],
+        value: Annotated[Optional[str], Field(
+            description="The value being withdrawn; omit to withdraw every value "
+                        "from this source.")] = None,
+        context: Annotated[str, Field(description="Scope of the claim; empty if global.")] = "",
+    ) -> dict[str, Any]:
+        """Withdraw a claim a source made earlier ("ignore what I said about X")."""
+        return _call(memory.retract, subject, attribute, value, source, None, context)
+
+    @server.tool(annotations=WRITE)
+    def resolve_question(
+        question_id: int,
+        belief_id: Annotated[str, Field(description="The option the user chose, from "
+                                                    "`open_questions`.")],
+        mode: Annotated[Literal["correct", "changed"], Field(
+            description="'correct': the other values were wrong. 'changed': they were true "
+                        "earlier and the chosen value replaced them.")] = "correct",
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Settle an open question with the user's answer. Never answer it yourself."""
+        return _call(memory.resolve_question, question_id, belief_id, mode, None, note)
+
+    @server.tool(annotations=WRITE)
+    def set_trust(
+        source: str,
+        trust: Annotated[float, Field(ge=0.0, le=1.0)],
+        description: str = "",
+    ) -> dict[str, Any]:
+        """Set how much a source is trusted (0 to 1; unknown sources start at 0.5).
+        A gap of 0.25 or more lets the more trusted source win a conflict outright."""
+        _call(memory.set_trust, source, trust, description)
+        return {"sources": memory.sources()}
+
+    @server.tool(annotations=WRITE)
+    def add_alias(
+        kind: Literal["subject", "attribute"],
+        alias: str,
+        canonical: str,
+    ) -> dict[str, Any]:
+        """Teach the memory that two names mean the same thing, e.g. attribute
+        'interpreter' means 'python_version', so their facts are compared."""
+        _call(memory.add_alias, kind, alias, canonical)
+        return {"kind": kind, "alias": alias, "canonical": canonical}
+
+    # ----------------------------------------------------------------- reads
+    @server.tool(annotations=READ_ONLY)
+    def recall(
+        query: Annotated[str, Field(description="Keywords, e.g. 'server-a python'.")],
+        context: Context = None,
+        at: Annotated[Optional[str], Field(
+            description="Answer as the memory would have at this past moment.")] = None,
+        limit: Annotated[int, Field(ge=1, le=50)] = 5,
+    ) -> dict[str, Any]:
+        """Keyword search over memory. Returns the best-matching facts with their status."""
+        return {"results": _call(memory.recall, query, context, at, limit)}
+
+    @server.tool(annotations=READ_ONLY)
+    def current_value(subject: Subject, attribute: Attribute, context: Context = None) -> dict[str, Any]:
+        """What is true now, with disputes, stale values, scheduled changes and history."""
+        return _call(memory.current, subject, attribute, context)
+
+    @server.tool(annotations=READ_ONLY)
+    def value_on(
+        subject: Subject,
+        attribute: Attribute,
+        date: Annotated[str, Field(description="ISO date, e.g. '2026-07-01'.")],
+        context: Context = None,
+    ) -> dict[str, Any]:
+        """What was true in the world on a date, using everything known today."""
+        return _call(memory.as_of, subject, attribute, date, context)
+
+    @server.tool(annotations=READ_ONLY)
+    def believed_at(
+        subject: Subject,
+        attribute: Attribute,
+        at: Annotated[str, Field(description="The past moment to replay, as an ISO date.")],
+        context: Context = None,
+        valid_at: Annotated[Optional[str], Field(
+            description="Optional: ask what the memory, at `at`, thought was true on this "
+                        "date.")] = None,
+    ) -> dict[str, Any]:
+        """What the memory believed at a past moment, before later news arrived."""
+        return _call(memory.believed_at, subject, attribute, at, context, valid_at)
+
+    @server.tool(annotations=READ_ONLY)
+    def describe_subject(subject: Subject, context: Context = None) -> dict[str, Any]:
+        """Everything currently known about one subject, one answer per attribute."""
+        return {"subject": subject, "facts": _call(memory.subject, subject, context)}
+
+    @server.tool(annotations=READ_ONLY)
+    def open_questions() -> dict[str, Any]:
+        """Disputes waiting for a person to answer, with the competing options."""
+        return {"questions": memory.questions("open")}
+
+    @server.tool(annotations=READ_ONLY)
+    def list_sources() -> dict[str, Any]:
+        """Known sources and how much each is trusted."""
+        return {"sources": memory.sources()}
+
+    return server
+
+
+def main() -> None:
+    build_server(open_memory()).run("stdio")
+
+
+if __name__ == "__main__":
+    main()
