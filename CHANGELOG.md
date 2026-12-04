@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.11.0...v0.12.0) (2026-12-04)
+
+
+### Features
+
+* **cli:** add a freshness command to show or set attribute windows ([fe68d80](https://github.com/rasagyavatsal/MemoryMesh/commit/fe68d80742931a3b7d3228497d2e70ffb3e4340c))
+* **judge:** tell the judge each attribute's freshness window ([9045a45](https://github.com/rasagyavatsal/MemoryMesh/commit/9045a451910e89c9564c4bad5b3205534d23fa32))
+* set a freshness window per attribute ([3be7505](https://github.com/rasagyavatsal/MemoryMesh/commit/3be7505dc69dc79fe0cf0664821ce876af6f42e6)), closes [#8](https://github.com/rasagyavatsal/MemoryMesh/issues/8)
+
+
+### Documentation
+
+* describe per-attribute freshness windows in the README ([a6e5d00](https://github.com/rasagyavatsal/MemoryMesh/commit/a6e5d00a6e44dfd08f65b3297b3c9f739006b621))
+
 ## [0.11.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.10.1...v0.11.0) (2026-12-04)
 
 
