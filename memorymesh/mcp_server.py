@@ -7,7 +7,7 @@ Environment (same as the web API, so both can share one database):
     MEMORYMESH_DB        SQLite file (default: the personal memory, ~/.memorymesh/memory.db)
     MEMORYMESH_DEMO      "1" loads the demo story when the database is empty and is not the
                          personal memory (this repository's .mcp.json uses it)
-    MEMORYMESH_EMBEDDINGS  optional: "voyage" or "local" adds recall by meaning (see embeddings.py)
+    MEMORYMESH_EMBEDDINGS  optional: "local" adds recall by meaning (see embeddings.py)
 
 One memory serves every project. The server learns the project it works in
 from Claude Code (``CLAUDE_PROJECT_DIR``, else its working directory: the git

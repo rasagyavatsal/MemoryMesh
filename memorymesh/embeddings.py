@@ -8,10 +8,9 @@ query and merges the two rankings.
 
 Embeddings only help *find* facts. They never decide conflicts or match
 facts into one slot, so the rules stay deterministic and MemoryMesh still
-runs without any model. Choose a provider with ``MEMORYMESH_EMBEDDINGS``:
+runs without any model. Nothing here needs an API key: the embeddings come
+from a model on this machine. Choose one with ``MEMORYMESH_EMBEDDINGS``:
 
-    voyage   Voyage AI over HTTP; needs VOYAGE_API_KEY (model: MEMORYMESH_EMBED_MODEL,
-             default voyage-3.5)
     local    sentence-transformers on this machine, if installed (model:
              MEMORYMESH_EMBED_MODEL, default all-MiniLM-L6-v2)
     (unset)  keyword recall only
@@ -38,26 +37,6 @@ class Embedder(Protocol):
         ...
 
 
-class VoyageEmbedder:
-    URL = "https://api.voyageai.com/v1/embeddings"
-
-    def __init__(self, api_key: str, model: str = "voyage-3.5"):
-        self.api_key, self.model = api_key, model
-        self.name = f"voyage:{model}"
-
-    def embed(self, texts: Sequence[str], kind: str) -> list[list[float]]:
-        import httpx
-        out: list[list[float]] = []
-        for i in range(0, len(texts), 128):
-            r = httpx.post(self.URL, timeout=30,
-                           headers={"Authorization": f"Bearer {self.api_key}"},
-                           json={"input": list(texts[i:i + 128]), "model": self.model,
-                                 "input_type": kind})
-            r.raise_for_status()
-            out += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
-        return out
-
-
 class LocalEmbedder:
     def __init__(self, model: str = "all-MiniLM-L6-v2"):
         from sentence_transformers import SentenceTransformer
@@ -74,13 +53,6 @@ def from_env() -> Optional[Embedder]:
     model = os.environ.get("MEMORYMESH_EMBED_MODEL")
     if not choice:
         return None
-    if choice == "voyage":
-        key = os.environ.get("VOYAGE_API_KEY")
-        if not key:
-            log.warning("MEMORYMESH_EMBEDDINGS=voyage but VOYAGE_API_KEY is not set; "
-                        "using keyword recall only")
-            return None
-        return VoyageEmbedder(key, model or "voyage-3.5")
     if choice == "local":
         try:
             return LocalEmbedder(model or "all-MiniLM-L6-v2")
@@ -88,7 +60,7 @@ def from_env() -> Optional[Embedder]:
             log.warning("MEMORYMESH_EMBEDDINGS=local needs sentence-transformers; "
                         "using keyword recall only")
             return None
-    raise ValueError("MEMORYMESH_EMBEDDINGS must be 'voyage', 'local' or unset")
+    raise ValueError("MEMORYMESH_EMBEDDINGS must be 'local' or unset")
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:
