@@ -68,3 +68,92 @@ def test_with_no_memory_yet_only_the_reminder_is_shown(db, tmp_path):
     _, repo = db
     assert ask(str(tmp_path / "missing.db"), repo, "staging database") == hook.REMINDER
     assert not (tmp_path / "missing.db").exists()
+
+
+# ------------------------------------------------------------- after a Bash command
+
+def ran(db, cwd, command, stdout="", stderr="", **response):
+    event = {"cwd": cwd, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+             "tool_input": {"command": command, "description": ""},
+             "tool_response": {"stdout": stdout, "stderr": stderr, "interrupted": False,
+                               "isImage": False, **response}}
+    out = hook.tool_output(json.dumps(event), db=db)
+    if not out:
+        return ""
+    answer = json.loads(out)["hookSpecificOutput"]
+    assert answer["hookEventName"] == "PostToolUse" and "\n" not in answer["additionalContext"]
+    return answer["additionalContext"]
+
+
+BREW_INFO = """==> node: 21.7.1 → stable 22.1.0 (bottled), HEAD
+Platform built on V8 to build network applications
+Installed (on request)
+==> Installed Versions
+node 21.7.1 → 22.1.0 (2,397 files, 69.4MB) [Linked]
+==> Analytics
+build-error: 1,807 (30 days)
+"""
+
+
+@pytest.mark.parametrize("command, stdout, stderr, fact", [
+    ("python3 --version", "Python 3.13.1\n", "", "python_version = 3.13.1 for this machine"),
+    ("node -v", "v20.11.0\n", "", "node_version = 20.11.0"),
+    ("go version", "go version go1.22.1 darwin/arm64\n", "", "go_version = 1.22.1"),
+    ("java -version", "", 'openjdk version "21.0.2" 2024-01-16\nOpenJDK Runtime\n', "java_version = 21.0.2"),
+    ("brew info node", BREW_INFO, "", "node_version = 21.7.1"),
+    ("sw_vers", "ProductName:\tmacOS\nProductVersion:\t14.4.1\n", "", "macos_version = 14.4.1"),
+    ("git config --global user.email", "me@example.com\n", "", "git_user_email = me@example.com"),
+    ("uv run python --version", "Python 3.11.9\n", "", "python_version = 3.11.9 for this project's"),
+    ("python3 --version && node -v", "Python 3.13.1\nv20.11.0\n", "", "node_version = 20.11.0"),
+])
+def test_output_that_states_a_lasting_fact_gets_a_suggestion(db, command, stdout, stderr, fact):
+    path, repo = db
+    text = ran(path, repo, command, stdout, stderr)
+    assert text.startswith("MemoryMesh:") and fact in text
+    assert 'source "terminal", origin "tool"' in text
+    assert ('scope "global"' in text) == ("this machine" in text)
+
+
+@pytest.mark.parametrize("command, stdout, stderr", [
+    ("ls", "README.md\nmemorymesh\n", ""),
+    ("pytest -q", "120 passed in 3.2s\n", ""),
+    ("cat VERSION", "3.12.4\n", ""),
+    ("echo 3.12", "3.12\n", ""),
+    ("python -v", "import _frozen_importlib # frozen\n", ""),
+    ("python --version", "", "zsh: command not found: python\n"),
+    ("python --version | head -1", "Python 3.13.1\n", ""),
+    ("python3 --version && node -v", "Python 3.13.1\n", ""),
+    ("brew info wget", "==> wget: stable 1.25.0 (bottled)\nNot installed\n", ""),
+    ("brew info nope", "", "Error: No available formula with the name \"nope\".\n"),
+    ("git config user.email me@example.com", "", ""),
+    ("npm install", "added 3 packages in 1s\n", ""),
+])
+def test_commands_that_state_nothing_lasting_stay_quiet(db, command, stdout, stderr):
+    path, repo = db
+    assert ran(path, repo, command, stdout, stderr) == ""
+
+
+def test_a_value_already_stored_stays_quiet_and_a_different_one_is_shown(db):
+    path, repo = db
+    assert ran(path, repo, "python3 --version", "Python 3.12\n") == ""  # laptop.python_version = 3.12
+    text = ran(path, repo, "python3 --version", "Python 3.13.1\n")
+    assert "python_version = 3.13.1" in text and "memory has laptop.python_version = 3.12" in text
+
+
+def test_it_never_stores_anything(db):
+    path, repo = db
+    before = MemoryMesh(path).store.rows_at(None)
+    ran(path, repo, "node -v", "v20.11.0\n")
+    assert len(MemoryMesh(path).store.rows_at(None)) == len(before)
+
+
+def test_other_tools_interrupted_commands_and_junk_input_stay_quiet(db, tmp_path):
+    path, repo = db
+    assert ran(path, repo, "node -v", "v20.11.0\n", interrupted=True) == ""
+    other = {"tool_name": "Read", "tool_input": {"file_path": "x"}, "tool_response": "Python 3.13.1"}
+    assert hook.tool_output(json.dumps(other), db=path) == ""
+    assert hook.tool_output("not json", db=path) == ""
+    assert hook.tool_output("", db=path) == ""
+    # with no memory yet it still suggests, and doesn't create the database
+    assert "node_version" in ran(str(tmp_path / "missing.db"), repo, "node -v", "v20.11.0\n")
+    assert not (tmp_path / "missing.db").exists()

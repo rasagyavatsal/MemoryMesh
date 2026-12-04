@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--dry-run", action="store_true", help="only show what would change")
 
     hook = sub.add_parser("hook", help="run a Claude Code hook (install sets this up)")
-    hook.add_argument("name", choices=["session-start", "prompt"])
+    hook.add_argument("name", choices=["session-start", "prompt", "tool-output"])
     hook.set_defaults(func=cmd_hook)
     return p
 

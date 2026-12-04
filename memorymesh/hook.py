@@ -16,6 +16,13 @@ one-line reminder to store any lasting facts the message brings. It reads
 with plain keyword matching: no model, no network. A reminder costs no extra
 step and adds no reply, unlike asking Claude again when it ends a turn, which
 added a line to every answer that had nothing to store.
+
+``memorymesh hook tool-output`` runs after each Bash command. When the command
+is one that states a lasting fact, such as ``python --version`` or ``brew info
+node`` (the list is in ``terminal.py``), and memory doesn't already hold that
+value, it adds a one-line suggestion to store it with the terminal as the
+source. It never stores anything itself and says nothing for other commands,
+so ordinary tool calls add no noise.
 """
 
 from __future__ import annotations
@@ -26,10 +33,10 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from . import paths
+from . import paths, terminal
 from .memory import MemoryMesh
 from .models import LIVE_STATUSES
-from .normalize import split_scope
+from .normalize import normalize_attribute, normalize_value, split_scope
 
 MAX_ITEMS = 8
 MAX_FACTS = 6       # facts the prompt hook adds to one message
@@ -173,7 +180,74 @@ def prompt(stdin: str = "", db: Optional[str] = None) -> str:
     return f"{facts}\n{REMINDER}" if facts else REMINDER
 
 
-HOOKS = {"session-start": session_start, "prompt": prompt}
+def _held(memory: MemoryMesh, project: str, fact: terminal.Fact) -> Optional[list[str]]:
+    """None when memory already holds this value; else the other values it holds for the attribute."""
+    a = normalize_attribute(fact.attribute, memory.store.aliases("attribute"))
+    v = normalize_value(fact.value, a)
+    others = []
+    for r in memory.store.rows_at(None, attribute_norm=a):
+        proj, bare = split_scope(r.subject_norm)
+        if r.status not in LIVE_STATUSES or (proj and proj != project):
+            continue
+        if r.value_norm == v:
+            return None
+        if bool(proj) == (fact.where == "project"):  # same scope as the fact, so the same subject
+            others.append(f"{f'[{proj}] ' if proj else ''}{bare}.{fact.attribute} = {r.value}")
+    return others
+
+
+def suggestion_text(facts: list[tuple[terminal.Fact, list[str]]]) -> str:
+    """One line asking Claude to store the facts, with what memory holds for them now."""
+    stated = []
+    for fact, others in facts:
+        whose = "this machine" if fact.where == "machine" else "this project's environment"
+        held = f", while memory has {' and '.join(others[:2])}" if others else ""
+        stated.append(f"{fact.attribute} = {fact.value} for {whose}{held}")
+    scopes = []
+    if any(f.where == "machine" for f, _ in facts):
+        scopes.append('scope "global" and the subject memory uses for this machine')
+    if any(f.where == "project" for f, _ in facts):
+        scopes.append('the default project scope for this project\'s environment')
+    return (f"MemoryMesh: that output states {'; '.join(stated)}. If it is worth keeping, store it with "
+            f"`remember` (source \"terminal\", origin \"tool\", {', or '.join(scopes)}) and mention it in "
+            "one line; otherwise say nothing about it.")
+
+
+def tool_output(stdin: str = "", db: Optional[str] = None) -> str:
+    """After a Bash command: a suggestion to store the lasting facts its output states, or ""."""
+    event = _event(stdin)
+    if event.get("tool_name") != "Bash":
+        return ""
+    command = (event.get("tool_input") or {}).get("command") or ""
+    response = event.get("tool_response") or {}
+    if isinstance(response, str):
+        output = response
+    elif isinstance(response, dict) and not response.get("interrupted"):
+        stdout, stderr = response.get("stdout") or "", response.get("stderr") or ""
+        output = stdout if stdout.strip() else stderr  # java -version prints to stderr
+    else:
+        return ""
+    facts = terminal.read(command, output if isinstance(output, str) else "")
+    if not facts:
+        return ""
+    new = [(f, []) for f in facts]
+    memory = _open(db)
+    if memory is not None:
+        try:
+            project = paths.detect_project(event.get("cwd") or None)
+            held = [(f, _held(memory, project, f)) for f in facts]
+            new = [(f, others) for f, others in held if others is not None]
+        except Exception:  # an unreadable memory only means nothing is filtered out
+            pass
+        finally:
+            memory.store.conn.close()
+    if not new:
+        return ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                              "additionalContext": suggestion_text(new)}})
+
+
+HOOKS = {"session-start": session_start, "prompt": prompt, "tool-output": tool_output}
 
 
 def main(name: str) -> int:
