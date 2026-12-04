@@ -94,7 +94,7 @@ def extract_facts(text: str, note_date: Optional[str] = None,
         import anthropic
     except ImportError as e:  # pragma: no cover - an optional extra
         raise ExtractionError("reading notes with Claude needs the 'anthropic' package: "
-                              "install memorymesh-cli[claude]") from e
+                              "install memorymesh-agent[claude]") from e
 
     client = client or anthropic.Anthropic()
     vocab = vocabulary or {}

@@ -207,5 +207,5 @@ def test_install_refuses_a_python_that_uvx_or_pipx_may_delete(home, claude):
     code = install.run(remove=False, yes=True, dry_run=False, home=home, claude=claude, out=out, python=temp)
     assert code == 2 and f"uv tool install {install.SOURCE}" in out.getvalue()
     assert snapshot(home) == before
-    assert not install.throwaway_python(str(home / ".local" / "share" / "uv" / "tools" / "memorymesh-cli"
+    assert not install.throwaway_python(str(home / ".local" / "share" / "uv" / "tools" / "memorymesh-agent"
                                              / "bin" / "python"))

@@ -1,7 +1,7 @@
 [project]
 # "memorymesh" on PyPI is an unrelated project, so the distribution has its own
 # name; the command and the Python package are still "memorymesh".
-name = "memorymesh-cli"
+name = "memorymesh-agent"
 dynamic = ["version"]
 description = "A personal, conflict-aware long-term memory for Claude Code and other AI agents"
 readme = "README.md"

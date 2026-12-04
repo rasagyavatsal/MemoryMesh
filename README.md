@@ -27,7 +27,7 @@ You need Claude Code if you want an agent to use the memory. Nothing needs an AP
 uv tool install git+https://github.com/rasagyavatsal/MemoryMesh
 ```
 
-`pipx install git+https://github.com/rasagyavatsal/MemoryMesh` works too. Either way MemoryMesh gets a folder of its own that stays where it is, which matters because Claude Code starts it from there, and `uv tool upgrade memorymesh-cli` updates it in place. Don't use `uvx` for it: uvx environments are temporary, so `memorymesh install` refuses to run from one.
+`pipx install git+https://github.com/rasagyavatsal/MemoryMesh` works too. Either way MemoryMesh gets a folder of its own that stays where it is, which matters because Claude Code starts it from there, and `uv tool upgrade memorymesh-agent` updates it in place. Don't use `uvx` for it: uvx environments are temporary, so `memorymesh install` refuses to run from one.
 
 To see what it does before connecting anything, run `memorymesh demo`. It writes a single web page, `~/.memorymesh/demo.html`, and opens it in your browser: a fictional summer in the life of Maya, a freelance developer, replayed in memory so it never mixes with yours. There is no server and it needs no network; the page holds everything it shows. The walkthrough is below under "The demo".
 

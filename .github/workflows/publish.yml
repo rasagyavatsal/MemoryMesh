@@ -1,4 +1,4 @@
-# Publishes memorymesh-cli to PyPI when a GitHub release is published.
+# Publishes memorymesh-agent to PyPI when a GitHub release is published.
 # PyPI must first list this repository and workflow as a trusted publisher
 # (environment "pypi"), so no token is stored here.
 name: Publish to PyPI
