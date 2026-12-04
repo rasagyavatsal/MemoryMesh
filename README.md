@@ -37,7 +37,7 @@ Then use Claude Code as usual, in any project, without asking it to remember any
 
 To work on MemoryMesh itself, clone the repository and run `uv sync --extra dev`, or `pip install -e '.[dev]'` in a virtualenv. `pytest -q` runs the tests and `python eval/run_eval.py` the evaluation. Two optional extras need keys: setting `ANTHROPIC_API_KEY`, with the `claude` extra installed, lets `python demo/load_demo.py --claude` read the demo's notes with Claude instead of using the facts written out with them, and setting `MEMORYMESH_EMBEDDINGS` to `voyage` or `local` lets recall find facts by meaning as well as by keyword, as `memorymesh/embeddings.py` explains.
 
-Commit messages follow Conventional Commits, and releases come from them. On every push to main, release-please keeps a release pull request open with the next version number and the new entries for `CHANGELOG.md`; merging it tags the release, and the same workflow then tests the code and publishes it to PyPI as `memorymesh-agent`.
+Commit messages follow Conventional Commits, and releases come from them. On every push to main, release-please keeps a release pull request open with the next version number and the new entries for `CHANGELOG.md`; merging it tags the release and creates it on GitHub.
 
 ## How it decides
 
