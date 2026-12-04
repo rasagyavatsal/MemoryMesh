@@ -84,3 +84,9 @@ def test_the_page_is_written_for_its_owner_only(tmp_path):
 def test_an_empty_memory_still_makes_a_page():
     data = _embedded(viewer.render(viewer.build(MemoryMesh(), "empty")))
     assert data["times"] == [] and data["graph"]["nodes"] == [] and len(data["graph"]["frames"]) == 1
+
+
+def test_the_page_needs_no_network():
+    html = viewer.render(viewer.build(MemoryMesh(), "empty"))
+    assert "Copyright (c) 2016-2024, The Cytoscape Consortium" in html  # the graph library is built in
+    assert not re.search(r"<script[^>]+src=", html) and "https://" not in html.split("<style>")[0]

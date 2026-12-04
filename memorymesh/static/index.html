@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MemoryMesh</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script>/* Cytoscape.js 3.30.2, built in by memorymesh/viewer.py */__CYTOSCAPE__</script>
 <style>
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --border: #dfe3e8; --text: #1b2330;
@@ -334,7 +334,7 @@ function buildGraph(full) {
       <code>remember</code> or <code>/remember</code>. Run <code>memorymesh demo</code> to explore Maya's story.</div>`;
     return;
   }
-  if (!window.cytoscape) { $("graph").innerHTML = `<div class="empty">The graph library could not be loaded (offline?). Everything else still works.</div>`; return; }
+  if (!window.cytoscape) { $("graph").innerHTML = `<div class="empty">The graph library is missing from this page. Everything else still works.</div>`; return; }
   $("graph").innerHTML = "";
   S.cy = cytoscape({
     container: $("graph"),

@@ -13,10 +13,11 @@ the agent, and embedded in the file as JSON:
   believed at any replay moment;
 - the decision log, sources and questions.
 
-The file is a snapshot: run the command again to see newer facts. It is
-read-only, since Claude stores facts and resolves questions through the MCP
-tools. It holds the whole memory, so it is written next to the database and
-readable only by its owner.
+The graph library, Cytoscape.js, is built into the file as well, so the
+page needs no network. The file is a snapshot: run the command again to see
+newer facts. It is read-only, since Claude stores facts and resolves
+questions through the MCP tools. It holds the whole memory, so it is written
+next to the database and readable only by its owner.
 """
 
 from __future__ import annotations
@@ -30,8 +31,11 @@ from .demo import is_demo
 from .memory import MemoryMesh
 from .normalize import split_scope
 
-TEMPLATE = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC = Path(__file__).resolve().parent / "static"
+TEMPLATE = STATIC / "index.html"
+GRAPH_LIBRARY = STATIC / "cytoscape.min.js"  # Cytoscape.js 3.30.2, MIT licence, from cdnjs
 PLACEHOLDER = "__MEMORYMESH_DATA__"
+LIBRARY_PLACEHOLDER = "__CYTOSCAPE__"
 
 
 def _key(obj) -> str:
@@ -126,7 +130,10 @@ def render(data: dict) -> str:
     # Escaped so nothing in a remembered value can close the script tag it sits in.
     payload = (json.dumps(data, separators=(",", ":"), default=str)
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return TEMPLATE.read_text().replace(PLACEHOLDER, payload)
+    # The graph library is built in too, so the page works offline.
+    library = GRAPH_LIBRARY.read_text(encoding="utf-8")
+    return (TEMPLATE.read_text(encoding="utf-8")
+            .replace(LIBRARY_PLACEHOLDER, library, 1).replace(PLACEHOLDER, payload, 1))
 
 
 def write(memory: MemoryMesh, out: Path, db_label: str) -> Path:
