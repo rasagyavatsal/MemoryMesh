@@ -82,6 +82,24 @@ def _in_force(live: list[Belief], held: list[Belief], at: str) -> tuple[list[Bel
     return [r for r in live if r.row_id not in later] + superseded, scheduled
 
 
+def _compact(ans: dict) -> dict:
+    """The short form of an answer that recall returns: which fact, its value and status.
+
+    Subject and attribute are the names the memory files the fact under, to
+    pass on to current_value or describe_subject. ``context`` is the context of
+    the value found ("" when it holds everywhere). When there is no single value
+    (sources disagree, or it depends on context), ``value`` is None and
+    ``values`` lists the candidates.
+    """
+    found = ans["beliefs"][0]["context"] if ans["beliefs"] else None
+    out = {"subject": split_scope(ans["subject_norm"])[1], "attribute": ans["attribute_norm"],
+           "value": ans["value"],
+           "status": ans["status"], "context": found, "project": ans["project"]}
+    if ans["value"] is None and ans["values"]:
+        out["values"] = ans["values"]
+    return out
+
+
 def _locked(fn):
     """Serialise a public method on the instance lock.
 
@@ -791,7 +809,7 @@ class MemoryMesh:
         return self._current_at(s, a, subject, attribute, context, note)
 
     def _current_at(self, s: str, a: str, subject: str, attribute: str, context: Optional[str],
-                    note: str = "") -> dict:
+                    note: str = "", history: bool = True) -> dict:
         held = self.store.rows_at(None, s, a)
         # Never earlier than the last observation, so data dated ahead of the
         # wall clock (demos, tests) does not all look scheduled.
@@ -799,7 +817,8 @@ class MemoryMesh:
         rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, now)
         ans = self._answer(subject, attribute, rows, context, "current", s, a,
                            scheduled=scheduled, note=note)
-        ans["history"] = self._slot_history(s, a)
+        if history:
+            ans["history"] = self._slot_history(s, a)
         return ans
 
     @_locked
@@ -858,60 +877,72 @@ class MemoryMesh:
                limit: int = 5, project: Optional[str] = None) -> list[dict]:
         """Context-aware retrieval: keyword search, plus search by meaning with an embedder.
 
-        Scores each live slot by token overlap with the query (subject words count
-        most) and boosts slots in the requested context. With a project, its
-        facts rank first, global facts next and other projects' facts last. With
-        an embedder, slots are also ranked by how similar their description is to
-        the query, and the two rankings are merged. The top slots are answered
-        with current(), or believed_at() when replaying a past moment.
+        The full-text index finds the facts that share a word with the query;
+        each is scored by token overlap (subject words count most) and boosted
+        in the requested context. With a project, its facts rank first, global
+        facts next and other projects' facts last. With an embedder, every live
+        slot is also ranked by how similar its description is to the query, and
+        the two rankings are merged.
+
+        Results are compact: what each fact is, its value and status, answered
+        as current_value would, or believed_at when replaying a past moment.
+        History, sources and reasons are left to current_value and subject.
         """
         stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
                 "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
         q = {t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in stop}
         ctx = normalize_context(context) if context else None
         here = normalize_project(project) if project else None
+        t = to_ts(at) if at else None
         slots: dict[tuple, float] = {}
         names: dict[tuple, tuple] = {}
+        for r in self.store.search(q, t):
+            key = (r["subject_norm"], r["attribute_norm"])
+            names.setdefault(key, (r["subject"], r["attribute"]))
+            proj, bare = split_scope(r["subject_norm"])
+            subj = set(bare.split("-"))
+            attr = set(r["attribute_norm"].split("_"))
+            val = set(r["value_norm"].split())
+            score = (2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
+                     + 1.0 * len(q & set(proj.split("-")) - {""}))
+            if score == 0:
+                continue
+            if ctx is not None:
+                score += 1.0 if r["context"] == ctx else (-0.5 if r["context"] else 0.0)
+            if here is not None:
+                score += 1.5 if proj == here else (0.0 if not proj else -1.5)
+            if score > slots.get(key, 0):
+                slots[key] = score
+                names[key] = (r["subject"], r["attribute"])
+        ranked = sorted(slots, key=lambda k: -slots[k])
+        if self.embedder:
+            live, values = self._live_slots(t)
+            similarity = self._similarity(query, live, values)
+            if similarity:
+                names = {**live, **names}
+                by_meaning = sorted(similarity, key=lambda k: -similarity[k])[:max(limit * 2, 10)]
+                ranked = fuse(ranked, by_meaning)
+        out = []
+        for key in ranked[:limit]:
+            subj, attr = names[key]
+            s_norm, a_norm = key
+            ans = (self._believed_at(s_norm, a_norm, subj, attr, at, context) if at
+                   else self._current_at(s_norm, a_norm, subj, attr, context, history=False))
+            out.append(_compact(ans))
+        return out
+
+    def _live_slots(self, at: Optional[str]) -> tuple[dict, dict]:
+        """Names and values of every live slot at ``at``, for ranking by meaning."""
+        names: dict[tuple, tuple] = {}
         values: dict[tuple, list[str]] = defaultdict(list)
-        for r in self.store.rows_at(to_ts(at) if at else None):
+        for r in self.store.rows_at(at):
             if r.status not in LIVE_STATUSES:
                 continue
             key = (r.subject_norm, r.attribute_norm)
             names.setdefault(key, (r.subject, r.attribute))
             if r.value not in values[key]:
                 values[key].append(r.value)
-            proj, bare = split_scope(r.subject_norm)
-            subj = set(bare.split("-"))
-            attr = set(r.attribute_norm.split("_"))
-            val = set(r.value_norm.split())
-            score = (2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
-                     + 1.0 * len(q & set(proj.split("-")) - {""}))
-            if score == 0:
-                continue
-            if ctx is not None:
-                score += 1.0 if r.context == ctx else (-0.5 if r.context else 0.0)
-            if here is not None:
-                score += 1.5 if proj == here else (0.0 if not proj else -1.5)
-            if score > slots.get(key, 0):
-                slots[key] = score
-                names[key] = (r.subject, r.attribute)
-        ranked = sorted(slots, key=lambda k: -slots[k])
-        similarity = self._similarity(query, names, values) if self.embedder else {}
-        if similarity:
-            by_meaning = sorted(similarity, key=lambda k: -similarity[k])[:max(limit * 2, 10)]
-            ranked = fuse(ranked, by_meaning)
-        out = []
-        for key in ranked[:limit]:
-            subj, attr = names[key]
-            s_norm, a_norm = key
-            ans = (self._believed_at(s_norm, a_norm, subj, attr, at, context) if at
-                   else self._current_at(s_norm, a_norm, subj, attr, context))
-            ans["score"] = slots.get(key, 0.0)
-            if similarity:
-                ans["similarity"] = round(similarity.get(key, 0.0), 4)
-            ans.pop("history", None)
-            out.append(ans)
-        return out
+        return names, values
 
     def _similarity(self, query: str, names: dict, values: dict) -> dict[tuple, float]:
         """Cosine similarity of the query to each slot's description, or {} if embedding fails.

@@ -56,7 +56,6 @@ def test_recall_by_meaning_finds_it_and_caches_vectors():
     facts(m)
     hits = m.recall("which interpreter is installed", limit=1)
     assert hits[0]["attribute"] == "python_version" and hits[0]["value"] == "3.12"
-    assert hits[0]["similarity"] > 0.9
     docs = [texts for kind, texts in fake.calls if kind == "document"]
     assert len(docs) == 1 and len(docs[0]) == 3
     # Descriptions are cached; only the new value of a changed fact is embedded again.
@@ -72,7 +71,7 @@ def test_keyword_hits_still_come_first_when_both_agree():
     m = MemoryMesh(embedder=FakeEmbedder())
     facts(m)
     hits = m.recall("payments-db port")
-    assert hits[0]["subject"] == "payments-db" and hits[0]["score"] > 0
+    assert hits[0]["subject"] == "payments-db" and hits[0]["attribute"] == "port"
 
 
 def test_embedding_failure_falls_back_to_keywords():

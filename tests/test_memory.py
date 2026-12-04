@@ -103,7 +103,7 @@ def test_context_aware_retrieval(m):
 def test_recall_finds_slot_by_keywords(m):
     python_upgrade(m)
     res = m.recall("what python does server a run?")
-    assert res and res[0]["attribute_norm"] == "python_version"
+    assert res and res[0]["attribute"] == "python_version"
     past = m.recall("server a python", at="2026-07-01")
     assert past[0]["value"] == "3.10"
 
