@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -33,6 +34,7 @@ from typing import Callable, Optional
 from . import paths
 
 SERVER = "memorymesh"
+SOURCE = "git+https://github.com/rasagyavatsal/MemoryMesh"  # what to install it from
 MARK_START, MARK_END = "<!-- memorymesh:start -->", "<!-- memorymesh:end -->"
 # Claude Code hook event -> (`memorymesh hook` name, what install says it does)
 HOOKS = {
@@ -309,6 +311,16 @@ class Installer:
         return steps
 
 
+# Pythons that uvx and pipx run make for one command and may delete later.
+# Claude Code would keep starting the server and hooks with them, and both
+# would stop working once the folder is cleaned up.
+THROWAWAY = re.compile(r"[/\\](archive-v\d+|builds-v\d+)[/\\]|[/\\]pipx[/\\]\.cache[/\\]")
+
+
+def throwaway_python(python: str) -> bool:
+    return bool(THROWAWAY.search(python))
+
+
 LABELS = {"add": "will add", "update": "will update", "remove": "will remove", "ok": "already set up",
           "absent": "not installed", "skip": "skipped", "manual": "needs you"}
 DONE = {"add": "added", "update": "updated", "remove": "removed"}
@@ -322,9 +334,16 @@ def _show(steps: list[Step], out) -> None:
 
 
 def run(remove: bool, yes: bool, dry_run: bool, desktop: bool = False, home: Optional[Path] = None,
-        claude: Optional[str] = None, out=None, ask: Callable[[str], str] = input) -> int:
+        claude: Optional[str] = None, out=None, ask: Callable[[str], str] = input,
+        python: Optional[str] = None) -> int:
     out = out or sys.stdout
-    inst = Installer(home=home, claude=claude, desktop=desktop)
+    inst = Installer(home=home, python=python, claude=claude, desktop=desktop)
+    if not remove and throwaway_python(inst.python):
+        print("memorymesh is running from a temporary environment (uvx or pipx run), which can be "
+              "deleted at any time, and Claude Code would keep starting it from there.\n"
+              "Install it for good first, then run `memorymesh install`:\n"
+              f"    uv tool install {SOURCE}\n    (or: pipx install {SOURCE})", file=out)
+        return 2
     steps = inst.plan(remove)
     pending = [s for s in steps if s.apply]
     if remove:
