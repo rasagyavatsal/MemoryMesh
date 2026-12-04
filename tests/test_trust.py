@@ -217,3 +217,10 @@ def test_a_memory_from_before_learning_keeps_its_trust_as_the_anchor(tmp_path):
     assert (rows["psql"]["anchor"], rows["psql"]["anchored_by"]) == (0.75, "start")
     assert rows["psql"]["trust"] == 0.75
 
+
+def test_the_learned_trust_eval_shows_what_learning_adds():
+    from memorymesh.evaluation import LEARNED_TRUST_SYSTEMS, run
+    from pathlib import Path
+    res = run(Path(__file__).resolve().parent.parent / "eval" / "learned_trust.json", LEARNED_TRUST_SYSTEMS)
+    assert res["totals"]["MemoryMesh"]["accuracy"] == 1.0
+    assert res["totals"]["MemoryMesh (fixed)"]["correct"] < res["totals"]["MemoryMesh"]["correct"]

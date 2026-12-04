@@ -25,7 +25,15 @@ system that never notices a second name is never told about it.
 
 A step can also be ``{"set_freshness": {"attribute": ..., "days": ...}}``: a
 person giving an attribute its own freshness window. Systems with no notion
-of one ignore it.
+of one ignore it. ``{"set_trust": {"source": ..., "trust": ...}}`` is a person
+setting a source's trust, and ``{"answer": {"subject": ..., "attribute": ...,
+"value": ..., "at": ...}}`` a person answering the open question about that
+slot with that value (``"mode": "changed"`` when the other values were true
+before). An answer only takes effect if the system asked, that is if it has
+an open question there with that value among its options.
+
+``LEARNED_TRUST_SYSTEMS`` adds MemoryMesh with learning turned off, so the
+learned-trust scenarios show what learning from a source's track record adds.
 
 ``judge_comparison`` adds a fourth system: MemoryMesh with Claude deciding each
 conflict in place of the rules (``judge.py``). It runs the scenarios several
@@ -49,8 +57,8 @@ from .normalize import normalize_attribute, normalize_subject, normalize_value
 DEFAULT_SCENARIOS = Path(__file__).resolve().parent.parent / "eval" / "scenarios.json"
 
 
-def _mm_factory(sources: dict, decider=None) -> MemoryMesh:
-    m = MemoryMesh(decider=decider)
+def _mm_factory(sources: dict, decider=None, learn_trust: bool = True) -> MemoryMesh:
+    m = MemoryMesh(decider=decider, learn_trust=learn_trust)
     for name, trust in sources.items():
         m.set_trust(name, trust)
     return m
@@ -60,6 +68,13 @@ SYSTEMS: dict[str, Callable[[dict], object]] = {
     "MemoryMesh": _mm_factory,
     "Latest-write-wins": lambda sources: LatestWriteWinsMemory(),
     "Append-only": lambda sources: AppendOnlyMemory(),
+}
+
+LEARNED_TRUST_SYSTEMS: dict[str, Callable[[dict], object]] = {
+    "MemoryMesh": _mm_factory,
+    "MemoryMesh (fixed)": lambda sources: _mm_factory(sources, learn_trust=False),
+    "Latest-write-wins": SYSTEMS["Latest-write-wins"],
+    "Append-only": SYSTEMS["Append-only"],
 }
 
 
@@ -105,6 +120,21 @@ def _signature(answer: dict, attribute: str) -> list:
     return [answer.get("status"), vals]
 
 
+def _answer(system, a: dict) -> None:
+    """A person answers the open question about a slot, if the system asked one."""
+    if not hasattr(system, "questions"):
+        return
+    s, attr = normalize_subject(a["subject"]), normalize_attribute(a["attribute"])
+    value = normalize_value(str(a["value"]), attr)
+    for q in system.questions("open"):
+        if (q["subject"], q["attribute_norm"]) != (s, attr):
+            continue
+        chosen = next((o for o in q["options"] if normalize_value(str(o["value"]), attr) == value), None)
+        if chosen:
+            system.resolve_question(q["id"], chosen["belief_id"], a.get("mode", "correct"), a.get("at"))
+            return
+
+
 def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
     system = factory({**sources, **sc.get("sources", {})})
     error = None
@@ -121,6 +151,13 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
             if "set_freshness" in obs:
                 if hasattr(system, "set_freshness"):
                     system.set_freshness(obs["set_freshness"]["attribute"], obs["set_freshness"]["days"])
+                continue
+            if "set_trust" in obs:
+                if hasattr(system, "set_trust"):
+                    system.set_trust(obs["set_trust"]["source"], obs["set_trust"]["trust"])
+                continue
+            if "answer" in obs:
+                _answer(system, obs["answer"])
                 continue
             result = system.ingest(dict(obs))
             if isinstance(result, dict):  # the baselines answer nothing, so suggest nothing

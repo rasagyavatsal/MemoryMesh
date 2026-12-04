@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from memorymesh.evaluation import (format_judge_markdown, format_markdown, format_table,  # noqa: E402
-                                   judge_comparison, run)
+from memorymesh.evaluation import (LEARNED_TRUST_SYSTEMS, format_judge_markdown,  # noqa: E402
+                                   format_markdown, format_table, judge_comparison, run)
 
 
 def main() -> None:
@@ -54,6 +54,13 @@ def main() -> None:
         print("\nPrompt injection (eval/injection.json):")
         print(format_table(inj))
         md += "\n## Prompt injection\n\n" + format_markdown(inj).split("\n", 2)[2]
+    learn_path = ROOT / "eval" / "learned_trust.json"
+    if args.scenarios == str(ROOT / "eval" / "scenarios.json") and learn_path.exists():
+        # A source the user keeps turning down, with and without learning from it.
+        learn = run(learn_path, LEARNED_TRUST_SYSTEMS)
+        print("\nLearned trust (eval/learned_trust.json):")
+        print(format_table(learn))
+        md += "\n## Learned trust\n\n" + format_markdown(learn).split("\n", 2)[2]
     (ROOT / "eval" / "results.md").write_text(md)
     (ROOT / "eval" / "results.json").write_text(json.dumps(res, indent=2))
     print("\nWrote eval/results.md and eval/results.json")

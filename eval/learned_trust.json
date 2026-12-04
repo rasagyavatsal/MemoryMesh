@@ -1,0 +1,400 @@
+{
+  "description": "Learned trust. Two sources start equally trusted, as values read from tool output, and the user is asked whenever they disagree. A step {\"answer\": ...} is the user answering the open question about a slot with the value given; it only takes effect if the system asked, so the simpler memories are never told. MemoryMesh (fixed) is MemoryMesh with learning turned off, so the difference between the two is what learning from the answers adds.",
+  "sources": {},
+  "scenarios": [
+    {
+      "id": "T01",
+      "category": "learned trust",
+      "name": "A source the user turned down three times no longer wins a disagreement",
+      "observations": [
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-01T09:00:00"
+        },
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-01T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-1",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-01T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-02T09:00:00"
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-02T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-2",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-02T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-03T09:00:00"
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-03T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-3",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-03T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-04T09:00:00"
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-04T10:00:00"
+        }
+      ],
+      "queries": [
+        {
+          "type": "current",
+          "subject": "svc-4",
+          "attribute": "port",
+          "expect": {
+            "value": "81",
+            "status": "current"
+          }
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "category": "learned trust",
+      "name": "A later claim from the source that kept being wrong is turned away",
+      "observations": [
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-01T09:00:00"
+        },
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-01T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-1",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-01T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-02T09:00:00"
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-02T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-2",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-02T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-03T09:00:00"
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-03T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-3",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-03T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-04T09:00:00"
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-04T10:00:00"
+        }
+      ],
+      "queries": [
+        {
+          "type": "current",
+          "subject": "svc-4",
+          "attribute": "port",
+          "expect": {
+            "value": "81",
+            "status": "current"
+          }
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "category": "learned trust",
+      "name": "One wrong answer is not enough to stop asking",
+      "observations": [
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-01T09:00:00"
+        },
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-01T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-1",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-01T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-02T09:00:00"
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-02T10:00:00"
+        }
+      ],
+      "queries": [
+        {
+          "type": "current",
+          "subject": "svc-2",
+          "attribute": "port",
+          "expect": {
+            "status": "disputed",
+            "values": [
+              "80",
+              "81"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "category": "learned trust",
+      "name": "Setting the trust again puts the user back in charge",
+      "observations": [
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-01T09:00:00"
+        },
+        {
+          "subject": "svc-1",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-01T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-1",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-01T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-02T09:00:00"
+        },
+        {
+          "subject": "svc-2",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-02T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-2",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-02T11:00:00"
+          }
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-03T09:00:00"
+        },
+        {
+          "subject": "svc-3",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-03T10:00:00"
+        },
+        {
+          "answer": {
+            "subject": "svc-3",
+            "attribute": "port",
+            "value": "81",
+            "at": "2026-06-03T11:00:00"
+          }
+        },
+        {
+          "set_trust": {
+            "source": "wiki",
+            "trust": 0.7
+          }
+        },
+        {
+          "set_trust": {
+            "source": "chat",
+            "trust": 0.7
+          }
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "80",
+          "source": "wiki",
+          "origin": "tool",
+          "learned_at": "2026-06-04T09:00:00"
+        },
+        {
+          "subject": "svc-4",
+          "attribute": "port",
+          "value": "81",
+          "source": "chat",
+          "origin": "tool",
+          "learned_at": "2026-06-04T10:00:00"
+        }
+      ],
+      "queries": [
+        {
+          "type": "current",
+          "subject": "svc-4",
+          "attribute": "port",
+          "expect": {
+            "status": "disputed",
+            "values": [
+              "80",
+              "81"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
