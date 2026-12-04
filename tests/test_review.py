@@ -1,8 +1,12 @@
 """The review: pending housekeeping gathered into one list, and gone through with a person."""
 
+import asyncio
+
 import pytest
+from mcp import Client
 
 from memorymesh import MemoryMesh, cli, review
+from memorymesh.mcp_server import build_server
 
 
 @pytest.fixture
@@ -263,3 +267,19 @@ def test_review_command_lists_or_asks(tmp_path, monkeypatch, capsys):
     assert "every project" in capsys.readouterr().out
     mem = MemoryMesh(db)
     assert mem.store.is_multi_valued("services")
+
+
+def test_review_tool_returns_the_list_and_declines_suggestions(m):
+    services(m, project="shop")
+
+    async def call(name, **args):
+        async with Client(build_server(m, project="shop")) as client:
+            return await client.call_tool(name, args)
+
+    got = asyncio.run(call("review")).structured_content
+    assert [s["key"] for s in got["multi_valued"]] == ["multi_valued:services"]
+    assert len(got["questions"]) == 1
+    asyncio.run(call("decline_suggestion", key="multi_valued:services"))
+    assert asyncio.run(call("review")).structured_content["multi_valued"] == []
+    bad = asyncio.run(call("decline_suggestion", key="question:1"))
+    assert bad.is_error

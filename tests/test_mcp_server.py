@@ -31,7 +31,7 @@ def test_lists_tools_with_read_only_hints():
     tools = {t.name: t for t in run(go())}
     assert {"remember", "retract", "recall", "current_value", "value_on", "believed_at",
             "describe_subject", "open_questions", "resolve_question", "list_sources",
-            "set_trust", "add_alias", "set_multi_valued"} <= set(tools)
+            "set_trust", "add_alias", "set_multi_valued", "review", "decline_suggestion"} <= set(tools)
     assert tools["recall"].annotations.read_only_hint is True
     assert tools["remember"].annotations.read_only_hint is False
 

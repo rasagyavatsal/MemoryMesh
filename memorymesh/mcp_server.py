@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from . import embeddings, files, paths
 from .demo import load_demo
-from .memory import MemoryMesh
+from .memory import REVIEW_AFTER_DAYS, MemoryMesh
 
 INSTRUCTIONS = """MemoryMesh is the user's personal long-term memory, shared by all their projects. \
 It keeps facts about their projects, their machines, their clients and their preferences, and decides for itself what a new fact does to what it already knows: add, reinforce, \
@@ -73,6 +73,8 @@ yes, call `add_alias` with the new name as the alias.
 runs, members of a team), pass `multi_valued`. If a dispute shows that an existing attribute is \
 like that, ask the user and call `set_multi_valued` if they agree.
 - Answers have a `status`. Treat "disputed" and "stale" values as uncertain and say so.
+- When the user asks to review or tidy up their memory, call `review` and go through its items \
+with them one at a time, acting on each only with their answer.
 - Only call `resolve_question` with the user's own answer, only call `set_trust` when the user \
 asks for it, only call `add_alias` when the user asks for it or confirms a suggested match, and only \
 call `set_multi_valued` when the user asks for it or confirms."""
@@ -337,6 +339,40 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         from, changed."""
         seen = memory.attention(None if all_projects or not project else project)
         return {"project": project, "questions": seen["questions"], "stale": seen["stale"]}
+
+    @server.tool(annotations=READ_ONLY)
+    def review(
+        all_projects: Annotated[bool, Field(
+            description="True to review every project, not only the current project and "
+                        "global facts.")] = False,
+        unconfirmed_days: Annotated[float, Field(
+            gt=0, description="Raise current facts nobody has confirmed for this many "
+                              "days.")] = REVIEW_AFTER_DAYS,
+    ) -> dict[str, Any]:
+        """Everything waiting for the user, in one list to go through with them when they
+        ask to review or tidy their memory: `aliases` (attributes that may be two names for
+        one thing), `multi_valued` (attributes whose disputes look like several values at
+        once), open `questions` oldest first, `stale` facts, and `unconfirmed` facts nobody
+        has confirmed in a long time. Ask about one item at a time and act only on the
+        user's answer: add_alias(kind='attribute', alias, canonical) for an alias they
+        confirm, set_multi_valued for an attribute they say holds several values,
+        resolve_question with the option they choose, and for a fact, remember it again
+        with source 'user' if they say it still holds, remember the new value with kind
+        'change' if it changed, or retract it with source 'user' if it no longer holds.
+        When they turn a suggestion down, call decline_suggestion with its `key`."""
+        return memory.review(None if all_projects or not project else project, unconfirmed_days)
+
+    @server.tool(annotations=WRITE)
+    def decline_suggestion(
+        key: Annotated[str, Field(description="The `key` of an alias or multi_valued "
+                                              "suggestion from `review`.")],
+    ) -> dict[str, Any]:
+        """The user turned down a suggestion from `review`; it won't be raised again.
+        Only call it with the user's answer."""
+        if not key.startswith(("alias:", "multi_valued:")):
+            raise ToolError("key must be the key of an alias or multi_valued suggestion from review")
+        memory.decline_review(key)
+        return {"declined": key}
 
     @server.tool(annotations=READ_ONLY)
     def list_sources() -> dict[str, Any]:
