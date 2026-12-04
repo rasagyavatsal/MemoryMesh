@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from mcp import Client
 
-from memorymesh import MemoryMesh
+from memorymesh import MemoryMesh, review
 from memorymesh.mcp_server import build_server
 from memorymesh.normalize import similar_subjects
 
@@ -89,6 +89,48 @@ def test_alike_but_different_subjects_are_not_suggested(m):
         assert "similar_subjects" not in fact(m, subject, "port", "80", "cmdb", f"2026-06-0{3 + i}")
 
 
+# ---------------------------------------------------------------- review
+
+def test_review_suggests_subject_aliases_with_the_later_name_as_the_alias(m):
+    fact(m, "server-a", "os", "Ubuntu 22.04", "cmdb", "2026-06-01", project="infra")
+    fact(m, "srv-a", "ip", "10.0.0.5", "slack", "2026-06-02", project="infra")
+    fact(m, "api", "port", "8080", "cmdb", "2026-06-03", project="infra")
+    fact(m, "app", "port", "3000", "cmdb", "2026-06-04", project="infra")
+    [s] = m.review("infra")["subject_aliases"]
+    assert (s["key"], s["alias"], s["canonical"]) == ("subject_alias:srv-a:server-a", "srv-a", "server-a")
+    assert s["subjects"] == [
+        {"subject": "srv-a", "project": "infra", "attributes": {"ip": ["10.0.0.5"]}},
+        {"subject": "server-a", "project": "infra", "attributes": {"os": ["Ubuntu 22.04"]}}]
+    m.decline_review(s["key"])
+    assert m.review("infra")["subject_aliases"] == []
+
+
+def test_review_suggests_attribute_names_other_subjects_use(m):
+    fact(m, "server-a", "python_version", "3.10", "cmdb", "2026-06-01")
+    fact(m, "server-b", "interpreter", "Python 3.11", "cmdb", "2026-06-02")
+    fact(m, "server-a", "disk_type", "ssd", "cmdb", "2026-06-03")
+    fact(m, "server-b", "disk_size", "512GB", "cmdb", "2026-06-04")
+    [s] = m.review()["aliases"]
+    assert (s["alias"], s["canonical"]) == ("interpreter", "python_version")
+    assert s["subjects"] == [
+        {"subject": "server-a", "project": "", "alias_values": [], "canonical_values": ["3.10"]},
+        {"subject": "server-b", "project": "", "alias_values": ["Python 3.11"], "canonical_values": []}]
+
+
+def test_confirming_a_subject_alias_in_the_terminal_merges_the_subjects(m):
+    fact(m, "server-a", "os", "Ubuntu 22.04", "cmdb", "2026-06-01")
+    fact(m, "srv-a", "ip", "10.0.0.5", "slack", "2026-06-02")
+    said: list[str] = []
+    replies = iter(["y"])
+    review.run(m, None, 10_000, ask=lambda prompt: next(replies), say=said.append)
+    text = "\n".join(said)
+    assert "Subjects that may be two names" not in text  # that title is for --list
+    assert "'srv-a' may be another name for 'server-a':" in text
+    assert "srv-a: ip = 10.0.0.5" in text and "server-a: os = Ubuntu 22.04" in text
+    assert m.store.aliases("subject") == {"srv-a": "server-a"}
+    assert m.current("server-a", "ip")["value"] == "10.0.0.5"
+
+
 # ---------------------------------------------------------------- the MCP tools
 
 async def _call(server, name, **args):
@@ -108,3 +150,11 @@ def test_remember_hints_at_subject_and_attribute_aliases():
                                              "subjects": ["server-a"]}]
     assert "add_alias(kind='subject', alias='srv-a'" in result["hint"]
     assert "other subjects use 'python_version' (on server-a)" in result["hint"]
+
+
+def test_decline_suggestion_takes_a_subject_alias_key():
+    memory = MemoryMesh(":memory:")
+    server = build_server(memory)
+    out = asyncio.run(_call(server, "decline_suggestion", key="subject_alias:srv-a:server-a"))
+    assert not out.is_error
+    assert "subject_alias:srv-a:server-a" in memory.store.get_meta("review_declined")

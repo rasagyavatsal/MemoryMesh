@@ -415,12 +415,12 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
                               "days.")] = REVIEW_AFTER_DAYS,
     ) -> dict[str, Any]:
         """Everything waiting for the user, in one list to go through with them when they
-        ask to review or tidy their memory: `aliases` (attributes that may be two names for
-        one thing), `multi_valued` (attributes whose disputes look like several values at
+        ask to review or tidy their memory: `subject_aliases` and `aliases` (subjects and
+        attributes that may be two names for one thing), `multi_valued` (attributes whose disputes look like several values at
         once), open `questions` oldest first, `stale` facts, and `unconfirmed` facts nobody
         has confirmed in a long time. Ask about one item at a time and act only on the
-        user's answer: add_alias(kind='attribute', alias, canonical) for an alias they
-        confirm, set_multi_valued for an attribute they say holds several values,
+        user's answer: add_alias(kind='subject' or 'attribute', alias, canonical) for an
+        alias they confirm, set_multi_valued for an attribute they say holds several values,
         resolve_question with the option they choose, and for a fact, remember it again
         with source 'user' if they say it still holds, remember the new value with kind
         'change' if it changed, or retract it with source 'user' if it no longer holds.
@@ -429,13 +429,14 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
 
     @server.tool(annotations=WRITE)
     def decline_suggestion(
-        key: Annotated[str, Field(description="The `key` of an alias or multi_valued "
-                                              "suggestion from `review`.")],
+        key: Annotated[str, Field(description="The `key` of a subject_alias, alias or "
+                                              "multi_valued suggestion from `review`.")],
     ) -> dict[str, Any]:
         """The user turned down a suggestion from `review`; it won't be raised again.
         Only call it with the user's answer."""
-        if not key.startswith(("alias:", "multi_valued:")):
-            raise ToolError("key must be the key of an alias or multi_valued suggestion from review")
+        if not key.startswith(("subject_alias:", "alias:", "multi_valued:")):
+            raise ToolError("key must be the key of a subject_alias, alias or multi_valued "
+                            "suggestion from review")
         memory.decline_review(key)
         return {"declined": key}
 

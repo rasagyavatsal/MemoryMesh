@@ -1,7 +1,7 @@
 """Going through the memory's pending housekeeping with a person, in the terminal.
 
-``MemoryMesh.review`` gathers what waits for a person: attributes that look
-like two names for one thing, attributes that look like they hold several
+``MemoryMesh.review`` gathers what waits for a person: subjects and
+attributes that look like two names for one thing, attributes that look like they hold several
 values, open questions, stale facts and facts nobody has confirmed in a long
 time. ``run`` asks about them one at a time and answers each with the same
 operations the agent uses (``add_alias``, ``set_multi_valued``,
@@ -23,7 +23,8 @@ from .memory import REVIEW_AFTER_DAYS, MemoryMesh
 from .models import now_ts
 
 SOURCE = "user"  # who the answers come from, as the agent names the user
-SECTIONS = (("aliases", "Attributes that may be two names for one thing"),
+SECTIONS = (("subject_aliases", "Subjects that may be two names for one thing"),
+            ("aliases", "Attributes that may be two names for one thing"),
             ("multi_valued", "Attributes that may hold several values at once"),
             ("questions", "Open questions, oldest first"),
             ("stale", "Stale facts"),
@@ -36,7 +37,8 @@ class Quit(Exception):
 
 def items(found: dict) -> list[tuple[str, str, dict]]:
     """The review as one list of (section, key, item), in the order they are asked."""
-    keys = {"aliases": lambda i: i["key"], "multi_valued": lambda i: i["key"],
+    keys = {"subject_aliases": lambda i: i["key"], "aliases": lambda i: i["key"],
+            "multi_valued": lambda i: i["key"],
             "questions": lambda i: f"question:{i['id']}",
             "stale": lambda i: f"stale:{i['belief_id']}",
             "unconfirmed": lambda i: f"unconfirmed:{i['belief_id']}"}
@@ -58,12 +60,20 @@ def _sources(f: dict) -> str:
 
 def describe(section: str, item: dict) -> list[str]:
     """An item as a few lines of plain text: what it is and why it is raised."""
+    if section == "subject_aliases":
+        lines = [f"'{item['alias']}' may be another name for '{item['canonical']}':"]
+        for s in item["subjects"]:
+            facts = "; ".join(f"{a} = {', '.join(v)}" for a, v in s["attributes"].items())
+            lines.append(f"  {_tag(s['project'])}{s['subject']}: {facts}")
+        return lines
     if section == "aliases":
         lines = [f"'{item['alias']}' may be another name for '{item['canonical']}':"]
         for s in item["subjects"]:
-            lines.append(f"  {_tag(s['project'])}{s['subject']}: {item['alias']} = "
-                         f"{', '.join(s['alias_values'])}; {item['canonical']} = "
-                         f"{', '.join(s['canonical_values'])}")
+            facts = "; ".join(f"{name} = {', '.join(s[values])}"
+                              for name, values in ((item["alias"], "alias_values"),
+                                                   (item["canonical"], "canonical_values"))
+                              if s[values])
+            lines.append(f"  {_tag(s['project'])}{s['subject']}: {facts}")
         return lines
     if section == "multi_valued":
         lines = [f"'{item['attribute']}' reads as a list, so its disputed values may all hold at once:"]
@@ -172,7 +182,7 @@ def _now(memory: MemoryMesh) -> str:
     return max(now_ts(), memory.store.get_meta("clock") or "")
 
 
-def _alias(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
+def _alias(memory: MemoryMesh, item: dict, ask: _Asker, say, kind: str = "attribute") -> bool:
     a = ask(f"Is '{item['alias']}' another name for '{item['canonical']}'? "
             f"[y]es, [r]ather the other way round, [n]o, Enter to skip: ", {"y", "r", "n", ""})
     if a == "n":
@@ -183,7 +193,7 @@ def _alias(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
         return False
     alias, canonical = ((item["alias"], item["canonical"]) if a == "y"
                         else (item["canonical"], item["alias"]))
-    out = memory.add_alias("attribute", alias, canonical)
+    out = memory.add_alias(kind, alias, canonical)
     say(f"'{alias}' is now an alias of '{canonical}'; {len(out['moved'])} fact(s) moved.")
     if out["disputed"]:
         say("Some of the merged values disagree, so a question is open about them; it comes up next.")
@@ -252,5 +262,9 @@ def _fact_answer(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
     return True
 
 
-ASK = {"aliases": _alias, "multi_valued": _multi_valued, "questions": _question,
+def _subject_alias(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
+    return _alias(memory, item, ask, say, "subject")
+
+
+ASK = {"subject_aliases": _subject_alias, "aliases": _alias, "multi_valued": _multi_valued, "questions": _question,
        "stale": _fact_answer, "unconfirmed": _fact_answer}

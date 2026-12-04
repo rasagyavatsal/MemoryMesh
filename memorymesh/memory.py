@@ -938,6 +938,7 @@ class MemoryMesh:
         for facts in (stale, old):
             facts.sort(key=lambda f: f["last_confirmed"])
         return {"project": p,
+                "subject_aliases": self._subject_alias_suggestions(rows, declined),
                 "aliases": self._alias_suggestions(rows, declined),
                 "multi_valued": self._multi_valued_suggestions(questions, declined),
                 "questions": questions, "stale": stale, "unconfirmed": old,
@@ -960,39 +961,88 @@ class MemoryMesh:
                 "sources": [{"source": s, "origin": o} for s, o in sources],
                 "files": list(files.latest_reads(r.sources))}
 
-    def _alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
-        """Pairs of a subject's attributes that look like two names for one thing.
-
-        The same likeness as when a fact opens a new attribute (``similar_attributes``),
-        checked across everything already stored. The name first used is the
-        canonical one, so the later name becomes its alias.
-        """
-        live: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-        first: dict[tuple[str, str], str] = {}
+    @staticmethod
+    def _first_told(rows: list[Belief], key) -> dict:
+        """When each name (``key`` of a row) was first told, so the earlier name is the canonical one."""
+        first: dict = {}
         for r in rows:
             told = min((x["learned_at"] for x in r.sources if x.get("learned_at")), default=r.recorded_at)
-            key = (r.subject_norm, r.attribute_norm)
-            first[key] = min(first.get(key, told), told)
+            k = key(r)
+            first[k] = min(first.get(k, told), told)
+        return first
+
+    def _alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
+        """Pairs of attribute names that look like two names for one thing.
+
+        The same likeness as when a fact opens a new attribute (``similar_attributes``),
+        checked across everything already stored: between the attributes of one
+        subject, and between names no subject has both of, with the stricter test
+        for names on other subjects. The name first used is the canonical one, so
+        the later name becomes its alias.
+        """
+        live: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        first = self._first_told(rows, lambda r: r.attribute_norm)
+        for r in rows:
             if r.status in LIVE_STATUSES and r.value not in live[r.subject_norm][r.attribute_norm]:
                 live[r.subject_norm][r.attribute_norm].append(r.value)
-        out: dict[tuple[str, str], dict] = {}
-        for s, attrs in sorted(live.items()):
-            pairs = {tuple(sorted((a, b), key=lambda x: (first[(s, x)], x)))
-                     for a, values in attrs.items() for v in values
-                     for b in similar_attributes(a, v, attrs)}
-            for canonical, alias in sorted(pairs):
-                key = f"alias:{alias}:{canonical}"
-                if key in declined or f"alias:{canonical}:{alias}" in declined:
-                    continue
-                if (canonical, alias) in out:
-                    canonical, alias = alias, canonical  # met the other way round before
-                item = out.setdefault((alias, canonical), {
-                    "key": key, "alias": alias, "canonical": canonical, "subjects": []})
-                project, subject = split_scope(s)
-                item["subjects"].append({"subject": subject, "project": project,
-                                         "alias_values": attrs[alias],
-                                         "canonical_values": attrs[canonical]})
-        return list(out.values())
+        values: dict[str, list[str]] = defaultdict(list)
+        together: set[tuple[str, str]] = set()
+        for attrs in live.values():
+            together |= {(a, b) for a in attrs for b in attrs}
+            for a, vs in attrs.items():
+                values[a] += [v for v in vs if v not in values[a]]
+        order = lambda pair: tuple(sorted(pair, key=lambda x: (first[x], x)))
+        pairs = {order((a, b)) for attrs in live.values() for a, vs in attrs.items() for v in vs
+                 for b in similar_attributes(a, v, attrs)}
+        pairs |= {order((a, b)) for a, vs in values.items() for v in vs
+                  for b in similar_attributes(a, v, {k for k in values if (a, k) not in together},
+                                              elsewhere=values)}
+        out: list[dict] = []
+        for canonical, alias in sorted(pairs, key=lambda x: (first[x[1]], x)):
+            key = f"alias:{alias}:{canonical}"
+            if key in declined or f"alias:{canonical}:{alias}" in declined:
+                continue
+            subjects = []
+            for s, attrs in sorted(live.items()):
+                if alias in attrs or canonical in attrs:
+                    project, subject = split_scope(s)
+                    subjects.append({"subject": subject, "project": project,
+                                     "alias_values": attrs.get(alias, []),
+                                     "canonical_values": attrs.get(canonical, [])})
+            out.append({"key": key, "alias": alias, "canonical": canonical, "subjects": subjects})
+        return out
+
+    def _subject_alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
+        """Pairs of subjects that look like two names for one thing (``similar_subjects``).
+
+        Subjects are compared within a project and with global ones, as when a fact
+        opens a new subject. The name first used is the canonical one.
+        """
+        first = self._first_told(rows, lambda r: split_scope(r.subject_norm)[1])
+        live: dict[str, dict[str, dict[str, list[str]]]] = defaultdict(lambda: defaultdict(dict))
+        for r in rows:
+            if r.status in LIVE_STATUSES:
+                project, name = split_scope(r.subject_norm)
+                facts = live[project][name].setdefault(r.attribute_norm, [])
+                if r.value not in facts:
+                    facts.append(r.value)
+        found: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
+        for project, names in live.items():
+            reach = set(names) | set(live.get("", {}))
+            for name in names:
+                for other in similar_subjects(name, reach):
+                    canonical, alias = sorted((name, other), key=lambda x: (first[x], x))
+                    places = {(project, name)} | {(p, other) for p in (project, "") if other in live.get(p, {})}
+                    found[(alias, canonical)] |= places
+        out: list[dict] = []
+        for (alias, canonical), places in sorted(found.items(), key=lambda x: (first[x[0][0]], x[0])):
+            key = f"subject_alias:{alias}:{canonical}"
+            if key in declined or f"subject_alias:{canonical}:{alias}" in declined:
+                continue
+            out.append({"key": key, "alias": alias, "canonical": canonical, "subjects": [
+                {"subject": n, "project": p, "attributes": dict(list(live[p][n].items())[:5])}
+                for p, n in sorted(places, key=lambda x: (x[1] != alias, x[0], x[1]))]})
+        return out
 
     def _multi_valued_suggestions(self, questions: list[dict], declined: set[str]) -> list[dict]:
         """Attributes in open disputes whose name reads as a list of things ("services",
