@@ -188,6 +188,14 @@ class Store:
             "UPDATE observations SET action = ?, reason = ?, belief_id = ?, affected = ? WHERE id = ?",
             (action, reason, belief_id, json.dumps(affected), obs_id))
 
+    def observation_payloads(self, ids: Iterable[Optional[int]]) -> list[dict]:
+        wanted = [i for i in ids if i is not None]
+        if not wanted:
+            return []
+        marks = ",".join("?" * len(wanted))
+        rows = self.conn.execute(f"SELECT payload FROM observations WHERE id IN ({marks})", wanted)
+        return [json.loads(r["payload"]) for r in rows]
+
     def list_observations(self, limit: int = 500) -> list[dict]:
         rows = self.conn.execute("SELECT * FROM observations ORDER BY id LIMIT ?", (limit,))
         out = []

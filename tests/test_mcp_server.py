@@ -87,10 +87,14 @@ def test_remember_suggests_an_alias_for_a_new_attribute_name():
     assert out["similar_attributes"][0]["attribute"] == "python_version"
     assert "add_alias" in out["hint"] and "interpreter" in out["hint"]
 
-    # Once the user confirms, the alias brings both facts into one slot to be compared.
-    run(call(server, "add_alias", kind="attribute", alias="interpreter", canonical="python_version"))
+    # Once the user confirms, the alias brings both facts into one slot and the rules
+    # decide between them: unconfirmed for over 14 days, 3.10 is taken to have changed.
+    merged = run(call(server, "add_alias", kind="attribute", alias="interpreter",
+                      canonical="python_version"))
+    assert merged.structured_content["decisions"][0]["action"] == "replace"
     now = run(call(server, "current_value", subject="server-a", attribute="interpreter"))
-    assert sorted(now.structured_content["values"]) == ["3.10", "Python 3.12"]
+    assert now.structured_content["value"] == "Python 3.12"
+    assert now.structured_content["status"] == "current"
 
 
 def test_bad_input_comes_back_as_a_readable_tool_error():

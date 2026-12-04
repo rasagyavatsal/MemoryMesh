@@ -187,6 +187,45 @@ def test_alias_merging_different_values_opens_a_question(m):
     assert any(q["subject_norm"] == "server-a" for q in m.store.list_questions("open"))
 
 
+def test_alias_merge_applies_a_dated_change(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12",
+              "source": "deploy-log", "learned_at": "2026-06-05", "valid_from": "2026-06-04"})
+    r = m.add_alias("attribute", "interpreter", "python_version")
+    assert [d["action"] for d in r["decisions"]] == ["replace"] and r["disputed"] == []
+    now = m.current("server-a", "python_version")
+    assert now["value"] == "Python 3.12" and now["status"] == "current"
+    assert m.as_of("server-a", "python_version", "2026-06-02")["value"] == "3.10"
+    # The merge is recorded when it happens, so the past belief is unchanged.
+    assert m.believed_at("server-a", "python_version", "2026-06-10")["value"] == "3.10"
+
+
+def test_alias_merge_lets_a_much_more_trusted_source_correct(m):
+    m.ingest({"subject": "payments-db", "attribute": "listen_port", "value": "5433",
+              "source": "wiki", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "payments-db", "attribute": "port", "value": "5432",
+              "source": "cmdb", "learned_at": "2026-06-02"})
+    r = m.add_alias("attribute", "listen_port", "port")
+    assert [d["action"] for d in r["decisions"]] == ["replace"]
+    assert m.current("payments-db", "port")["value"] == "5432"
+    wiki = m.store.active_row(r["moved"][0])
+    assert wiki.status.value == "rejected"
+
+
+def test_alias_merge_folds_agreeing_facts_into_one_belief(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.12",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12.4",
+              "source": "deploy-log", "learned_at": "2026-06-02"})
+    r = m.add_alias("attribute", "interpreter", "python_version")
+    assert [d["action"] for d in r["decisions"]] == ["modify"]
+    now = m.current("server-a", "python_version")
+    assert now["value"] == "Python 3.12.4" and len(now["beliefs"]) == 1
+    assert {s["source"] for s in now["beliefs"][0]["sources"]} == {"cmdb", "deploy-log"}
+    assert m.store.active_row(r["moved"][0]) is None
+
+
 def test_new_attribute_lists_similar_ones_the_subject_already_has(m):
     m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
               "source": "cmdb", "learned_at": "2026-06-01"})

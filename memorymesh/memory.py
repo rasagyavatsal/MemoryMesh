@@ -116,8 +116,10 @@ class MemoryMesh:
 
         Facts already stored under the alias get a new version under the
         canonical name, so they stay reachable. Where that puts two different
-        current values in one slot, both are marked disputed and a question is
-        opened, as if they had been told under the same name.
+        current values in one slot, the conflict rules decide between them as
+        if they had been told under the same name: a dated later value
+        replaces the older one, a much more trusted one corrects it, and
+        equally trusted ones open a question.
         """
         if kind not in ("subject", "attribute"):
             raise ValueError("kind must be 'subject' or 'attribute'")
@@ -126,14 +128,17 @@ class MemoryMesh:
         with self._lock:
             try:
                 self.store.set_alias(kind, old, new)
-                moved, disputed = self._move_alias_rows(kind, old, new) if old != new else ([], [])
+                moved, decisions = self._move_alias_rows(kind, old, new) if old != new else ([], [])
                 self.store.commit()
             except Exception:
                 self.store.rollback()
                 raise
-        return {"moved": moved, "disputed": disputed}
+        disputed = [b for b in dict.fromkeys(i for d in decisions for i in d["involved"])
+                    if (r := self.store.active_row(b)) and r.status == Status.DISPUTED]
+        return {"moved": moved, "disputed": disputed,
+                "decisions": [{k: v for k, v in d.items() if k != "involved"} for d in decisions]}
 
-    def _move_alias_rows(self, kind: str, old: str, new: str) -> tuple[list[str], list[str]]:
+    def _move_alias_rows(self, kind: str, old: str, new: str) -> tuple[list[str], list[dict]]:
         rows = self.store.active_rows_named(kind, old)
         self.store.rename_references(kind, old, new)
         if not rows:
@@ -154,32 +159,52 @@ class MemoryMesh:
                 reason=f"Moved from '{old}' to '{new}': {kind} '{old}' is now an alias of '{new}'.",
                 action=Action.RENAME.value, observation_id=None)
             slots.add((s, a))
-        disputed: list[str] = []
+        moved = {r.belief_id for r in rows}
+        decisions: list[dict] = []
         for s, a in sorted(slots):
-            disputed += self._dispute_merged_slot(s, a, T)
+            decisions += self._reconcile_merged_slot(s, a, moved, T)
         self.store.set_meta("clock", T)
-        return [r.belief_id for r in rows], disputed
+        return [r.belief_id for r in rows], decisions
 
-    def _dispute_merged_slot(self, s: str, a: str, T: str) -> list[str]:
-        """After a merge, current values in one context that disagree become a dispute."""
-        by_ctx: dict[str, list[Belief]] = defaultdict(list)
-        for r in self.store.active_rows_for_slot(s, a):
-            if r.status == Status.CURRENT:
-                by_ctx[r.context].append(r)
-        out: list[str] = []
-        for ctx, rivals in by_ctx.items():
-            if len({r.value_norm for r in rivals}) < 2:
-                continue
-            ids = [r.belief_id for r in rivals]
-            for r in rivals:
-                self._write_version(VersionChange(
-                    r.belief_id, "Disputed after an alias merged two names with different values.",
-                    status=Status.DISPUTED), T, None, Action.RENAME.value, None)
-            values = " vs ".join(f"'{r.value}'" for r in rivals)
-            self.store.create_question(s, a, ctx, ids, f"What is the {a} of {s}? Two names for it "
-                                       f"were merged and disagree: {values}.", T)
-            out += ids
+    def _reconcile_merged_slot(self, s: str, a: str, moved: set[str], T: str) -> list[dict]:
+        """After a merge, let the conflict rules settle values that now share one slot.
+
+        In each context where a merged belief meets a different current value,
+        the most recently confirmed of them is treated as the newer claim and
+        decided against the rest, exactly as if it had been told under the
+        canonical name. Repeats until the context holds one current value or
+        the rest are in dispute.
+        """
+        out: list[dict] = []
+        contexts = {r.context for r in self.store.active_rows_for_slot(s, a) if r.belief_id in moved}
+        for ctx in sorted(contexts):
+            for _ in range(len(self.store.active_rows_for_slot(s, a)) + 1):
+                rows = self.store.active_rows_for_slot(s, a)
+                current = [r for r in rows if r.context == ctx and r.status == Status.CURRENT]
+                if len({r.value_norm for r in current}) < 2:
+                    break
+                newest = max(current, key=lambda r: (r.last_confirmed, r.belief_id in moved))
+                obs = self._observation_from_belief(newest, s, a, T)
+                candidates = [r for r in rows if r.belief_id != newest.belief_id]
+                d = decide(obs, candidates, self.config)
+                d.reason = f"Merged under {s}.{a}: {d.reason}"
+                result = self._apply(obs, d, candidates, merged=newest, at=T)
+                out.append({"action": result["action"], "reason": result["reason"],
+                            "belief_id": result["belief_id"], "question_id": result["question_id"],
+                            "involved": [newest.belief_id] + result["affected"]})
         return out
+
+    def _observation_from_belief(self, b: Belief, s: str, a: str, T: str) -> Observation:
+        """Restate a stored belief as a claim, carrying the evidence it was stored with."""
+        payloads = self.store.observation_payloads(src.get("observation_id") for src in b.sources)
+        dated = [p["valid_from"] for p in payloads if p.get("valid_from")]
+        names = list(dict.fromkeys(src["source"] for src in b.sources)) or ["merge"]
+        return Observation(
+            subject=s, attribute=a, value=b.value, source=", ".join(names),
+            learned_at=b.last_confirmed, valid_from=b.valid_from, valid_to=b.valid_to,
+            context=b.context, subject_norm=s, attribute_norm=a, value_norm=b.value_norm,
+            # valid_from was already placed within its day when the belief was stored.
+            trust=b.confidence, valid_from_explicit=bool(dated))
 
     def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
         s = normalize_subject(subject, self.store.aliases("subject"))
@@ -273,13 +298,33 @@ class MemoryMesh:
                 "learned_at": obs.learned_at, "observation_id": obs.observation_id,
                 "quote": obs.quote}
 
-    def _apply(self, obs: Observation, d: Decision, candidates: list[Belief]) -> dict:
-        T, oid = obs.learned_at, obs.observation_id
-        src = self._source_entry(obs)
+    def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
+               merged: Optional[Belief] = None, at: Optional[str] = None) -> dict:
+        """Write a decision. Normally ``obs`` is a new observation, recorded at its learned_at.
+
+        After an alias merge, ``merged`` is a stored belief restated as ``obs`` and ``at``
+        is the merge time: the belief takes the place of the one the decision would
+        create, and its sources stand in for the observation's.
+        """
+        T, oid = at or obs.learned_at, obs.observation_id
+        src = merged.sources if merged else self._source_entry(obs)
         before = {c.belief_id: c for c in candidates}
 
         new_id = None
-        if d.new_belief:
+        if d.new_belief and merged:
+            new_id, nb = merged.belief_id, d.new_belief
+            self._write_version(VersionChange(new_id, d.reason, status=nb.status,
+                                              valid_from=nb.valid_from, valid_to=nb.valid_to,
+                                              clear_valid_to=nb.valid_to is None),
+                                T, oid, d.action.value, None)
+        elif merged and d.target and d.target != merged.belief_id:
+            # Same fact as the target, agreeing or more or less specific: its sources
+            # are added there, so it is no longer held as a belief of its own.
+            row = self.store.active_row(merged.belief_id)
+            if row:
+                self.store.retire_row(row.row_id, T)
+            d.links.append((LinkKind.SUPERSEDES, d.target, merged.belief_id, "same fact under another name"))
+        elif d.new_belief:
             new_id = self.store.next_belief_id()
             self.store.insert_row(
                 belief_id=new_id, version=1, subject=obs.subject, attribute=obs.attribute,
@@ -336,7 +381,8 @@ class MemoryMesh:
                                   visited=set(filter(None, [new_id, d.target])))
 
         affected = list(dict.fromkeys([c.belief_id for c in d.changes] + stale))
-        self.store.finish_observation(oid, d.action.value, d.reason, new_id or d.target, affected)
+        if oid is not None:
+            self.store.finish_observation(oid, d.action.value, d.reason, new_id or d.target, affected)
         belief_id = new_id or d.target
         row = self.store.active_row(belief_id) if belief_id else None
         return {
@@ -351,12 +397,13 @@ class MemoryMesh:
         }
 
     def _write_version(self, ch: VersionChange, T: str, oid: Optional[int], action: str,
-                       src: Optional[dict]) -> Optional[Belief]:
+                       src: Optional[Union[dict, list[dict]]]) -> Optional[Belief]:
         """Retire the belief's active row and insert version N+1 with the changes applied."""
         old = self.store.active_row(ch.belief_id)  # always re-read: it may have changed this transaction
         if old is None:
             return None
-        sources = old.sources + ([src] if ch.add_source and src else [])
+        extra = (src if isinstance(src, list) else [src]) if ch.add_source and src else []
+        sources = old.sources + extra
         confidence = _source_conf(sources) if ch.add_source else old.confidence
         self.store.retire_row(old.row_id, T)
         self.store.insert_row(
