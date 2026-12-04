@@ -31,6 +31,16 @@
       "queries": [
         {"type": "current", "subject": "server-a", "attribute": "runs", "expect": {"status": "current", "values": ["nginx", "redis"]}}
       ]
+    },
+    {
+      "id": "L07", "category": "refinement", "name": "A qualifier is read as a more specific value",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "server-a", "attribute": "python_version", "value": "3.12 (rolled back)", "source": "deploy-log", "learned_at": "2026-07-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"status": "disputed", "values": ["3.12", "3.12 (rolled back)"]}}
+      ]
     }
   ]
 }
