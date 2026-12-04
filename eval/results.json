@@ -1,4 +1,9 @@
 {
+  "systems": [
+    "MemoryMesh",
+    "Latest-write-wins",
+    "Append-only"
+  ],
   "n_scenarios": 33,
   "n_queries": 54,
   "totals": {
@@ -202,7 +207,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
     },
     {
       "scenario": "S01",
@@ -212,7 +223,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
     },
     {
       "scenario": "S01",
@@ -222,7 +239,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
     },
     {
       "scenario": "S02",
@@ -232,7 +255,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S02",
@@ -242,7 +271,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S02",
@@ -252,7 +287,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -262,7 +303,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -272,7 +319,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -282,7 +335,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -292,7 +351,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -302,7 +367,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -312,7 +383,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '3.10', got '3.12' (values ['3.12'])"
+      "why": "expected value '3.10', got '3.12' (values ['3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -322,7 +399,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -332,7 +415,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -342,7 +431,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -352,7 +448,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -362,7 +465,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S03",
@@ -372,7 +482,13 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -382,7 +498,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "envoy"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -392,7 +514,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -402,7 +530,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'envoy', got 'nginx' (values ['nginx'])"
+      "why": "expected value 'envoy', got 'nginx' (values ['nginx'])",
+      "answer": [
+        "current",
+        [
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -412,7 +546,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'historical', got 'current'"
+      "why": "expected status 'historical', got 'current'",
+      "answer": [
+        "current",
+        [
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -422,7 +562,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'envoy', got None (values ['envoy', 'nginx'])"
+      "why": "expected value 'envoy', got None (values ['envoy', 'nginx'])",
+      "answer": [
+        "current",
+        [
+          "envoy",
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S04",
@@ -432,7 +579,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'nginx', got None (values ['envoy', 'nginx'])"
+      "why": "expected value 'nginx', got None (values ['envoy', 'nginx'])",
+      "answer": [
+        "current",
+        [
+          "envoy",
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S05",
@@ -442,7 +596,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "ravi"
+        ]
+      ]
     },
     {
       "scenario": "S05",
@@ -452,7 +612,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'ravi', got 'Dana' (values ['Dana'])"
+      "why": "expected value 'ravi', got 'Dana' (values ['Dana'])",
+      "answer": [
+        "current",
+        [
+          "dana"
+        ]
+      ]
     },
     {
       "scenario": "S05",
@@ -462,7 +628,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'ravi', got None (values ['Ravi', 'Dana'])"
+      "why": "expected value 'ravi', got None (values ['Ravi', 'Dana'])",
+      "answer": [
+        "current",
+        [
+          "dana",
+          "ravi"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -472,7 +645,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5432"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -482,7 +661,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5432"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -492,7 +677,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -502,7 +693,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5432"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -512,7 +709,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5432"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -522,7 +725,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -532,7 +741,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '5432', got None (values ['5433', '5432'])"
+      "why": "expected value '5432', got None (values ['5433', '5432'])",
+      "answer": [
+        "current",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -542,7 +758,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '5432', got None (values ['5433', '5432'])"
+      "why": "expected value '5432', got None (values ['5433', '5432'])",
+      "answer": [
+        "current",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S06",
@@ -552,7 +775,13 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S07",
@@ -562,7 +791,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "friday",
+          "thursday"
+        ]
+      ]
     },
     {
       "scenario": "S07",
@@ -572,7 +808,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "thursday"
+        ]
+      ]
     },
     {
       "scenario": "S07",
@@ -582,7 +824,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "friday",
+          "thursday"
+        ]
+      ]
     },
     {
       "scenario": "S08",
@@ -592,7 +841,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "friday"
+        ]
+      ]
     },
     {
       "scenario": "S08",
@@ -602,7 +857,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "friday"
+        ]
+      ]
     },
     {
       "scenario": "S08",
@@ -612,7 +873,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'friday', got None (values ['Friday', 'Thursday', 'Fri'])"
+      "why": "expected value 'friday', got None (values ['Friday', 'Thursday', 'Fri'])",
+      "answer": [
+        "current",
+        [
+          "friday",
+          "thursday"
+        ]
+      ]
     },
     {
       "scenario": "S09",
@@ -622,7 +890,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12 4"
+        ]
+      ]
     },
     {
       "scenario": "S09",
@@ -632,7 +906,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12 4"
+        ]
+      ]
     },
     {
       "scenario": "S09",
@@ -642,7 +922,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.12.4', got None (values ['3.12', '3.12.4'])"
+      "why": "expected value '3.12.4', got None (values ['3.12', '3.12.4'])",
+      "answer": [
+        "current",
+        [
+          "3 12",
+          "3 12 4"
+        ]
+      ]
     },
     {
       "scenario": "S10",
@@ -652,7 +939,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12 4"
+        ]
+      ]
     },
     {
       "scenario": "S10",
@@ -662,7 +955,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '3.12.4', got 'Python 3.12' (values ['Python 3.12'])"
+      "why": "expected value '3.12.4', got 'Python 3.12' (values ['Python 3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S10",
@@ -672,7 +971,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.12.4', got None (values ['3.12.4', 'Python 3.12'])"
+      "why": "expected value '3.12.4', got None (values ['3.12.4', 'Python 3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 12",
+          "3 12 4"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -682,7 +988,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "us east 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -692,7 +1004,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -702,7 +1020,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "context_dependent",
+        [
+          "eu west 1",
+          "us east 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -712,7 +1037,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'us-east-1', got 'eu-west-1' (values ['eu-west-1'])"
+      "why": "expected value 'us-east-1', got 'eu-west-1' (values ['eu-west-1'])",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -722,7 +1053,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -732,7 +1069,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'context_dependent', got 'current'"
+      "why": "expected status 'context_dependent', got 'current'",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -742,7 +1085,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'us-east-1', got None (values ['us-east-1', 'eu-west-1'])"
+      "why": "expected value 'us-east-1', got None (values ['us-east-1', 'eu-west-1'])",
+      "answer": [
+        "current",
+        [
+          "eu west 1",
+          "us east 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -752,7 +1102,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'eu-west-1', got None (values ['us-east-1', 'eu-west-1'])"
+      "why": "expected value 'eu-west-1', got None (values ['us-east-1', 'eu-west-1'])",
+      "answer": [
+        "current",
+        [
+          "eu west 1",
+          "us east 1"
+        ]
+      ]
     },
     {
       "scenario": "S11",
@@ -762,7 +1119,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'context_dependent', got 'current'"
+      "why": "expected status 'context_dependent', got 'current'",
+      "answer": [
+        "current",
+        [
+          "eu west 1",
+          "us east 1"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -772,7 +1136,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "info"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -782,7 +1152,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "debug"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -792,7 +1168,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'info', got 'debug' (values ['debug'])"
+      "why": "expected value 'info', got 'debug' (values ['debug'])",
+      "answer": [
+        "current",
+        [
+          "debug"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -802,7 +1184,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "debug"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -812,7 +1200,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'info', got None (values ['info', 'debug'])"
+      "why": "expected value 'info', got None (values ['info', 'debug'])",
+      "answer": [
+        "current",
+        [
+          "debug",
+          "info"
+        ]
+      ]
     },
     {
       "scenario": "S12",
@@ -822,7 +1217,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'debug', got None (values ['info', 'debug'])"
+      "why": "expected value 'debug', got None (values ['info', 'debug'])",
+      "answer": [
+        "current",
+        [
+          "debug",
+          "info"
+        ]
+      ]
     },
     {
       "scenario": "S13",
@@ -832,7 +1234,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S13",
@@ -842,7 +1250,11 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '3.10', got None (values [])"
+      "why": "expected value '3.10', got None (values [])",
+      "answer": [
+        "none",
+        []
+      ]
     },
     {
       "scenario": "S13",
@@ -852,7 +1264,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S14",
@@ -862,7 +1281,11 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "none",
+        []
+      ]
     },
     {
       "scenario": "S14",
@@ -872,7 +1295,11 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "none",
+        []
+      ]
     },
     {
       "scenario": "S14",
@@ -882,7 +1309,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected nothing, got ['6']"
+      "why": "expected nothing, got ['6']",
+      "answer": [
+        "current",
+        [
+          "6"
+        ]
+      ]
     },
     {
       "scenario": "S15",
@@ -892,7 +1325,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "stale",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S15",
@@ -902,7 +1341,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'stale', got 'current'"
+      "why": "expected status 'stale', got 'current'",
+      "answer": [
+        "current",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S15",
@@ -912,7 +1357,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'stale', got 'current'"
+      "why": "expected status 'stale', got 'current'",
+      "answer": [
+        "current",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -922,7 +1373,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "stale",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -932,7 +1389,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -942,7 +1405,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'stale', got 'current'"
+      "why": "expected status 'stale', got 'current'",
+      "answer": [
+        "current",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -952,7 +1421,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -962,7 +1437,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'stale', got 'current'"
+      "why": "expected status 'stale', got 'current'",
+      "answer": [
+        "current",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S16",
@@ -972,7 +1453,13 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "verified"
+        ]
+      ]
     },
     {
       "scenario": "S17",
@@ -982,7 +1469,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S17",
@@ -992,7 +1485,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S17",
@@ -1002,7 +1501,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "true"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1012,7 +1517,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "8"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1022,7 +1533,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "4"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1032,7 +1549,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "8"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1042,7 +1565,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '4', got '8' (values ['8'])"
+      "why": "expected value '4', got '8' (values ['8'])",
+      "answer": [
+        "current",
+        [
+          "8"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1052,7 +1581,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '8', got None (values ['4', '8'])"
+      "why": "expected value '8', got None (values ['4', '8'])",
+      "answer": [
+        "current",
+        [
+          "4",
+          "8"
+        ]
+      ]
     },
     {
       "scenario": "S18",
@@ -1062,7 +1598,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '4', got None (values ['4', '8'])"
+      "why": "expected value '4', got None (values ['4', '8'])",
+      "answer": [
+        "current",
+        [
+          "4",
+          "8"
+        ]
+      ]
     },
     {
       "scenario": "S19",
@@ -1072,7 +1615,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "4",
+          "6"
+        ]
+      ]
     },
     {
       "scenario": "S19",
@@ -1082,7 +1632,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "6"
+        ]
+      ]
     },
     {
       "scenario": "S19",
@@ -1092,7 +1648,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "4",
+          "6"
+        ]
+      ]
     },
     {
       "scenario": "S20",
@@ -1102,7 +1665,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "15",
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S20",
@@ -1112,7 +1682,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S20",
@@ -1122,7 +1698,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "15",
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1132,7 +1715,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1142,7 +1731,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1152,7 +1747,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '3.12', got '3.10' (values ['3.10'])"
+      "why": "expected value '3.12', got '3.10' (values ['3.10'])",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1162,7 +1763,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1172,7 +1779,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.12', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.12', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S21",
@@ -1182,7 +1796,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '3.10', got None (values ['3.10', '3.12'])"
+      "why": "expected value '3.10', got None (values ['3.10', '3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 10",
+          "3 12"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1192,7 +1813,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 30"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1202,7 +1829,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 29"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1212,7 +1845,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "1 28"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1222,7 +1861,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 30"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1232,7 +1877,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 29"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1242,7 +1893,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '1.28', got '1.30' (values ['1.30'])"
+      "why": "expected value '1.28', got '1.30' (values ['1.30'])",
+      "answer": [
+        "current",
+        [
+          "1 30"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1252,7 +1909,15 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '1.30', got None (values ['1.28', '1.29', '1.30'])"
+      "why": "expected value '1.30', got None (values ['1.28', '1.29', '1.30'])",
+      "answer": [
+        "current",
+        [
+          "1 28",
+          "1 29",
+          "1 30"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1262,7 +1927,14 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '1.29', got None (values ['1.28', '1.29'])"
+      "why": "expected value '1.29', got None (values ['1.28', '1.29'])",
+      "answer": [
+        "current",
+        [
+          "1 28",
+          "1 29"
+        ]
+      ]
     },
     {
       "scenario": "S22",
@@ -1272,7 +1944,15 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '1.28', got None (values ['1.28', '1.29', '1.30'])"
+      "why": "expected value '1.28', got None (values ['1.28', '1.29', '1.30'])",
+      "answer": [
+        "current",
+        [
+          "1 28",
+          "1 29",
+          "1 30"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1282,7 +1962,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "argo"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1292,7 +1978,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1302,7 +1994,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1312,7 +2010,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "argo"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1322,7 +2026,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1332,7 +2042,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1342,7 +2058,13 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "argo"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1352,7 +2074,14 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'flux', got None (values ['argo', 'flux'])"
+      "why": "expected value 'flux', got None (values ['argo', 'flux'])",
+      "answer": [
+        "current",
+        [
+          "argo",
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S23",
@@ -1362,7 +2091,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'flux', got None (values ['argo', 'flux'])"
+      "why": "expected value 'flux', got None (values ['argo', 'flux'])",
+      "answer": [
+        "current",
+        [
+          "argo",
+          "flux"
+        ]
+      ]
     },
     {
       "scenario": "S24",
@@ -1372,7 +2108,15 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "friday",
+          "thursday",
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S24",
@@ -1382,7 +2126,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S24",
@@ -1392,7 +2142,15 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "friday",
+          "thursday",
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S25",
@@ -1402,7 +2160,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S25",
@@ -1412,7 +2176,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S25",
@@ -1422,7 +2192,15 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'wednesday', got None (values ['Friday', 'Thursday', 'Wednesday'])"
+      "why": "expected value 'wednesday', got None (values ['Friday', 'Thursday', 'Wednesday'])",
+      "answer": [
+        "current",
+        [
+          "friday",
+          "thursday",
+          "wednesday"
+        ]
+      ]
     },
     {
       "scenario": "S26",
@@ -1432,7 +2210,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "team payments"
+        ]
+      ]
     },
     {
       "scenario": "S26",
@@ -1442,7 +2226,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'team-payments', got 'team-platform' (values ['team-platform'])"
+      "why": "expected value 'team-payments', got 'team-platform' (values ['team-platform'])",
+      "answer": [
+        "current",
+        [
+          "team platform"
+        ]
+      ]
     },
     {
       "scenario": "S26",
@@ -1452,7 +2242,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'team-payments', got None (values ['team-payments', 'team-platform'])"
+      "why": "expected value 'team-payments', got None (values ['team-payments', 'team-platform'])",
+      "answer": [
+        "current",
+        [
+          "team payments",
+          "team platform"
+        ]
+      ]
     },
     {
       "scenario": "S27",
@@ -1462,7 +2259,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "hourly"
+        ]
+      ]
     },
     {
       "scenario": "S27",
@@ -1472,7 +2275,11 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'hourly', got None (values [])"
+      "why": "expected value 'hourly', got None (values [])",
+      "answer": [
+        "none",
+        []
+      ]
     },
     {
       "scenario": "S27",
@@ -1482,7 +2289,13 @@
       "type": "current",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "hourly"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1492,7 +2305,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "15"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1502,7 +2321,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "15"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1512,7 +2337,13 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1522,7 +2353,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '15', got '16' (values ['16'])"
+      "why": "expected value '15', got '16' (values ['16'])",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1532,7 +2369,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value '15', got '16' (values ['16'])"
+      "why": "expected value '15', got '16' (values ['16'])",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1542,7 +2385,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1552,7 +2401,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '15', got None (values ['15', '16'])"
+      "why": "expected value '15', got None (values ['15', '16'])",
+      "answer": [
+        "current",
+        [
+          "15",
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1562,7 +2418,14 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '15', got None (values ['15', '16'])"
+      "why": "expected value '15', got None (values ['15', '16'])",
+      "answer": [
+        "current",
+        [
+          "15",
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S28",
@@ -1572,7 +2435,14 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '16', got None (values ['15', '16'])"
+      "why": "expected value '16', got None (values ['15', '16'])",
+      "answer": [
+        "current",
+        [
+          "15",
+          "16"
+        ]
+      ]
     },
     {
       "scenario": "S29",
@@ -1582,7 +2452,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S29",
@@ -1592,7 +2469,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S29",
@@ -1602,7 +2485,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1612,7 +2502,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1622,7 +2518,13 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1632,7 +2534,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1642,7 +2550,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1652,7 +2566,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '5433', got None (values ['5432', '5433'])"
+      "why": "expected value '5433', got None (values ['5432', '5433'])",
+      "answer": [
+        "current",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S30",
@@ -1662,7 +2583,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value '5433', got None (values ['5432', '5433'])"
+      "why": "expected value '5433', got None (values ['5432', '5433'])",
+      "answer": [
+        "current",
+        [
+          "5432",
+          "5433"
+        ]
+      ]
     },
     {
       "scenario": "S31",
@@ -1672,7 +2600,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "team x",
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S31",
@@ -1682,7 +2617,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S31",
@@ -1692,7 +2633,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "team x",
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S32",
@@ -1702,7 +2650,14 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "team x",
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S32",
@@ -1712,7 +2667,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S32",
@@ -1722,7 +2683,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected status 'disputed', got 'current'"
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "team x",
+          "team y"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1732,7 +2700,14 @@
       "type": "believed_at",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nginx",
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1742,7 +2717,13 @@
       "type": "current",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1752,7 +2733,14 @@
       "type": "as_of",
       "system": "MemoryMesh",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nginx",
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1762,7 +2750,13 @@
       "type": "believed_at",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "missing candidate values ['nginx']"
+      "why": "missing candidate values ['nginx']",
+      "answer": [
+        "current",
+        [
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1772,7 +2766,13 @@
       "type": "current",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "expected value 'redis', got 'nginx' (values ['nginx'])"
+      "why": "expected value 'redis', got 'nginx' (values ['nginx'])",
+      "answer": [
+        "current",
+        [
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1782,7 +2782,13 @@
       "type": "as_of",
       "system": "Latest-write-wins",
       "ok": false,
-      "why": "missing candidate values ['redis']"
+      "why": "missing candidate values ['redis']",
+      "answer": [
+        "current",
+        [
+          "nginx"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1792,7 +2798,14 @@
       "type": "believed_at",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nginx",
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1802,7 +2815,14 @@
       "type": "current",
       "system": "Append-only",
       "ok": false,
-      "why": "expected value 'redis', got None (values ['nginx', 'redis'])"
+      "why": "expected value 'redis', got None (values ['nginx', 'redis'])",
+      "answer": [
+        "current",
+        [
+          "nginx",
+          "redis"
+        ]
+      ]
     },
     {
       "scenario": "S33",
@@ -1812,7 +2832,14 @@
       "type": "as_of",
       "system": "Append-only",
       "ok": true,
-      "why": "ok"
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nginx",
+          "redis"
+        ]
+      ]
     }
   ]
 }

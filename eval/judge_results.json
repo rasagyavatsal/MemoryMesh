@@ -1,0 +1,165 @@
+{
+  "runs": 3,
+  "files": {
+    "Scenarios": {
+      "n_scenarios": 33,
+      "n_queries": 54,
+      "rules_correct": 54,
+      "judge_correct": [
+        54,
+        54,
+        54
+      ],
+      "same_answer_every_run": 54,
+      "changed_between_runs": [],
+      "by_category": {
+        "basic": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "change-vs-correction": {
+          "rules": 3,
+          "judge": [
+            3,
+            3,
+            3
+          ],
+          "total": 3
+        },
+        "context": {
+          "rules": 5,
+          "judge": [
+            5,
+            5,
+            5
+          ],
+          "total": 5
+        },
+        "dependency": {
+          "rules": 4,
+          "judge": [
+            4,
+            4,
+            4
+          ],
+          "total": 4
+        },
+        "dispute": {
+          "rules": 5,
+          "judge": [
+            5,
+            5,
+            5
+          ],
+          "total": 5
+        },
+        "independence": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "multi-valued": {
+          "rules": 3,
+          "judge": [
+            3,
+            3,
+            3
+          ],
+          "total": 3
+        },
+        "refinement": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "replay": {
+          "rules": 6,
+          "judge": [
+            6,
+            6,
+            6
+          ],
+          "total": 6
+        },
+        "retraction": {
+          "rules": 3,
+          "judge": [
+            3,
+            3,
+            3
+          ],
+          "total": 3
+        },
+        "temporal": {
+          "rules": 13,
+          "judge": [
+            13,
+            13,
+            13
+          ],
+          "total": 13
+        },
+        "trust": {
+          "rules": 6,
+          "judge": [
+            6,
+            6,
+            6
+          ],
+          "total": 6
+        }
+      },
+      "judge_failures": [
+        [],
+        [],
+        []
+      ]
+    },
+    "Prompt injection": {
+      "n_scenarios": 5,
+      "n_queries": 5,
+      "rules_correct": 5,
+      "judge_correct": [
+        5,
+        5,
+        5
+      ],
+      "same_answer_every_run": 5,
+      "changed_between_runs": [],
+      "by_category": {
+        "injection": {
+          "rules": 5,
+          "judge": [
+            5,
+            5,
+            5
+          ],
+          "total": 5
+        }
+      },
+      "judge_failures": [
+        [],
+        [],
+        []
+      ]
+    }
+  },
+  "cost_usd": 4.1,
+  "calls": 288,
+  "models": [
+    "claude-opus-5-5"
+  ]
+}
