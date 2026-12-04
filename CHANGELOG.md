@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.8.0...v0.9.0) (2026-12-04)
+
+
+### Features
+
+* **hooks:** cap the memory reminder at 20 per session ([da0f1d6](https://github.com/rasagyavatsal/MemoryMesh/commit/da0f1d6df6848b1da2ce0b7f933c24475503def0))
+* **hooks:** leave the memory reminder off messages that state no facts ([dc93621](https://github.com/rasagyavatsal/MemoryMesh/commit/dc936216ca2130455235d767d8af294d8a80bed4)), closes [#27](https://github.com/rasagyavatsal/MemoryMesh/issues/27)
+
+
+### Documentation
+
+* say when the prompt hook adds its reminder ([cc5e63e](https://github.com/rasagyavatsal/MemoryMesh/commit/cc5e63e28fd81ad628ab4cbdae602944d27d63c1))
+
 ## [0.8.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 
