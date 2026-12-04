@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.12.0...v0.13.0) (2026-12-04)
+
+
+### Features
+
+* **normalize:** tell when two subject names may name the same thing ([ec24595](https://github.com/rasagyavatsal/MemoryMesh/commit/ec24595fbc6e98ba6e055cdde0785908560dbd04))
+* **review:** raise subject aliases and attribute names shared across subjects ([5e36c44](https://github.com/rasagyavatsal/MemoryMesh/commit/5e36c446e7e42bc212f600ddb7974b81e00f4fea))
+* suggest subject aliases and attribute names other subjects use ([274b231](https://github.com/rasagyavatsal/MemoryMesh/commit/274b23129e8a5769ca07df724cbc7a7f580a59e8)), closes [#12](https://github.com/rasagyavatsal/MemoryMesh/issues/12)
+
+
+### Documentation
+
+* describe subject and cross-subject alias suggestions in the README ([6f2113b](https://github.com/rasagyavatsal/MemoryMesh/commit/6f2113ba108ab172ffd013c402fae738e10da03c))
+
 ## [0.12.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
