@@ -42,13 +42,14 @@ It keeps facts about their projects, their machines, their clients and their pre
 replace, refine, coexist in another context, reject, or open a question when equally trusted \
 sources disagree.
 
-How to use it:
+How to use it (on your own, without waiting for the user to ask):
 - Facts belong to the current project by default (`scope` "project"); the server knows which \
 project that is, and `project` names another. Store facts about the user themselves, their \
 machines and their preferences with `scope` "global", so every project sees them. Reads look at \
 the current project first, then at global facts.
 - Before relying on a fact from earlier work, look it up with `recall` or `current_value`.
-- When you learn a durable fact, store it with `remember`. Use short lowercase slugs for subjects \
+- Whenever the user mentions or you find out a lasting fact, store it with `remember` right away \
+and tell the user in one line what you stored. Skip passing details and guesses. Use short lowercase slugs for subjects \
 ("laptop", "shop-db") and snake_case attributes ("python_version"); reuse names already in \
 memory (`recall` and `describe_subject` show them). Name the real source ("deploy-log", "alice", \
 "user"), and pass `valid_from` when the source says when the fact became true. Pass `kind` \

@@ -49,12 +49,14 @@ CLAUDE_MD = f"""{MARK_START}
 ## MemoryMesh (personal memory)
 
 MemoryMesh is my personal long-term memory, shared by all my projects through the `memorymesh` \
-MCP server. Before relying on something from earlier work (how my machine is set up, a client's \
-details, a project's ports or decisions), look it up with `recall` or `current_value`. When you \
-learn a durable fact, store it with `remember`: facts about the current project with the default \
-scope, and facts about me, my machines and my preferences with `scope: "global"`. If an answer is \
-disputed or stale, say so rather than guessing, and never answer an open question for me. \
-`/remember <note>` stores a note I paste.
+MCP server. Use it on your own, without waiting for me to ask. Before relying on something from \
+earlier work (how my machine is set up, a client's details, a project's ports or decisions), look \
+it up with `recall` or `current_value`; facts my message mentions are often shown to you already. \
+Whenever I mention or you find out a lasting fact, store it with `remember` right away and tell me \
+in one line what you stored: facts about the current project with the default scope, and facts \
+about me, my machines and my preferences with `scope: "global"`. If an answer is disputed or \
+stale, say so rather than guessing, and never answer an open question for me. `/remember <note>` \
+stores a note I paste.
 {MARK_END}
 """
 
