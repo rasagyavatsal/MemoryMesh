@@ -21,13 +21,13 @@ The upgrade also marks "recipes-app tests pass on my laptop" as stale, because t
 
 ## Running it
 
-You need Python 3.11 or newer, and Claude Code if you want an agent to use the memory. Nothing needs an API key, and nothing is hosted or deployed: it all runs on your own machine.
+You need Claude Code if you want an agent to use the memory. Nothing needs an API key, and nothing is hosted or deployed: it all runs on your own machine. Install it with [uv](https://docs.astral.sh/uv/), which also fetches Python 3.11 or newer if you don't have it:
 
 ```bash
-git clone https://github.com/rasagyavatsal/MemoryMesh.git && cd MemoryMesh
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
+uv tool install git+https://github.com/rasagyavatsal/MemoryMesh
 ```
+
+`pipx install git+https://github.com/rasagyavatsal/MemoryMesh` works too. Either way MemoryMesh gets a folder of its own that stays where it is, which matters because Claude Code starts it from there, and `uv tool upgrade memorymesh-cli` updates it in place. Don't use `uvx` for it: uvx environments are temporary, so `memorymesh install` refuses to run from one.
 
 To see what it does before connecting anything, run `memorymesh demo`. It writes a single web page, `~/.memorymesh/demo.html`, and opens it in your browser: a fictional summer in the life of Maya, a freelance developer, replayed in memory so it never mixes with yours. There is no server and it needs no network; the page holds everything it shows. The walkthrough is below under "The demo".
 
@@ -35,7 +35,7 @@ To connect Claude Code, run `memorymesh install`. It lists every change it will 
 
 Then use Claude Code as usual, in any project, without asking it to remember anything. When you mention a lasting fact in passing, such as the port a staging database listens on, Claude stores it and says so in one line, and a later session in that project is handed it as soon as your message touches on it. To hand it a note yourself, paste it after `/remember`, for example `/remember Elena says the shop database moved to eu-central-1 on 1 August`. Your own Claude session reads the note and fills in who said it, when it became true and whether it reports a change or a correction, so there is no extra model or key. Your memory lives in `~/.memorymesh/memory.db`; set `MEMORYMESH_DB` to keep it elsewhere. To look through it, run `memorymesh ui`, which writes the same kind of page next to it, as `memory.html`, readable only by you, and opens it. The page is a snapshot that you can read but not edit, since Claude does the storing; run the command again to see newer facts.
 
-For development, `pytest -q` runs the tests and `python eval/run_eval.py` the evaluation. `pip install -r requirements.txt` still installs everything without the `memorymesh` command. Two optional extras need keys: setting `ANTHROPIC_API_KEY` lets `python demo/load_demo.py --claude` read the demo's notes with Claude instead of using the facts written out with them, and setting `MEMORYMESH_EMBEDDINGS` to `voyage` or `local` lets recall find facts by meaning as well as by keyword, as `memorymesh/embeddings.py` explains.
+To work on MemoryMesh itself, clone the repository and run `uv sync --extra dev`, or `pip install -e '.[dev]'` in a virtualenv. `pytest -q` runs the tests and `python eval/run_eval.py` the evaluation. Two optional extras need keys: setting `ANTHROPIC_API_KEY`, with the `claude` extra installed, lets `python demo/load_demo.py --claude` read the demo's notes with Claude instead of using the facts written out with them, and setting `MEMORYMESH_EMBEDDINGS` to `voyage` or `local` lets recall find facts by meaning as well as by keyword, as `memorymesh/embeddings.py` explains.
 
 ## How it decides
 
@@ -69,7 +69,7 @@ The individual ideas are older than LLM agents. Bitemporal databases like XTDB k
 
 ## The demo
 
-`demo/maya_notes.json` follows Maya, a fictional freelance developer, from June to September 2026. She has two client projects, a web shop (`client-shop`) and a logistics API (`client-api`), and a side project (`recipes-app`). Her notes come from sources she trusts to different degrees: her own terminal most, then official docs, the clients' contract and emails, herself, a fellow freelancer on chat, and blog posts least. Along the way her laptop moves to Python 3.12, the shop's database moves region before she hears about it, three blog posts copy one claim that the docs then correct, the client corrects a typo in the deadline, she changes her mind about hosting, and her home server stops running redis. Every name and event in it is made up.
+`memorymesh/data/maya_notes.json` follows Maya, a fictional freelance developer, from June to September 2026. She has two client projects, a web shop (`client-shop`) and a logistics API (`client-api`), and a side project (`recipes-app`). Her notes come from sources she trusts to different degrees: her own terminal most, then official docs, the clients' contract and emails, herself, a fellow freelancer on chat, and blog posts least. Along the way her laptop moves to Python 3.12, the shop's database moves region before she hears about it, three blog posts copy one claim that the docs then correct, the client corrects a typo in the deadline, she changes her mind about hosting, and her home server stops running redis. Every name and event in it is made up.
 
 Run `memorymesh demo`, press Replay and watch the graph fill in. Click the laptop's Python version to see its two timelines, then drag the slider back to early July to see what was believed then. The recipes-app fact that its tests pass on the laptop has gone stale, because it depended on that version. Drag the slider to 5 August and click the shop database's region: the memory still believed the old region, and its two timelines show it had already moved, but Maya didn't know yet. Type "api port" under Find a fact to see recipes-app and client-api give different answers without any conflict. The taskweave fact shows the docs correcting three blog posts that count as one source, because they all repeat the same release notes. Finally, look at the open question about the shop's launch date, where the client's project manager and CTO disagree; in your own memory you would answer it by telling Claude which is right. Eval results shows how the rules score on the evaluation below. `python demo/load_demo.py` tells the same story in the terminal.
 
