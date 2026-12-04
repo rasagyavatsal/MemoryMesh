@@ -163,3 +163,30 @@ def test_the_command_asks_first_and_rewrites_the_page(memory, monkeypatch, capsy
     assert KEY not in page.read_text() and NEW_KEY not in page.read_text()
     assert cli.main(["purge", "office-wifi", "network_key", "--db", str(db), "--yes"]) == 1
     assert "Nothing to purge" in capsys.readouterr().out
+
+
+def test_purge_over_mcp_is_marked_destructive_and_only_on_request():
+    import asyncio
+
+    from mcp import Client
+
+    from memorymesh.mcp_server import INSTRUCTIONS, build_server
+
+    m = MemoryMesh()
+    told(m, KEY, "alice", "2026-08-01")
+
+    async def go():
+        async with Client(build_server(m)) as client:
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            out = await client.call_tool("purge", {"subject": "office-wifi",
+                                                   "attribute": "network_key"})
+            again = await client.call_tool("purge", {"subject": "office-wifi",
+                                                     "attribute": "network_key"})
+            return tools["purge"], out, again
+    tool, out, again = asyncio.run(go())
+    assert tool.annotations.destructive_hint is True
+    assert "explicitly asks" in tool.description and "Only call `purge` when the user explicitly" in INSTRUCTIONS
+    assert not out.is_error and KEY not in out.content[0].text
+    assert out.structured_content["versions"] == 1
+    assert again.is_error and "Nothing to purge" in again.content[0].text
+    assert KEY not in json.dumps(m.log())

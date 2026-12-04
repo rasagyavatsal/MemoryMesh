@@ -98,7 +98,8 @@ with `claude` as its source. Leave it "unknown" for what others wrote, such as a
    - `context`: for values that hold only in one setting, such as "staging" or "prod".
    - `depends_on`: facts this one only holds because of.
 4. When the note takes something back ("scratch that", "ignore what I said about X"), call \
-`retract` instead.
+`retract` instead. Never store a password, API key, token or private key, nor quote one: store \
+where it is kept instead ("in 1Password"). `remember` refuses what looks like a secret.
 5. Report each result in one line: the fact, `action` and `reason`. If a result is a dispute, \
 tell the user the open question and do not answer it. If it lists `similar_attributes`, ask the \
 user whether the names mean the same thing before calling `add_alias`.

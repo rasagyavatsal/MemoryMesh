@@ -80,10 +80,16 @@ like that, ask the user and call `set_multi_valued` if they agree.
 with them one at a time, acting on each only with their answer.
 - Only call `resolve_question` with the user's own answer, only call `set_trust` when the user \
 asks for it, only call `add_alias` when the user asks for it or confirms a suggested match, and only \
-call `set_multi_valued` when the user asks for it or confirms."""
+call `set_multi_valued` when the user asks for it or confirms.
+- Only call `purge` when the user explicitly asks for a value to be purged or wiped from \
+memory, never on your own initiative, not even for a secret you notice: tell the user and let \
+them decide. It removes the value from history for good. For an ordinary correction, use \
+`retract` or `remember` with kind "correction"."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True,
+                              openWorldHint=False)
 
 Subject = Annotated[str, Field(description="Thing the fact is about, e.g. 'laptop', 'shop-db'.")]
 Attribute = Annotated[str, Field(description="Property name in snake_case, e.g. 'python_version'.")]
@@ -228,6 +234,22 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         return _call(memory.ingest, {"subject": subject, "attribute": attribute, "value": value,
                                      "source": source, "context": context, "op": "retract",
                                      "project": where(scope, project)})
+
+    @server.tool(annotations=DESTRUCTIVE)
+    def purge(
+        subject: Subject,
+        attribute: Attribute,
+        value: Annotated[Optional[str], Field(
+            description="Purge only this value; omit to purge every value the fact held.")] = None,
+        context: Annotated[Optional[str], Field(
+            description="Purge only values in this context, e.g. 'prod'.")] = None,
+        project: Project = None,
+    ) -> dict[str, Any]:
+        """Remove a fact's value from memory for good, history included: every version,
+        the log, quotes and the search index. Only call it when the user explicitly asks
+        for a value to be purged, never on your own initiative. It can't be undone. For an
+        ordinary correction use retract, which keeps the old value as history."""
+        return _call(memory.purge, subject, attribute, value, context, here(project))
 
     @server.tool(annotations=WRITE)
     def resolve_question(
