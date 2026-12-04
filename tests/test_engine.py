@@ -103,6 +103,24 @@ def test_reinforce_same_value():
     assert d.action == Action.REINFORCE and d.changes[0].add_source
 
 
+def test_attribute_freshness_window_overrides_the_default():
+    # Ten days old: inside the default 14-day window, a much stronger source is a correction.
+    ten_days = "2026-06-11T00:00:00"
+    d = decide(obs("3.12", trust=0.95, learned=ten_days), [belief("3.10", conf=0.6)])
+    assert d.action == Action.REPLACE and d.changes[0].status == Status.REJECTED
+    # An attribute with a 3-day window reads the same claim as a change, keeping history.
+    fast = obs("3.12", trust=0.95, learned=ten_days)
+    fast.freshness_days = 3
+    d2 = decide(fast, [belief("3.10", conf=0.6)])
+    assert d2.action == Action.REPLACE and d2.changes[0].status == Status.HISTORICAL
+    assert "3-day freshness window" in d2.reason
+    # Sixty days old with a 90-day window: a much weaker contradiction is rejected, not asked about.
+    slow = obs("3.12", trust=0.3, learned="2026-07-31T00:00:00")
+    assert decide(slow, [belief("3.10", conf=0.9)]).action == Action.DISPUTE
+    slow.freshness_days = 90
+    assert decide(slow, [belief("3.10", conf=0.9)]).action == Action.REJECT
+
+
 def test_stated_change_replaces_and_keeps_history():
     d = decide(obs("3.12", valid_from="2026-07-12T00:00:00", learned="2026-07-14T00:00:00"), [belief("3.10")])
     assert d.action == Action.REPLACE
@@ -141,6 +159,24 @@ def test_old_undated_contradiction_asks_whether_it_changed():
     # A much more trusted source is taken at its word that the old value changed.
     d2 = decide(obs("3.12", trust=0.95, learned="2026-09-01T00:00:00"), [belief("3.10", conf=0.6)], cfg)
     assert d2.action == Action.REPLACE and d2.changes[0].status == Status.HISTORICAL
+
+
+def test_attribute_freshness_window_overrides_the_default():
+    # Ten days old: inside the default 14-day window, a much stronger source is a correction.
+    ten_days = "2026-06-11T00:00:00"
+    d = decide(obs("3.12", trust=0.95, learned=ten_days), [belief("3.10", conf=0.6)])
+    assert d.action == Action.REPLACE and d.changes[0].status == Status.REJECTED
+    # An attribute with a 3-day window reads the same claim as a change, keeping history.
+    fast = obs("3.12", trust=0.95, learned=ten_days)
+    fast.freshness_days = 3
+    d2 = decide(fast, [belief("3.10", conf=0.6)])
+    assert d2.action == Action.REPLACE and d2.changes[0].status == Status.HISTORICAL
+    assert "3-day freshness window" in d2.reason
+    # Sixty days old with a 90-day window: a much weaker contradiction is rejected, not asked about.
+    slow = obs("3.12", trust=0.3, learned="2026-07-31T00:00:00")
+    assert decide(slow, [belief("3.10", conf=0.9)]).action == Action.DISPUTE
+    slow.freshness_days = 90
+    assert decide(slow, [belief("3.10", conf=0.9)]).action == Action.REJECT
 
 
 def test_stated_change_replaces_and_keeps_history():

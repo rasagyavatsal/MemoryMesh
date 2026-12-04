@@ -158,6 +158,7 @@ class Observation:
     valid_from_explicit: bool = False       # did the source state a date, or did we assume one?
     valid_from_day_only: bool = False       # did it give only a day, with no time of day?
     file_sha256: str = ""                   # hash of ``from_file`` when it was read
+    freshness_days: Optional[float] = None  # the attribute's own freshness window, if it has one
     observation_id: Optional[int] = None
 
     @property

@@ -29,7 +29,8 @@ Rules, in the order they are checked
        new much weaker   -> REJECT
        close             -> DISPUTE and open a question
    When the source says neither and the existing belief has not been confirmed
-   for ``freshness_days``, it may have changed or been wrong all along. A much
+   for the attribute's freshness window (``freshness_window``), it may have
+   changed or been wrong all along. A much
    stronger source replaces it as a change; a close one opens a question that
    asks which it was, rather than assuming.
 
@@ -56,6 +57,12 @@ NEW = "__new__"  # placeholder for the belief the decision creates
 class EngineConfig:
     trust_margin: float = 0.25   # confidence gap needed to overrule instead of dispute
     freshness_days: float = 14   # older unconfirmed beliefs are assumed to have changed
+
+
+def freshness_window(obs: Observation, cfg: EngineConfig) -> float:
+    """Days after which an unconfirmed value may have changed: the attribute's own
+    window when it has one, else the configured default."""
+    return cfg.freshness_days if obs.freshness_days is None else obs.freshness_days
 
 
 @dataclass
@@ -407,7 +414,8 @@ def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
                         and obs.valid_from > top.valid_from)
     stated_change = dated_change or obs.kind == "change"
     gap_days = days_between(top.last_confirmed, obs.learned_at)
-    inferred_change = gap_days > cfg.freshness_days
+    window = freshness_window(obs, cfg)
+    inferred_change = gap_days > window
     stale = top.status == Status.STALE
 
     if inferred_change and not (stated_change or stale):
@@ -439,7 +447,7 @@ def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
             why = f"existing value was stale (a dependency changed)"
         else:
             why = (f"existing value was last confirmed {gap_days:.0f} days earlier "
-                   f"(> {cfg.freshness_days:g}-day freshness window) and {obs.source} is much "
+                   f"(> {window:g}-day freshness window) and {obs.source} is much "
                    f"more trusted, so this is treated as a change that happened between "
                    f"{top.last_confirmed[:10]} and {obs.learned_at[:10]}")
         return Decision(
