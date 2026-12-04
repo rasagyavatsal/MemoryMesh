@@ -15,22 +15,27 @@ client = TestClient(create_app(":memory:", demo=True))
 
 def test_api_end_to_end():
     assert client.post("/api/reset?demo=true").status_code == 200
-    r = client.get("/api/current", params={"subject": "server-a", "attribute": "python_version"}).json()
-    assert r["value"] == "3.12"
-    r = client.get("/api/believed_at", params={"subject": "server-a", "attribute": "python_version",
+    r = client.get("/api/current", params={"subject": "laptop", "attribute": "python_version"}).json()
+    assert r["value"] == "3.12.4"
+    r = client.get("/api/believed_at", params={"subject": "laptop", "attribute": "python_version",
                                                 "at": "2026-07-01"}).json()
-    assert r["value"] == "3.10"
+    assert r["value"] == "3.11"
     g = client.get("/api/graph").json()
     assert g["nodes"] and g["counts"]["disputed"] >= 1
-    qs = client.get("/api/questions", params={"status": "open"}).json()
-    assert len(qs) == 1
-    silver = next(o["belief_id"] for o in qs[0]["options"] if o["value"] == "Silver")
-    res = client.post(f"/api/questions/{qs[0]['id']}/resolve", json={"belief_id": silver, "mode": "changed"})
+    assert g["projects"] == ["client-api", "client-shop", "recipes-app"]
+    qs = client.get("/api/questions", params={"status": "open", "project": "client-shop"}).json()
+    assert len(qs) == 1 and qs[0]["project"] == "client-shop"
+    later = next(o["belief_id"] for o in qs[0]["options"] if o["value"] == "2026-09-08")
+    res = client.post(f"/api/questions/{qs[0]['id']}/resolve", json={"belief_id": later, "mode": "changed"})
     assert res.status_code == 200
-    r = client.get("/api/current", params={"subject": "db-vendor", "attribute": "support_tier"}).json()
-    assert r["value"] == "Silver"
+    r = client.get("/api/current", params={"subject": "shop", "attribute": "launch_date",
+                                           "project": "client-shop"}).json()
+    assert r["value"] == "2026-09-08"
     hist = {h["value"]: h["status"] for h in r["history"]}
-    assert hist["Gold"] == "historical"
+    assert hist["2026-09-01"] == "historical"
+    ports = [client.get("/api/current", params={"subject": "api", "attribute": "port", "project": p}).json()["value"]
+             for p in ("recipes-app", "client-api")]
+    assert ports == ["8000", "3000"]
 
 
 def test_api_ingest_and_validation():
@@ -119,7 +124,7 @@ def test_concurrent_reads_are_safe():
     from concurrent.futures import ThreadPoolExecutor
     client.post("/api/reset?demo=true")
     urls = ["/api/graph", "/api/log", "/api/timeline", "/api/questions",
-            "/api/slot?subject=server-a&attribute=python_version", "/api/graph?at=2026-07-01"] * 25
+            "/api/slot?subject=laptop&attribute=python_version", "/api/graph?at=2026-07-01"] * 25
     with ThreadPoolExecutor(12) as ex:
         codes = list(ex.map(lambda u: client.get(u).status_code, urls))
     assert set(codes) == {200}

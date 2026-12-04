@@ -162,7 +162,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
       <h2>Ask the memory</h2>
       <div class="section">
         <div class="row">
-          <div><label for="q-subject">Subject</label><input type="text" id="q-subject" list="dl-subjects" placeholder="server-a"></div>
+          <div><label for="q-subject">Subject</label><input type="text" id="q-subject" list="dl-subjects" placeholder="laptop"></div>
           <div><label for="q-attr">Attribute</label><input type="text" id="q-attr" list="dl-attrs" placeholder="python_version"></div>
         </div>
         <div class="row">
@@ -179,7 +179,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
         </div>
         <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-ask">Ask</button></div>
         <label for="q-recall" style="margin-top:12px">Or search everything</label>
-        <input type="text" id="q-recall" placeholder="what python does server a run?">
+        <input type="text" id="q-recall" placeholder="which port does the api use?">
         <div id="q-result"></div>
       </div>
     </div>
@@ -219,14 +219,14 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="o-multi">
             The attribute holds several values at once (only for a new attribute)</label>
           <label for="o-deps">Depends on (subject.attribute, comma separated)</label>
-          <input type="text" id="o-deps" placeholder="server-a.python_version">
+          <input type="text" id="o-deps" placeholder="laptop.python_version">
           <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-add">Add to memory</button></div>
         </div>
       </details>
       <details>
         <summary>From free text (Claude)</summary>
         <div class="section">
-          <textarea id="x-text" placeholder="Paste a note, e.g. 'Ops: server-a moved to Python 3.13 last Tuesday.'"></textarea>
+          <textarea id="x-text" placeholder="Paste a note, e.g. 'I upgraded my laptop to Python 3.13 last Tuesday.'"></textarea>
           <div class="row">
             <div><label for="x-source">Source</label><select id="x-source"></select></div>
           </div>

@@ -1,8 +1,10 @@
-"""Replay the demo notes and narrate every decision, then ask the memory questions.
+"""Replay Maya's story and narrate every decision, then ask the memory questions.
 
     python demo/load_demo.py                    # in-memory, prints the story
-    python demo/load_demo.py --db memorymesh.db # persist (the web UI reads this file)
+    python demo/load_demo.py --db demo.db       # persist to a demo database
     python demo/load_demo.py --claude           # extract facts from note text with Claude
+
+To explore the story in the web UI, run ``memorymesh demo`` instead.
 """
 
 import argparse
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from memorymesh import MemoryMesh  # noqa: E402
-from memorymesh.demo import load_demo  # noqa: E402
+from memorymesh.demo import can_hold_demo, load_demo  # noqa: E402
 
 COLOURS = {"add": "\033[37m", "reinforce": "\033[32m", "replace": "\033[36m", "modify": "\033[36m",
            "coexist": "\033[34m", "historical": "\033[35m", "reject": "\033[31m",
@@ -35,30 +37,44 @@ def main() -> None:
     args = p.parse_args()
 
     if args.db != ":memory:" and Path(args.db).exists():
-        Path(args.db).unlink()
+        old = MemoryMesh(args.db)
+        if not can_hold_demo(old):
+            sys.exit(f"{args.db} holds facts that are not the demo; choose another file.")
+        old.store.conn.close()
+        for suffix in ("", "-wal", "-shm"):
+            Path(args.db + suffix).unlink(missing_ok=True)
     m = MemoryMesh(args.db)
-    print("Replaying team notes...\n")
+    print("Replaying Maya's notes...\n")
     for r in load_demo(m, use_claude=args.claude):
         f = r["fact"]
         c = COLOURS.get(r["action"], "")
         ctx = f"@{f['context']}" if f.get("context") else ""
-        print(f"{r['date'][:10]} {r['source']:<12} {f['subject']}.{f['attribute']}{ctx} = {f.get('value')}")
+        proj = f"{f['project']}: " if f.get("project") else ""
+        print(f"{r['date'][:10]} {r['source']:<14} {proj}{f['subject']}.{f['attribute']}{ctx} = {f.get('value')}")
         print(f"    {c}{r['action'].upper():<10}{RESET} {r['reason']}")
         if r["stale"]:
             print(f"    \033[33mSTALE     {RESET} cascade marked {', '.join(r['stale'])} stale")
     print("\nAsking the memory:\n")
-    show("server-a python_version now", m.current("server-a", "python_version"))
-    show("server-a python_version on 2026-07-01 (valid time)", m.as_of("server-a", "python_version", "2026-07-01"))
-    show("what did we believe on 2026-07-13? (transaction time)", m.believed_at("server-a", "python_version", "2026-07-13"))
-    show("billing-worker release_status now", m.current("billing-worker", "release_status"))
-    show("payments-db primary_region (no context)", m.current("payments-db", "primary_region"))
-    show("payments-db primary_region in staging", m.current("payments-db", "primary_region", "staging"))
-    show("payments-db port on 2026-06-10 (as we know it now)", m.as_of("payments-db", "port", "2026-06-10T18:00:00"))
-    show("payments-db port, as believed on 2026-06-10", m.believed_at("payments-db", "port", "2026-06-10T18:00:00"))
-    show("platform-team on_call", m.current("platform-team", "on_call"))
-    show("db-vendor support_tier", m.current("db-vendor", "support_tier"))
+    show("laptop python_version now", m.current("laptop", "python_version"))
+    show("laptop python_version on 2026-07-01 (valid time)", m.as_of("laptop", "python_version", "2026-07-01"))
+    show("recipes-app: tests pass on laptop?", m.current("tests", "pass_on_laptop", project="recipes-app"))
+    show("client-shop: shop-db region on 2026-08-05 (as known now)",
+         m.as_of("shop-db", "region", "2026-08-05", project="client-shop"))
+    show("client-shop: shop-db region, as believed on 2026-08-05",
+         m.believed_at("shop-db", "region", "2026-08-05", project="client-shop"))
+    show("recipes-app: api port", m.current("api", "port", project="recipes-app"))
+    show("client-api: api port", m.current("api", "port", project="client-api"))
+    show("client-shop: deploy branch in staging",
+         m.current("storefront", "deploy_branch", "staging", project="client-shop"))
+    show("taskweave supports Python 3.12?", m.current("taskweave", "supports_python_3_12"))
+    show("home-server runs", m.current("home-server", "runs"))
+    show("client-shop: deadline", m.current("shop", "deadline", project="client-shop"))
+    show("recipes-app: hosting", m.current("app", "hosting", project="recipes-app"))
+    show("client-shop: stripe mode in prod", m.current("payments", "stripe_mode", "prod", project="client-shop"))
+    show("client-shop: launch date", m.current("shop", "launch_date", project="client-shop"))
+    show("Maya's package manager (from any project)", m.current("maya", "package_manager", project="client-api"))
     if args.db != ":memory:":
-        print(f"\nSaved to {args.db}. Start the UI with: uvicorn memorymesh.api:app --reload")
+        print(f"\nSaved to {args.db}. Open it with: memorymesh demo --db {args.db} --keep")
 
 
 if __name__ == "__main__":

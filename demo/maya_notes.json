@@ -1,0 +1,145 @@
+{
+  "title": "Maya's memory, June to September 2026",
+  "description": "Notes a fictional freelance developer, Maya, gave her Claude sessions over one summer: two client projects (client-shop, a web shop, and client-api, a logistics API) and a side project (recipes-app). All names and events are made up. Each note keeps its original text (provenance, and input for Claude extraction) plus the structured facts a Claude session would pass to remember, so the demo works without an API key. Facts with a project belong to it; facts without one are about Maya and seen by every project.",
+  "sources": {
+    "terminal":       {"trust": 0.95, "description": "Output from Maya's own terminal"},
+    "docs":           {"trust": 0.90, "description": "Official documentation of a library or platform"},
+    "contract":       {"trust": 0.90, "description": "Signed client contracts"},
+    "client-pm":      {"trust": 0.85, "description": "Emails from Jonas, the web shop's project manager"},
+    "client-cto":     {"trust": 0.85, "description": "Emails from Elena, the web shop's CTO"},
+    "maya":           {"trust": 0.55, "description": "Maya herself, in chat with Claude"},
+    "colleague":      {"trust": 0.50, "description": "Sam, a fellow freelancer, on chat"},
+    "blog-pyweekly":  {"trust": 0.30, "description": "A Python newsletter's blog"},
+    "blog-codecraft": {"trust": 0.30, "description": "A developer's blog"},
+    "blog-devnotes":  {"trust": 0.30, "description": "A developer's blog"}
+  },
+  "notes": [
+    {"date": "2026-06-01T09:00:00", "source": "terminal",
+     "text": "$ python3 --version\nPython 3.11.9",
+     "facts": [{"subject": "laptop", "attribute": "python_version", "value": "3.11"}]},
+
+    {"date": "2026-06-01T09:05:00", "source": "maya",
+     "text": "I use pnpm for every JS project, and I'm in Lisbon time.",
+     "facts": [
+       {"subject": "maya", "attribute": "package_manager", "value": "pnpm"},
+       {"subject": "maya", "attribute": "timezone", "value": "Europe/Lisbon"}]},
+
+    {"date": "2026-06-02T10:00:00", "source": "maya",
+     "text": "Until 28 May this laptop was still on Python 3.10.",
+     "facts": [{"subject": "laptop", "attribute": "python_version", "value": "3.10",
+                "valid_to": "2026-05-28"}]},
+
+    {"date": "2026-06-02T11:00:00", "source": "contract",
+     "text": "Tidewater API contract, section 4: the service must be hosted in the EU.",
+     "facts": [{"subject": "api", "attribute": "hosting_region", "value": "EU", "project": "client-api"}]},
+
+    {"date": "2026-06-03T18:00:00", "source": "maya",
+     "text": "recipes-app tests all pass on my laptop.",
+     "facts": [{"subject": "tests", "attribute": "pass_on_laptop", "value": "yes", "project": "recipes-app",
+                "depends_on": [{"subject": "laptop", "attribute": "python_version"}]}]},
+
+    {"date": "2026-06-05T14:00:00", "source": "client-cto",
+     "text": "Elena: the shop database runs in eu-west-1.",
+     "facts": [{"subject": "shop-db", "attribute": "region", "value": "eu-west-1", "project": "client-shop"}]},
+
+    {"date": "2026-06-08T20:00:00", "source": "terminal",
+     "text": "home-server$ docker ps --format '{{.Names}}'\npostgres\nredis",
+     "facts": [
+       {"subject": "home-server", "attribute": "runs", "value": "postgres", "multi_valued": true},
+       {"subject": "home-server", "attribute": "runs", "value": "redis"}]},
+
+    {"date": "2026-06-10T10:00:00", "source": "terminal",
+     "text": "recipes-app$ uvicorn app:api\nUvicorn running on http://127.0.0.1:8000",
+     "facts": [{"subject": "api", "attribute": "port", "value": "8000", "project": "recipes-app"}]},
+
+    {"date": "2026-06-11T10:00:00", "source": "terminal",
+     "text": "client-api$ pnpm dev\nServer listening on http://localhost:3000",
+     "facts": [{"subject": "api", "attribute": "port", "value": "3000", "project": "client-api"}]},
+
+    {"date": "2026-06-12T16:00:00", "source": "colleague",
+     "text": "Sam: isn't the Tidewater dev server on 3001?",
+     "facts": [{"subject": "api", "attribute": "port", "value": "3001", "project": "client-api"}]},
+
+    {"date": "2026-06-15T09:30:00", "source": "client-pm",
+     "text": "Jonas: staging deploys from the develop branch, production from main.",
+     "facts": [
+       {"subject": "storefront", "attribute": "deploy_branch", "value": "develop", "context": "staging",
+        "project": "client-shop"},
+       {"subject": "storefront", "attribute": "deploy_branch", "value": "main", "context": "prod",
+        "project": "client-shop"}]},
+
+    {"date": "2026-07-01T17:00:00", "source": "maya",
+     "text": "Kickoff call with the shop: first delivery is due 15 August.",
+     "facts": [{"subject": "shop", "attribute": "deadline", "value": "2026-08-15", "project": "client-shop"}]},
+
+    {"date": "2026-07-14T08:00:00", "source": "terminal",
+     "text": "$ brew info python\npython@3.12: installed 2026-07-12 (replaces python@3.11)",
+     "facts": [{"subject": "laptop", "attribute": "python_version", "value": "3.12",
+                "valid_from": "2026-07-12"}]},
+
+    {"date": "2026-07-15T12:00:00", "source": "blog-pyweekly",
+     "text": "taskweave 2.0 is out, and per its release notes it now supports Python 3.12!",
+     "facts": [{"subject": "taskweave", "attribute": "supports_python_3_12", "value": "yes",
+                "derived_from": "taskweave 2.0 release notes"}]},
+
+    {"date": "2026-07-16T12:00:00", "source": "blog-codecraft",
+     "text": "The taskweave 2.0 release notes say Python 3.12 is supported now.",
+     "facts": [{"subject": "taskweave", "attribute": "supports_python_3_12", "value": "yes",
+                "derived_from": "taskweave 2.0 release notes"}]},
+
+    {"date": "2026-07-17T12:00:00", "source": "blog-devnotes",
+     "text": "Good news from the taskweave 2.0 release notes: Python 3.12 support.",
+     "facts": [{"subject": "taskweave", "attribute": "supports_python_3_12", "value": "yes",
+                "derived_from": "taskweave 2.0 release notes"}]},
+
+    {"date": "2026-07-18T09:00:00", "source": "docs",
+     "text": "taskweave docs, Installation: supported Python versions are 3.9 to 3.11. Python 3.12 is not supported yet.",
+     "facts": [{"subject": "taskweave", "attribute": "supports_python_3_12", "value": "no"}]},
+
+    {"date": "2026-07-20T09:00:00", "source": "terminal",
+     "text": "$ python3 --version\nPython 3.12.4",
+     "facts": [{"subject": "laptop", "attribute": "python_version", "value": "3.12.4"}]},
+
+    {"date": "2026-07-20T21:00:00", "source": "maya",
+     "text": "I'll host recipes-app on Vercel.",
+     "facts": [{"subject": "app", "attribute": "hosting", "value": "Vercel", "project": "recipes-app"}]},
+
+    {"date": "2026-07-22T19:00:00", "source": "maya",
+     "text": "Scratch that, I'll self-host recipes-app on my home server.",
+     "facts": [
+       {"subject": "app", "attribute": "hosting", "value": "Vercel", "op": "retract", "project": "recipes-app"},
+       {"subject": "app", "attribute": "hosting", "value": "home server", "project": "recipes-app"}]},
+
+    {"date": "2026-08-05T10:00:00", "source": "client-pm",
+     "text": "Jonas: small correction, the first delivery is due 22 August. The 15th in the kickoff summary was a typo.",
+     "facts": [{"subject": "shop", "attribute": "deadline", "value": "2026-08-22", "kind": "correction",
+                "project": "client-shop"}]},
+
+    {"date": "2026-08-10T15:00:00", "source": "client-cto",
+     "text": "Elena: FYI we moved the shop database to eu-central-1 on 1 August.",
+     "facts": [{"subject": "shop-db", "attribute": "region", "value": "eu-central-1", "kind": "change",
+                "valid_from": "2026-08-01", "project": "client-shop"}]},
+
+    {"date": "2026-08-12T11:00:00", "source": "terminal",
+     "text": "client-shop$ grep STRIPE_MODE .env.production\nSTRIPE_MODE=live",
+     "facts": [{"subject": "payments", "attribute": "stripe_mode", "value": "live", "context": "prod",
+                "project": "client-shop"}]},
+
+    {"date": "2026-08-13T09:00:00", "source": "maya",
+     "text": "I think the shop runs Stripe in test mode in prod? Not sure.",
+     "facts": [{"subject": "payments", "attribute": "stripe_mode", "value": "test", "context": "prod",
+                "certainty": 0.4, "project": "client-shop"}]},
+
+    {"date": "2026-08-18T10:00:00", "source": "client-pm",
+     "text": "Jonas: we launch the new shop on 1 September.",
+     "facts": [{"subject": "shop", "attribute": "launch_date", "value": "2026-09-01", "project": "client-shop"}]},
+
+    {"date": "2026-08-19T16:00:00", "source": "client-cto",
+     "text": "Elena: launch is 8 September, once the payment review is done.",
+     "facts": [{"subject": "shop", "attribute": "launch_date", "value": "2026-09-08", "project": "client-shop"}]},
+
+    {"date": "2026-09-03T21:00:00", "source": "terminal",
+     "text": "home-server$ docker rm -f redis   # removed 2026-09-02, recipes-app caches in postgres now",
+     "facts": [{"subject": "home-server", "attribute": "runs", "value": "redis", "valid_to": "2026-09-02"}]}
+  ]
+}

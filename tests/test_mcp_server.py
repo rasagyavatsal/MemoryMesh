@@ -38,16 +38,19 @@ def test_lists_tools_with_read_only_hints():
 
 def test_both_timelines_over_mcp():
     server = demo_server()
-    now = run(call(server, "current_value", subject="server-a", attribute="python_version"))
-    assert not now.is_error and now.structured_content["value"] == "3.12"
-    then = run(call(server, "value_on", subject="server-a", attribute="python_version",
+    now = run(call(server, "current_value", subject="laptop", attribute="python_version"))
+    assert not now.is_error and now.structured_content["value"] == "3.12.4"
+    then = run(call(server, "value_on", subject="laptop", attribute="python_version",
                     date="2026-07-01"))
-    assert then.structured_content["value"] == "3.10"
-    believed = run(call(server, "believed_at", subject="server-a", attribute="python_version",
+    assert then.structured_content["value"] == "3.11"
+    believed = run(call(server, "believed_at", subject="laptop", attribute="python_version",
                         at="2026-07-13"))
-    assert believed.structured_content["value"] == "3.10"
-    hits = run(call(server, "recall", query="server-a python"))
-    assert hits.structured_content["results"][0]["value"] == "3.12"
+    assert believed.structured_content["value"] == "3.11"
+    hits = run(call(server, "recall", query="laptop python"))
+    assert hits.structured_content["results"][0]["value"] == "3.12.4"
+    moved = run(call(server, "believed_at", subject="shop-db", attribute="region", at="2026-08-05",
+                     valid_at="2026-08-05", project="client-shop"))
+    assert moved.structured_content["value"] == "eu-west-1"
 
 
 def test_remember_reports_decisions_and_disputes_reach_the_user():

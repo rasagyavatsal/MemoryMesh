@@ -1,5 +1,9 @@
 """Load the demo story into a memory of its own.
 
+The story (``demo/maya_notes.json``) follows Maya, a fictional freelance
+developer, from June to September 2026 across two client projects and a side
+project, and shows every rule of the memory at work.
+
 The demo is replayed into a database marked as a demo database. It is never
 loaded into a memory that already holds other facts, so it cannot fill a
 real memory, and only a marked database may be wiped and replayed.
@@ -13,7 +17,7 @@ from typing import Optional
 
 from .memory import MemoryMesh
 
-DEMO_FILE = Path(__file__).resolve().parent.parent / "demo" / "team_notes.json"
+DEMO_FILE = Path(__file__).resolve().parent.parent / "demo" / "maya_notes.json"
 
 
 def is_demo(memory: MemoryMesh) -> bool:
@@ -46,7 +50,10 @@ def load_demo(memory: MemoryMesh, use_claude: bool = False, path: Optional[Path]
             from .extract import extract_facts
             vocab = {"subjects": memory.store.subjects(),
                      "attributes": sorted({r.attribute_norm for r in memory.store.rows_at(None)})}
-            facts = extract_facts(note["text"], note["date"][:10], vocab)
+            # The note's facts all belong to one project (or none); extracted ones do too.
+            project = next(iter({f.get("project", "") for f in note["facts"]}))
+            facts = [{"project": project, **f}
+                     for f in extract_facts(note["text"], note["date"][:10], vocab)]
         else:
             facts = note["facts"]
         for fact in facts:

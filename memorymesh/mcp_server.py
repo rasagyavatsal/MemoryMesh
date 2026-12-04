@@ -49,7 +49,7 @@ machines and their preferences with `scope` "global", so every project sees them
 the current project first, then at global facts.
 - Before relying on a fact from earlier work, look it up with `recall` or `current_value`.
 - When you learn a durable fact, store it with `remember`. Use short lowercase slugs for subjects \
-("server-a", "payments-db") and snake_case attributes ("python_version"); reuse names already in \
+("laptop", "shop-db") and snake_case attributes ("python_version"); reuse names already in \
 memory (`recall` and `describe_subject` show them). Name the real source ("deploy-log", "alice", \
 "user"), and pass `valid_from` when the source says when the fact became true. Pass `kind` \
 when the wording says the value changed ("change") or that an earlier value was wrong \
@@ -72,7 +72,7 @@ call `set_multi_valued` when the user asks for it or confirms."""
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
-Subject = Annotated[str, Field(description="Thing the fact is about, e.g. 'server-a'.")]
+Subject = Annotated[str, Field(description="Thing the fact is about, e.g. 'laptop', 'shop-db'.")]
 Attribute = Annotated[str, Field(description="Property name in snake_case, e.g. 'python_version'.")]
 Context = Annotated[Optional[str], Field(
     description="Scope such as 'prod' or 'staging'. Omit for the global value.")]
@@ -252,7 +252,7 @@ def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
     # ----------------------------------------------------------------- reads
     @server.tool(annotations=READ_ONLY)
     def recall(
-        query: Annotated[str, Field(description="Keywords or a question, e.g. 'server-a python'.")],
+        query: Annotated[str, Field(description="Keywords or a question, e.g. 'laptop python'.")],
         context: Context = None,
         at: Annotated[Optional[str], Field(
             description="Answer as the memory would have at this past moment.")] = None,

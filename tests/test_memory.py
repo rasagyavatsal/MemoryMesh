@@ -288,9 +288,8 @@ def test_demo_loads_and_tells_its_story():
     m = MemoryMesh()
     actions = {r["action"] for r in load_demo(m)}
     assert {"add", "reinforce", "replace", "modify", "coexist", "historical", "reject", "dispute",
-            "retract", "resolve"} <= actions
-    assert m.current("db-vendor", "support_tier")["status"] == "disputed"
-    assert m.current("billing-worker", "release_status")["status"] == "stale"
+            "retract"} <= actions
+    assert m.current("tests", "pass_on_laptop", project="recipes-app")["status"] == "stale"
 
 
 def test_multi_valued_attribute_keeps_several_values(m):
