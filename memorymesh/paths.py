@@ -40,12 +40,6 @@ def is_personal(db: str) -> bool:
     return same_file(db, default_personal_db())
 
 
-def demo_db() -> str:
-    folder = home()
-    folder.mkdir(parents=True, exist_ok=True)
-    return str(folder / "demo.db")
-
-
 def same_file(a: str, b: str) -> bool:
     if ":memory:" in (a, b):
         return False

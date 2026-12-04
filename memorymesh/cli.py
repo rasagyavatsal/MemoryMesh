@@ -1,7 +1,7 @@
 """The ``memorymesh`` command.
 
-    memorymesh ui          web UI on the personal memory (~/.memorymesh/memory.db)
-    memorymesh demo        web UI on the demo story, in a database of its own
+    memorymesh ui          write the personal memory as a web page and open it
+    memorymesh demo        the same for the demo story, which never touches your memory
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
     memorymesh install     set up Claude Code to use the personal memory in every project
     memorymesh uninstall   undo what install set up (the memory itself is kept)
@@ -17,29 +17,35 @@ from typing import Optional
 from . import __version__, paths
 
 
-def _serve(app, host: str, port: int, what: str) -> None:
-    import uvicorn
-    print(f"MemoryMesh {what}: http://{host}:{port}  (Ctrl+C to stop)")
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+def _show(memory, out: Path, label: str, what: str, open_it: bool) -> None:
+    from . import viewer
+    path = viewer.write(memory, out, label)
+    print(f"MemoryMesh {what}: {path}")
+    if open_it:
+        import webbrowser
+        webbrowser.open(path.resolve().as_uri())
 
 
 def cmd_ui(args) -> int:
-    from .api import create_app
+    from .memory import MemoryMesh
     db = args.db or paths.personal_db()
-    _serve(create_app(db), args.host, args.port, f"personal memory at {db}")
+    out = Path(args.out) if args.out else Path(db).with_suffix(".html")
+    # Nothing remembered yet: show an empty memory rather than create the database.
+    memory = MemoryMesh(db if Path(db).exists() else ":memory:")
+    try:
+        _show(memory, out, db, f"personal memory from {db}", not args.no_open)
+    finally:
+        memory.store.conn.close()
     return 0
 
 
 def cmd_demo(args) -> int:
-    from .api import create_app
-    db = args.db or paths.demo_db()
-    if paths.is_personal(db):
-        print("The demo needs a database of its own, not the personal memory.", file=sys.stderr)
-        return 2
-    if not args.keep:
-        for suffix in ("", "-wal", "-shm"):
-            Path(db + suffix).unlink(missing_ok=True)
-    _serve(create_app(db, demo=True), args.host, args.port, f"demo (Maya's story) at {db}")
+    from .demo import load_demo
+    from .memory import MemoryMesh
+    memory = MemoryMesh()  # the story is replayed in memory; no database is written
+    load_demo(memory)
+    out = Path(args.out) if args.out else paths.home() / "demo.html"
+    _show(memory, out, "demo", "demo (Maya's story)", not args.no_open)
     return 0
 
 
@@ -71,19 +77,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"memorymesh {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
 
-    ui = sub.add_parser("ui", help="open the web UI on your personal memory")
+    ui = sub.add_parser("ui", help="open your personal memory as a web page (no server)")
     ui.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
+    ui.add_argument("--out", help="page to write (default: next to the database, as memory.html)")
     ui.set_defaults(func=cmd_ui)
 
-    demo = sub.add_parser("demo", help="open the web UI on the demo story (a separate database)")
-    demo.add_argument("--db", help="demo database file (default: ~/.memorymesh/demo.db)")
-    demo.add_argument("--keep", action="store_true",
-                      help="keep the demo database as it is instead of replaying the story")
+    demo = sub.add_parser("demo", help="open the demo story as a web page (your memory is untouched)")
+    demo.add_argument("--out", help="page to write (default: ~/.memorymesh/demo.html)")
     demo.set_defaults(func=cmd_demo)
 
-    for s, port in ((ui, 8765), (demo, 8766)):
-        s.add_argument("--host", default="127.0.0.1")
-        s.add_argument("--port", type=int, default=port)
+    for s in (ui, demo):
+        s.add_argument("--no-open", action="store_true", help="only write the page; don't open a browser")
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (Claude Code starts this)")
     mcp.set_defaults(func=cmd_mcp)

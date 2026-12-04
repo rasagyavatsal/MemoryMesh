@@ -5,8 +5,6 @@ description = "A personal, conflict-aware long-term memory for AI agents"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "anthropic>=2.0",
     "mcp>=2.3",
@@ -17,7 +15,7 @@ memorymesh = "memorymesh.cli:main"
 memorymesh-mcp = "memorymesh.mcp_server:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8"]
 
 [build-system]
 requires = ["setuptools>=68"]

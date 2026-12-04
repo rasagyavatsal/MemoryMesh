@@ -4,7 +4,7 @@
     python demo/load_demo.py --db demo.db       # persist to a demo database
     python demo/load_demo.py --claude           # extract facts from note text with Claude
 
-To explore the story in the web UI, run ``memorymesh demo`` instead.
+To explore the story as a web page, run ``memorymesh demo`` instead.
 """
 
 import argparse
@@ -74,7 +74,7 @@ def main() -> None:
     show("client-shop: launch date", m.current("shop", "launch_date", project="client-shop"))
     show("Maya's package manager (from any project)", m.current("maya", "package_manager", project="client-api"))
     if args.db != ":memory:":
-        print(f"\nSaved to {args.db}. Open it with: memorymesh demo --db {args.db} --keep")
+        print(f"\nSaved to {args.db}. Open it with: memorymesh ui --db {args.db}")
 
 
 if __name__ == "__main__":

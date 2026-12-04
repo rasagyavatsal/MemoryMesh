@@ -22,7 +22,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
   border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 header h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
@@ -59,16 +59,10 @@ main { display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; gap: 12
 .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .section { padding: 0 12px 12px; }
 label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
-input[type=text], input[type=date], input[type=datetime-local], select, textarea {
+input[type=text] {
   width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-textarea { resize: vertical; min-height: 64px; }
 .row { display: flex; gap: 6px; }
 .row > * { flex: 1; min-width: 0; }
-.seg { display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; margin-top: 6px; }
-.seg button { flex: 1; border: 0; background: var(--panel); padding: 5px 4px; cursor: pointer; font-size: 12px; }
-.seg button.on { background: var(--accent); color: #fff; }
-details summary { cursor: pointer; padding: 10px 12px; font-size: 12px; text-transform: uppercase;
-  letter-spacing: .06em; color: var(--muted); }
 .hint { color: var(--muted); font-size: 12px; }
 
 #graph { flex: 1; min-height: 0; }
@@ -118,9 +112,6 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--pane
 td.mono { font-family: var(--mono); white-space: nowrap; }
 td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
 
-.toast { position: fixed; right: 18px; bottom: 18px; max-width: 420px; background: var(--panel);
-  border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.18);
-  display: none; z-index: 20; font-size: 13px; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center;
   justify-content: center; z-index: 30; padding: 16px; }
 .modal .box { background: var(--panel); border-radius: 12px; padding: 18px; max-width: 760px; width: 100%;
@@ -142,8 +133,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
   <span class="tag" id="mode-tag">Your personal memory: every fact knows when it was true, when it was believed, and which project it belongs to.</span>
   <span class="spacer"></span>
   <div class="chips" id="counts"></div>
-  <button class="btn" id="btn-eval">Run eval</button>
-  <button class="btn" id="btn-reset" title="Wipe the demo database and replay Maya's story" style="display:none">Reset demo</button>
+  <button class="btn" id="btn-eval" style="display:none">Eval results</button>
 </header>
 
 <div class="replay">
@@ -156,84 +146,20 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
 </div>
 
 <main>
-  <!-- Left: ask, questions, add -->
+  <!-- Left: find, questions -->
   <div class="col">
-    <div class="panel">
-      <h2>Ask the memory</h2>
+    <div class="panel" style="flex:1.4">
+      <h2>Find a fact</h2>
       <div class="section">
-        <div class="row">
-          <div><label for="q-subject">Subject</label><input type="text" id="q-subject" list="dl-subjects" placeholder="laptop"></div>
-          <div><label for="q-attr">Attribute</label><input type="text" id="q-attr" list="dl-attrs" placeholder="python_version"></div>
-        </div>
-        <div class="row">
-          <div><label for="q-project">Project (optional)</label><input type="text" id="q-project" list="dl-projects" placeholder="e.g. client-shop"></div>
-          <div><label for="q-context">Context (optional)</label><input type="text" id="q-context" placeholder="e.g. staging"></div>
-        </div>
-        <div class="seg" id="q-mode">
-          <button data-mode="current" class="on">True now</button>
-          <button data-mode="as_of">True on date</button>
-          <button data-mode="believed_at">Believed at</button>
-        </div>
-        <div id="q-date-wrap" style="display:none">
-          <label for="q-date" id="q-date-label">Date</label><input type="date" id="q-date">
-        </div>
-        <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-ask">Ask</button></div>
-        <label for="q-recall" style="margin-top:12px">Or search everything</label>
-        <input type="text" id="q-recall" placeholder="which port does the api use?">
-        <div id="q-result"></div>
+        <input type="text" id="find" placeholder="e.g. laptop python, shop region, port" aria-label="Find a fact">
+        <div class="hint" id="find-hint" style="margin-top:4px"></div>
       </div>
+      <div class="section scroll" id="find-result"></div>
     </div>
 
     <div class="panel" style="flex:1">
       <h2>Open questions <span class="hint" id="q-count"></span></h2>
       <div class="section scroll" id="questions"></div>
-    </div>
-
-    <div class="panel">
-      <details>
-        <summary>Add an observation</summary>
-        <div class="section">
-          <div class="row">
-            <div><label for="o-subject">Subject</label><input type="text" id="o-subject" list="dl-subjects"></div>
-            <div><label for="o-attr">Attribute</label><input type="text" id="o-attr" list="dl-attrs"></div>
-          </div>
-          <div class="row">
-            <div><label for="o-value">Value</label><input type="text" id="o-value"></div>
-            <div><label for="o-context">Context</label><input type="text" id="o-context" placeholder="none"></div>
-          </div>
-          <label for="o-project">Project (empty: a fact about you, seen by every project)</label>
-          <input type="text" id="o-project" list="dl-projects">
-          <div class="row">
-            <div><label for="o-source">Source</label><select id="o-source"></select></div>
-            <div><label for="o-op">Operation</label>
-              <select id="o-op"><option value="assert">assert</option><option value="retract">retract</option></select></div>
-          </div>
-          <div class="row">
-            <div><label for="o-from">True since (if stated)</label><input type="date" id="o-from"></div>
-            <div><label for="o-cert">Certainty</label><input type="text" id="o-cert" value="1.0"></div>
-          </div>
-          <label for="o-kind">If it contradicts what is known, the source says</label>
-          <select id="o-kind"><option value="unknown">nothing either way (ask)</option>
-            <option value="change">the value changed</option>
-            <option value="correction">the old value was wrong</option></select>
-          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="o-multi">
-            The attribute holds several values at once (only for a new attribute)</label>
-          <label for="o-deps">Depends on (subject.attribute, comma separated)</label>
-          <input type="text" id="o-deps" placeholder="laptop.python_version">
-          <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-add">Add to memory</button></div>
-        </div>
-      </details>
-      <details>
-        <summary>From free text (Claude)</summary>
-        <div class="section">
-          <textarea id="x-text" placeholder="Paste a note, e.g. 'I upgraded my laptop to Python 3.13 last Tuesday.'"></textarea>
-          <div class="row">
-            <div><label for="x-source">Source</label><select id="x-source"></select></div>
-          </div>
-          <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-extract">Extract and ingest</button></div>
-          <div class="hint" id="x-hint"></div>
-        </div>
-      </details>
     </div>
   </div>
 
@@ -264,66 +190,68 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
   <!-- Right: inspector -->
   <div class="panel scroll" id="inspector">
     <h2>Inspector</h2>
-    <div class="section" id="detail"><div class="empty">Select a fact in the graph, a row in the log, or ask a question.</div></div>
+    <div class="section" id="detail"><div class="empty">Select a fact in the graph, a row in the log, or one you found.</div></div>
   </div>
 </main>
 
-<datalist id="dl-subjects"></datalist>
-<datalist id="dl-attrs"></datalist>
-<datalist id="dl-projects"></datalist>
-<div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box" id="modal-box"></div></div>
+<script id="memorymesh-data" type="application/json">__MEMORYMESH_DATA__</script>
 
 <script>
 "use strict";
+// Everything shown here was worked out by `memorymesh ui` (or `demo`) and embedded
+// below as JSON, so the page needs no server. See memorymesh/viewer.py.
 // ---------------------------------------------------------------- helpers
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const day = (ts) => ts ? ts.slice(0, 10) : "–";
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail || r.statusText);
-  return body;
-}
-const post = (path, data) => api(path, {method: "POST", headers: {"Content-Type": "application/json"},
-                                        body: JSON.stringify(data)});
-function toast(html, ms = 6000) {
-  const t = $("toast"); t.innerHTML = html; t.style.display = "block";
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", ms);
-}
 const pill = (status) => `<span class="pill s-${esc(status)}">${esc(String(status).replace("_", " "))}</span>`;
 const actionPill = (a) => a ? `<span class="pill a-${esc(a)}">${esc(a)}</span>` : "";
 const projTag = (p) => p ? `<span class="hint">[${esc(p)}]</span> ` : "";
-const slotQuery = (subject, attribute, project, extra = {}) => new URLSearchParams(
-  Object.fromEntries(Object.entries({subject, attribute, project, ...extra}).filter(([, v]) => v)));
+const slotKey = (s, a, ctx = "") => `${s}|${a}|${ctx || ""}`;
 
-const S = { times: [], at: null, cy: null, log: [], sources: [], status: {}, mode: "current",
-            selected: null, playing: null };
+const D = JSON.parse($("memorymesh-data").textContent);
+const S = { times: D.times, log: D.log, at: null, cy: null, selected: null, playing: null };
 
-// ---------------------------------------------------------------- loading
-async function refreshAll() {
-  const [status, times, log, sources, full] = await Promise.all([
-    api("/api/status"), api("/api/timeline"), api("/api/log"), api("/api/sources"), api("/api/graph")]);
-  Object.assign(S, {status, times, log, sources});
-  $("btn-reset").style.display = status.can_reset ? "" : "none";
-  $("mode-tag").innerHTML = status.mode === "demo"
-    ? `<b>Demo:</b> Maya's story, in a database of its own (${esc(status.db)}). Your personal memory is untouched.`
-    : `<b>Your personal memory</b> (${esc(status.db)}): every fact knows when it was true, when it was believed, and which project it belongs to.`;
+// ---------------------------------------------------------------- the graph over time
+// The graph is stored as the changes from one replay stop to the next; the last
+// stop is "now".
+function graphAt(at) {
+  const stop = at ? S.times.indexOf(at) : S.times.length;
+  const nodes = new Set(), edges = new Set();
+  for (let i = 0; i <= stop; i++) {
+    const f = D.graph.frames[i];
+    f["n-"].forEach((k) => nodes.delete(k)); f["n+"].forEach((k) => nodes.add(k));
+    f["e-"].forEach((k) => edges.delete(k)); f["e+"].forEach((k) => edges.add(k));
+  }
+  const ns = [...nodes].map((k) => D.graph.nodes[k]);
+  const counts = {};
+  for (const n of ns) if (n.type === "belief") counts[n.status] = (counts[n.status] || 0) + 1;
+  // Questions as they stood then: not yet asked are left out, later answers undone.
+  const questions = D.questions.filter((q) => !at || q.created_at <= at).map((q) =>
+    at && q.resolved_at && q.resolved_at > at ? {...q, status: "open"} : q);
+  return {nodes: ns, edges: [...edges].map((k) => D.graph.edges[k]), counts, questions};
+}
+
+// ---------------------------------------------------------------- start
+function start() {
+  const when = D.clock ? ` Last fact learned ${esc(day(D.clock))}.` : "";
+  $("mode-tag").innerHTML = D.mode === "demo"
+    ? `<b>Demo:</b> Maya's story, a fictional summer of a freelance developer. Your personal memory is untouched.`
+    : `<b>Your personal memory</b> (${esc(D.db)}), as it stood when this page was made.${when} Run <code>memorymesh ui</code> again to refresh it.`;
+  $("btn-eval").style.display = D.eval ? "" : "none";
   buildSlider();
-  buildGraph(full);
-  fillForms(full);
-  await applyTime(S.at);
-  if (S.selected) select(S.selected.kind, S.selected.id);
+  buildGraph(graphAt(null));
+  applyTime(null);
+  find("");
 }
 
 // ---------------------------------------------------------------- replay slider
 function buildSlider() {
   const sl = $("slider");
   sl.max = S.times.length;  // last stop = "now"
-  const idx = S.at ? Math.max(0, S.times.indexOf(S.at)) : S.times.length;
-  sl.value = idx;
+  sl.value = S.times.length;
   // One tick per observation time, coloured by the decision taken then.
   const byTime = {};
   for (const o of S.log) (byTime[o.learned_at] ||= []).push(o.action);
@@ -342,11 +270,11 @@ function updateWhen() {
     ? `Replaying what the agent believed at <b>${esc(S.at.replace("T", " ").slice(0, 16))}</b>`
     : `Showing memory <b>now</b> (${S.times.length} moments recorded)`;
 }
-$("slider").addEventListener("input", async (e) => {
+$("slider").addEventListener("input", (e) => {
   const i = +e.target.value;
   S.at = i >= S.times.length ? null : S.times[i];
   updateWhen();
-  await applyTime(S.at);
+  applyTime(S.at);
   if (S.selected) select(S.selected.kind, S.selected.id);
 });
 $("btn-play").addEventListener("click", () => {
@@ -367,13 +295,11 @@ function edgeColour(kind) {
   return {supersedes: css("--supersedes"), refines: css("--refines"), contradicts: css("--contradicts"),
           coexists: css("--coexists"), depends_on: css("--depends")}[kind] || css("--border");
 }
+const edgeId = (e) => `e:${e.source}:${e.kind}:${e.target}`;
 function elementsOf(graph) {
   const els = [];
   for (const n of graph.nodes) els.push({group: "nodes", data: {...n}});
-  for (const e of graph.edges) {
-    if (e.kind === "has") continue;  // subjects are drawn as containers instead
-    els.push({group: "edges", data: {id: `e:${e.source}:${e.kind}:${e.target}`, ...e}});
-  }
+  for (const e of graph.edges) els.push({group: "edges", data: {id: edgeId(e), ...e}});
   return els;
 }
 // Deterministic layout: one box per subject on a grid, its facts stacked inside
@@ -404,13 +330,11 @@ function gridPositions(full) {
 }
 function buildGraph(full) {
   if (!full.nodes.length) {
-    if (S.cy) { S.cy.destroy(); S.cy = null; }
     $("graph").innerHTML = `<div class="empty">Nothing remembered yet. Facts appear here as Claude stores them with
       <code>remember</code> or <code>/remember</code>. Run <code>memorymesh demo</code> to explore Maya's story.</div>`;
     return;
   }
-  if (!window.cytoscape) { $("graph").innerHTML = `<div class="empty">Graph library failed to load (offline?). Everything else still works.</div>`; return; }
-  if (S.cy) S.cy.destroy();
+  if (!window.cytoscape) { $("graph").innerHTML = `<div class="empty">The graph library could not be loaded (offline?). Everything else still works.</div>`; return; }
   $("graph").innerHTML = "";
   S.cy = cytoscape({
     container: $("graph"),
@@ -443,16 +367,14 @@ function buildGraph(full) {
     select(n.data("type") === "subject" ? "subject" : "belief", n.id());
   });
 }
-async function applyTime(at) {
-  const g = await api("/api/graph" + (at ? `?at=${encodeURIComponent(at)}` : ""));
-  // counts
-  const c = g.counts;
+function applyTime(at) {
+  const g = graphAt(at);
   $("counts").innerHTML = ["current", "disputed", "stale", "historical", "rejected"].map((s) =>
-    `<span class="chip"><span class="dot" style="background:var(--${s})"></span>${c[s] || 0} ${s}</span>`).join("");
+    `<span class="chip"><span class="dot" style="background:var(--${s})"></span>${g.counts[s] || 0} ${s}</span>`).join("");
   // graph: show only what existed at `at`, restyled with its status then
   if (S.cy) {
     const present = new Map(g.nodes.map((n) => [n.id, n]));
-    const edges = new Set(g.edges.map((e) => `e:${e.source}:${e.kind}:${e.target}`));
+    const edges = new Set(g.edges.map(edgeId));
     S.cy.batch(() => {
       S.cy.nodes().forEach((n) => {
         const d = present.get(n.id());
@@ -462,8 +384,8 @@ async function applyTime(at) {
       S.cy.edges().forEach((e) => edges.has(e.id()) ? e.removeClass("hidden") : e.addClass("hidden"));
       // edges that appear only in past snapshots are not in the "now" graph; add them on the fly
       for (const e of g.edges) {
-        const id = `e:${e.source}:${e.kind}:${e.target}`;
-        if (e.kind !== "has" && !S.cy.getElementById(id).length && S.cy.getElementById(e.source).length
+        const id = edgeId(e);
+        if (!S.cy.getElementById(id).length && S.cy.getElementById(e.source).length
             && S.cy.getElementById(e.target).length) S.cy.add({group: "edges", data: {id, ...e}});
       }
     });
@@ -473,24 +395,19 @@ async function applyTime(at) {
 }
 
 // ---------------------------------------------------------------- questions
-async function renderQuestions(open, live) {
+function renderQuestions(open, live) {
   $("q-count").textContent = open.length ? `(${open.length})` : "";
   if (!open.length) { $("questions").innerHTML = `<div class="empty">No open questions. Disputes appear here instead of being guessed.</div>`; return; }
-  const full = live ? await api("/api/questions?status=open") : open;
-  $("questions").innerHTML = full.map((q) => `
+  $("questions").innerHTML = open.map((q) => `
     <div class="q">${projTag(q.project)}${esc(q.question)}
-      ${live ? `<div class="opts">${(q.options || []).map((o) =>
-        `<button class="btn small" data-q="${q.id}" data-b="${esc(o.belief_id)}">✓ ${esc(o.value)}</button>`).join("")}</div>
-      <label style="margin-top:6px"><input type="checkbox" data-changed="${q.id}"> the other values were true earlier (it changed)</label>`
-      : `<div class="hint" style="margin-top:4px">Open at this moment in the replay.</div>`}
+      <div class="opts">${(q.options || []).map((o) =>
+        `<a href="#" class="btn small" data-b="${esc(o.belief_id)}">${esc(o.value)}</a>`).join("")}</div>
+      <div class="hint" style="margin-top:4px">${live
+        ? "Only you can answer it: tell Claude which is right, in any session."
+        : "Open at this moment in the replay."}</div>
     </div>`).join("");
-  $("questions").querySelectorAll("button[data-q]").forEach((b) => b.addEventListener("click", async () => {
-    const changed = $("questions").querySelector(`input[data-changed="${b.dataset.q}"]`).checked;
-    try {
-      const r = await post(`/api/questions/${b.dataset.q}/resolve`, {belief_id: b.dataset.b, mode: changed ? "changed" : "correct"});
-      toast(`${actionPill("resolve")} ${esc(r.reason)}`);
-      await refreshAll();
-    } catch (err) { toast(`Could not resolve: ${esc(err.message)}`); }
+  $("questions").querySelectorAll("a[data-b]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault(); select("belief", a.dataset.b);
   }));
 }
 
@@ -534,33 +451,39 @@ function answerCard(a, title) {
   </div>`;
 }
 
-async function select(kind, id) {
+function select(kind, id) {
   S.selected = {kind, id};
   if (S.cy) { S.cy.$(":selected").unselect(); S.cy.getElementById(id).select(); }
-  try {
-    if (kind === "subject") return await showSubject(id);
-    return await showBelief(id);
-  } catch (err) { $("detail").innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+  if (kind === "subject") return showSubject(id);
+  return showBelief(id);
 }
 
-async function showSubject(nodeId) {
+function showSubject(nodeId) {
   // Subject nodes are "s:<project>/<subject>", or "s:<subject>" for global ones.
   const norm = nodeId.slice(2), cut = norm.lastIndexOf("/");
   const project = cut < 0 ? "" : norm.slice(0, cut), name = norm.slice(cut + 1);
-  const q = project ? `?project=${encodeURIComponent(project)}` : "";
-  const answers = await api(`/api/subject/${encodeURIComponent(name)}${q}`);
+  const answers = D.subjects[nodeId] || [];
   $("detail").innerHTML = `<h3 style="margin:4px 0">${projTag(project)}${esc(name)}</h3>` +
-    answers.map((a) => answerCard(a, a.attribute)).join("");
+    answers.map((a) => answerCard(a, a.attribute)).join("") +
+    (S.at ? `<div class="hint">These are the values now; click one in the graph to see what was believed then.</div>` : "");
 }
 
-async function showBelief(id) {
-  const b = await api(`/api/beliefs/${encodeURIComponent(id)}`);
+// What the memory would have answered at `at`: the answer from the last moment
+// before it at which the slot's answer could change.
+function believedAt(key, at) {
+  let found = null;
+  for (const [t, ans] of D.believed[key] || []) { if (t <= at) found = ans; else break; }
+  return found;
+}
+
+function showBelief(id) {
+  const b = D.beliefs[id];
+  if (!b) { $("detail").innerHTML = `<div class="empty">Nothing stored under ${esc(id)}.</div>`; return; }
   const last = b.versions[b.versions.length - 1];
   const at = S.at;
-  const [slot, ans] = await Promise.all([
-    api(`/api/slot?${slotQuery(last.subject, last.attribute, last.project)}`),
-    at ? api(`/api/believed_at?${slotQuery(last.subject, last.attribute, last.project, {at, context: last.context})}`)
-       : api(`/api/current?${slotQuery(last.subject, last.attribute, last.project, {context: last.context})}`)]);
+  const slot = D.slots[slotKey(last.subject_norm, last.attribute_norm)];
+  const key = slotKey(last.subject_norm, last.attribute_norm, last.context);
+  const ans = at ? believedAt(key, at) : D.current[key];
   const shown = at ? b.versions.filter((v) => v.recorded_at <= at) : b.versions;
   const cur = shown[shown.length - 1] || last;
   const sources = cur.sources.map((s) => `
@@ -580,8 +503,10 @@ async function showBelief(id) {
   }).join("");
   const deps = b.depends_on.map((d) => `<div class="hint">depends on <b>${esc(d.on_subject)}.${esc(d.on_attribute)}</b></div>`).join("")
              + b.dependents.map((d) => `<div class="hint">needed by <a href="#" data-b="${esc(d.dependent_belief)}">${esc(d.dependent_belief)}</a></div>`).join("");
+  const title = `${last.subject} · ${last.attribute}`;
   $("detail").innerHTML = `
-    ${answerCard(ans, `${last.subject} · ${last.attribute}${at ? " (as believed then)" : ""}`)}
+    ${ans ? answerCard(ans, `${title}${at ? " (as believed then)" : ""}`)
+          : `<div class="answer"><div class="slot">${esc(title)}</div><div class="note">Nothing was known about this yet.</div></div>`}
     <h2 style="padding:10px 0 4px">Two timelines</h2>
     <div id="chart"></div>
     <div class="hint">Each box is one stored version. Left to right: when it was <b>true</b>. Top to bottom: when the memory <b>believed</b> it.
@@ -594,7 +519,7 @@ async function showBelief(id) {
     <h2 style="padding:14px 0 4px">Provenance</h2>${sources || '<div class="hint">none</div>'}
     ${links || deps ? `<h2 style="padding:14px 0 4px">Links</h2>${links}${deps}` : ""}
     <h2 style="padding:14px 0 4px">Version history</h2>${versions}`;
-  drawChart(slot, at);
+  if (slot) drawChart(slot, at);
   $("detail").querySelectorAll("a[data-b]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); select("belief", a.dataset.b);
   }));
@@ -605,7 +530,7 @@ function drawChart(slot, at) {
   const vs = slot.versions.filter((v) => v.recorded_at !== v.retired_at);
   if (!vs.length) { $("chart").innerHTML = ""; return; }
   const ms = (t) => new Date(t + "Z").getTime();
-  const clock = S.status.clock || vs[vs.length - 1].recorded_at;
+  const clock = D.clock || vs[vs.length - 1].recorded_at;
   const all = [];
   for (const v of vs) { for (const t of [v.valid_from, v.valid_to, v.recorded_at, v.retired_at]) if (t) all.push(ms(t)); }
   all.push(ms(clock));
@@ -645,105 +570,34 @@ function drawChart(slot, at) {
   </svg>`;
 }
 
-// ---------------------------------------------------------------- ask
-$("q-mode").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  S.mode = b.dataset.mode;
-  $("q-mode").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-  $("q-date-wrap").style.display = S.mode === "current" ? "none" : "block";
-  $("q-date-label").textContent = S.mode === "as_of" ? "What was true on" : "What did the agent believe at";
-});
-$("btn-ask").addEventListener("click", ask);
-for (const id of ["q-subject", "q-attr", "q-context", "q-project"]) $(id).addEventListener("keydown", (e) => e.key === "Enter" && ask());
-async function ask() {
-  const subject = $("q-subject").value.trim(), attribute = $("q-attr").value.trim();
-  if (!subject || !attribute) { $("q-result").innerHTML = `<div class="hint">Enter a subject and attribute.</div>`; return; }
-  const p = new URLSearchParams({subject, attribute});
-  if ($("q-context").value.trim()) p.set("context", $("q-context").value.trim());
-  if ($("q-project").value.trim()) p.set("project", $("q-project").value.trim());
-  let url = "/api/current";
-  if (S.mode !== "current") {
-    if (!$("q-date").value) { $("q-result").innerHTML = `<div class="hint">Pick a date.</div>`; return; }
-    p.set(S.mode === "as_of" ? "when" : "at", $("q-date").value + (S.mode === "believed_at" ? "T23:59:59" : "T12:00:00"));
-    url = "/api/" + S.mode;
+// ---------------------------------------------------------------- find
+// Every word typed must appear in the fact's project, subject, attribute,
+// context or value. Shows the answer now; click one to inspect it.
+const findWords = (s) => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+function find(text) {
+  const words = findWords(text);
+  const seen = new Set(), hits = [];
+  for (const n of graphAt(null).nodes) {
+    if (n.type !== "belief") continue;
+    const hay = [n.project, n.subject, n.attribute, n.context, n.value].join(" ").toLowerCase().replace(/[_-]/g, " ");
+    if (!words.every((w) => hay.includes(w.replace(/[_-]/g, " ")))) continue;
+    const key = slotKey(D.beliefs[n.id].versions.at(-1).subject_norm, D.beliefs[n.id].versions.at(-1).attribute_norm, n.context);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push({id: n.id, ans: D.current[key]});
   }
-  try {
-    const a = await api(`${url}?${p}`);
-    const title = S.mode === "current" ? "True now" : S.mode === "as_of" ? `True on ${$("q-date").value}` : `Believed at end of ${$("q-date").value}`;
-    $("q-result").innerHTML = answerCard(a, `${title}: ${subject} · ${attribute}`);
-    const b = (a.beliefs || [])[0]; if (b) showBelief(b.belief_id).then(() => S.selected = {kind: "belief", id: b.belief_id});
-  } catch (err) { $("q-result").innerHTML = `<div class="hint">${esc(err.message)}</div>`; }
+  const live = hits.filter((h) => h.ans && h.ans.status !== "none");
+  $("find-hint").textContent = words.length ? `${live.length} match${live.length === 1 ? "" : "es"}` : `${live.length} facts; type to narrow them down.`;
+  $("find-result").innerHTML = live.slice(0, 50).map((h) =>
+    `<div class="clickable" data-b="${esc(h.id)}" style="cursor:pointer">${answerCard(h.ans)}</div>`).join("")
+    || `<div class="hint">No match.</div>`;
+  $("find-result").querySelectorAll("[data-b]").forEach((el) => el.addEventListener("click", () => select("belief", el.dataset.b)));
 }
-$("q-recall").addEventListener("keydown", async (e) => {
-  if (e.key !== "Enter") return;
-  const p = new URLSearchParams({q: e.target.value});
-  if ($("q-context").value.trim()) p.set("context", $("q-context").value.trim());
-  if ($("q-project").value.trim()) p.set("project", $("q-project").value.trim());
-  if (S.at) p.set("at", S.at);
-  const res = await api(`/api/recall?${p}`);
-  $("q-result").innerHTML = res.length ? res.map((a) => answerCard(a)).join("") : `<div class="hint">No match.</div>`;
-});
+$("find").addEventListener("input", (e) => find(e.target.value));
 
-// ---------------------------------------------------------------- add / extract
-function fillForms(full) {
-  const subjects = [...new Set(full.nodes.filter((n) => n.type === "belief").map((n) => n.subject))].sort();
-  const attrs = [...new Set(full.nodes.filter((n) => n.type === "belief").map((n) => n.attribute))].sort();
-  $("dl-subjects").innerHTML = subjects.map((s) => `<option value="${esc(s)}">`).join("");
-  $("dl-attrs").innerHTML = attrs.map((s) => `<option value="${esc(s)}">`).join("");
-  $("dl-projects").innerHTML = (full.projects || []).map((s) => `<option value="${esc(s)}">`).join("");
-  const opts = S.sources.map((s) => `<option value="${esc(s.name)}">${esc(s.name)} (trust ${s.trust.toFixed(2)})</option>`).join("")
-             + `<option value="user">user (new source)</option>`;
-  $("o-source").innerHTML = opts; $("x-source").innerHTML = opts;
-  $("btn-extract").disabled = !S.status.claude_available;
-  $("x-hint").innerHTML = S.status.claude_available
-    ? `Uses ${esc(S.status.model)} to turn text into facts; the rule engine still decides what they do.`
-    : `Set <code>ANTHROPIC_API_KEY</code> and restart to enable. Everything else works without it.`;
-}
-function decisionToast(r) {
-  const stale = r.stale && r.stale.length ? `<div class="hint">Stale cascade: ${r.stale.map(esc).join(", ")}</div>` : "";
-  return `${actionPill(r.action)} ${esc(r.reason)}${stale}`;
-}
-$("btn-add").addEventListener("click", async () => {
-  const deps = $("o-deps").value.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
-    const i = s.lastIndexOf("."); return {subject: s.slice(0, i), attribute: s.slice(i + 1)};
-  });
-  const body = {subject: $("o-subject").value.trim(), attribute: $("o-attr").value.trim(),
-    value: $("o-value").value.trim() || null, context: $("o-context").value.trim(), source: $("o-source").value,
-    project: $("o-project").value.trim(),
-    op: $("o-op").value, certainty: parseFloat($("o-cert").value) || 1.0, depends_on: deps,
-    kind: $("o-kind").value, multi_valued: $("o-multi").checked,
-    valid_from: $("o-from").value || null};
-  try {
-    const r = await post("/api/observations", body);
-    toast(decisionToast(r), 9000);
-    S.at = null; await refreshAll();
-    if (r.belief_id) select("belief", r.belief_id);
-  } catch (err) { toast(`Rejected input: ${esc(err.message)}`); }
-});
-$("btn-extract").addEventListener("click", async () => {
-  const text = $("x-text").value.trim(); if (!text) return;
-  $("btn-extract").disabled = true; $("x-hint").textContent = "Extracting…";
-  try {
-    const r = await post("/api/extract", {text, source: $("x-source").value, ingest: true});
-    $("x-hint").innerHTML = `${r.facts.length} fact(s) extracted.`;
-    toast(r.results.map(decisionToast).join("<hr>") || "No facts found in that text.", 12000);
-    S.at = null; await refreshAll();
-  } catch (err) { $("x-hint").textContent = err.message; }
-  finally { $("btn-extract").disabled = !S.status.claude_available; }
-});
-
-// ---------------------------------------------------------------- header buttons
-$("btn-reset").addEventListener("click", async () => {
-  if (!confirm("Wipe the demo database and replay Maya's story? Your personal memory is not touched.")) return;
-  S.at = null; S.selected = null;
-  try { await post("/api/reset?demo=true", {}); } catch (err) { toast(`Not reset: ${esc(err.message)}`); return; }
-  $("detail").innerHTML = `<div class="empty">Demo reset. Select a fact to inspect it.</div>`;
-  await refreshAll();
-  toast("Demo reset and Maya's story replayed.");
-});
-$("btn-eval").addEventListener("click", async () => {
-  $("modal-box").innerHTML = "Running eval…"; $("modal").style.display = "flex";
-  const r = await api("/api/eval");
+// ---------------------------------------------------------------- eval (demo only)
+$("btn-eval").addEventListener("click", () => {
+  const r = D.eval;
   const names = Object.keys(r.totals);
   const cats = Object.keys(r.by_category).sort();
   const cell = (d) => `${d.correct}/${d.total}`;
@@ -754,12 +608,13 @@ $("btn-eval").addEventListener("click", async () => {
     <tr><td><b>Query accuracy</b></td>${names.map((n, i) => `<td class="num ${i === 0 ? "best" : ""}">${(r.totals[n].accuracy * 100).toFixed(1)}%</td>`).join("")}</tr>
     <tr><td>Scenarios fully correct</td>${names.map((n) => `<td class="num">${r.scenarios_fully_correct[n]}/${r.n_scenarios}</td>`).join("")}</tr>
     </tbody></table>
-    <p class="hint">The scenarios were written alongside the rules, so 100% shows the rules do what they claim, not general accuracy. Known failure cases live in <code>eval/limitations.json</code>.</p>
+    <p class="hint">The scenarios were written alongside the rules, so 100% shows the rules do what they claim, not general accuracy. Known failure cases live in <code>eval/limitations.json</code>. Run <code>python eval/run_eval.py</code> to repeat it.</p>
     <div style="text-align:right"><button class="btn" onclick="document.getElementById('modal').style.display='none'">Close</button></div>`;
+  $("modal").style.display = "flex";
 });
 $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") e.target.style.display = "none"; });
 
-refreshAll().catch((err) => toast(`Failed to load: ${esc(err.message)}`));
+start();
 </script>
 </body>
 </html>
