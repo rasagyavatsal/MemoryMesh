@@ -3,6 +3,8 @@
     memorymesh ui          web UI on the personal memory (~/.memorymesh/memory.db)
     memorymesh demo        web UI on the demo story, in a database of its own
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
+    memorymesh install     set up Claude Code to use the personal memory in every project
+    memorymesh uninstall   undo what install set up (the memory itself is kept)
 """
 
 from __future__ import annotations
@@ -47,6 +49,21 @@ def cmd_mcp(args) -> int:
     return 0
 
 
+def cmd_install(args) -> int:
+    from .install import run
+    return run(remove=False, yes=args.yes, dry_run=args.dry_run, desktop=args.desktop)
+
+
+def cmd_uninstall(args) -> int:
+    from .install import run
+    return run(remove=True, yes=args.yes, dry_run=args.dry_run)
+
+
+def cmd_hook(args) -> int:
+    from .hook import main
+    return main(args.name)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="memorymesh",
@@ -70,6 +87,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (Claude Code starts this)")
     mcp.set_defaults(func=cmd_mcp)
+
+    install = sub.add_parser(
+        "install", help="set up Claude Code to use your personal memory in every project",
+        description="Registers the MCP server at user scope, adds a short note to your user-level "
+                    "CLAUDE.md, a SessionStart hook and the /remember skill. It shows what it will "
+                    "change and asks first. Safe to run again.")
+    install.add_argument("--desktop", action="store_true", help="also add it to Claude Desktop")
+    install.set_defaults(func=cmd_install)
+    uninstall = sub.add_parser("uninstall", help="undo what install set up; your memory is kept")
+    uninstall.set_defaults(func=cmd_uninstall)
+    for s in (install, uninstall):
+        s.add_argument("--yes", "-y", action="store_true", help="don't ask before changing anything")
+        s.add_argument("--dry-run", action="store_true", help="only show what would change")
+
+    hook = sub.add_parser("hook", help="run a Claude Code hook (install sets this up)")
+    hook.add_argument("name", choices=["session-start"])
+    hook.set_defaults(func=cmd_hook)
     return p
 
 
