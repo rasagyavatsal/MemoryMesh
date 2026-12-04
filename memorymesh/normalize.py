@@ -129,22 +129,34 @@ def _attribute_words(text: str) -> set[str]:
     return words - GENERIC_ATTRIBUTE_WORDS
 
 
+def _attribute_core(name: str) -> str:
+    """The name without its generic words ("node_version" -> "node"), to compare spelling on.
+
+    Otherwise every pair of "<tool>_version" names looks alike, since the shared
+    suffix is most of their letters. A name made only of generic words is kept whole.
+    """
+    words = [w for w in name.split("_")
+             if w not in GENERIC_ATTRIBUTE_WORDS and w.removesuffix("s") not in GENERIC_ATTRIBUTE_WORDS]
+    return "_".join(words) or name
+
+
 def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[str],
                        limit: int = 3) -> list[str]:
     """Known attribute names that might mean the same as a new one.
 
     Only a hint for a person to confirm, never applied automatically. A known
     attribute counts as similar when the names share a meaningful word
-    ("python_runtime" / "python_version"), are spelled almost alike, or the
+    ("python_runtime" / "python_version"), are spelled almost alike apart from
+    generic words ("pyhton_version", but not "node_version" / "go_version"), or the
     new value names it ("interpreter" = "Python 3.12" -> "python_version").
     """
-    new_words = _attribute_words(attribute_norm)
+    new_words, new_core = _attribute_words(attribute_norm), _attribute_core(attribute_norm)
     value_words = _attribute_words(value or "")
     scored = []
     for k in set(known) - {attribute_norm}:
         k_words = _attribute_words(k)
         shared, in_value = new_words & k_words, value_words & k_words
-        ratio = SequenceMatcher(None, attribute_norm, k).ratio()
+        ratio = SequenceMatcher(None, new_core, _attribute_core(k)).ratio()
         if shared or in_value or ratio >= 0.8:
             scored.append((ratio + len(shared) + len(in_value), k))
     return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]

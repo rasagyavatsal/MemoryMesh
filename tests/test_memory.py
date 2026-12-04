@@ -255,6 +255,19 @@ def test_no_similar_attributes_for_known_or_unrelated_names(m):
         assert "similar_attributes" not in r
 
 
+def test_names_alike_only_in_a_generic_word_are_not_similar(m):
+    # The terminal hook stores many "<tool>_version" facts about one machine.
+    for i, tool in enumerate(("go", "pip", "git")):
+        m.ingest({"subject": "laptop", "attribute": f"{tool}_version", "value": "1.2",
+                  "source": "cmdb", "learned_at": f"2026-06-0{i + 1}"})
+    node = m.ingest({"subject": "laptop", "attribute": "node_version", "value": "22.1",
+                     "source": "cmdb", "learned_at": "2026-06-05"})
+    assert "similar_attributes" not in node
+    typo = m.ingest({"subject": "laptop", "attribute": "pipp_version", "value": "24.0",
+                     "source": "cmdb", "learned_at": "2026-06-06"})
+    assert [s["attribute"] for s in typo["similar_attributes"]] == ["pip_version"]
+
+
 def test_transaction_time_must_move_forward(m):
     m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
     with pytest.raises(ValueError):
