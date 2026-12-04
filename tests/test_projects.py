@@ -99,3 +99,19 @@ def test_graph_and_answers_name_the_project(m):
     assert g["projects"] == ["recipes-app"]
     assert any(n["type"] == "subject" and n["label"] == "api (recipes-app)" for n in g["nodes"])
     assert m.projects() == ["recipes-app"]
+
+
+def test_project_is_the_git_repository_or_folder_name(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from memorymesh.paths import detect_project
+    repo = tmp_path / "Client API"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "src" / "deep").mkdir(parents=True)
+    assert detect_project(str(repo / "src" / "deep")) == "client-api"
+    plain = tmp_path / "recipes_app"
+    plain.mkdir()
+    assert detect_project(str(plain)) == "recipes-app"
+    assert detect_project(str(Path.home())) == ""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(repo))
+    assert detect_project() == "client-api"

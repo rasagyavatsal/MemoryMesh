@@ -119,3 +119,47 @@ def test_bad_input_comes_back_as_a_readable_tool_error():
     assert late.is_error and "time order" in late.content[0].text
     missing = run(call(server, "resolve_question", question_id=999, belief_id="b1"))
     assert missing.is_error and "not open" in missing.content[0].text
+
+
+def test_facts_belong_to_the_servers_project_unless_global():
+    memory = MemoryMesh(":memory:")
+    in_api = build_server(memory, project="client-api")
+    in_recipes = build_server(memory, project="recipes-app")
+    run(call(in_api, "remember", subject="api", attribute="port", value="3000",
+             learned_at="2026-08-01"))
+    run(call(in_recipes, "remember", subject="api", attribute="port", value="8000",
+             learned_at="2026-08-02"))
+    run(call(in_recipes, "remember", subject="maya", attribute="timezone", value="Europe/Lisbon",
+             scope="global", learned_at="2026-08-03"))
+    api = run(call(in_api, "current_value", subject="api", attribute="port")).structured_content
+    assert api["value"] == "3000" and api["project"] == "client-api"
+    recipes = run(call(in_recipes, "current_value", subject="api", attribute="port"))
+    assert recipes.structured_content["value"] == "8000"
+    other = run(call(in_api, "current_value", subject="api", attribute="port",
+                     project="recipes-app")).structured_content
+    assert other["value"] == "8000"
+    tz = run(call(in_api, "current_value", subject="maya", attribute="timezone"))
+    assert tz.structured_content["value"] == "Europe/Lisbon"
+    assert run(call(in_api, "open_questions")).structured_content["questions"] == []
+
+
+def test_open_questions_shows_the_projects_questions_and_stale_facts():
+    memory = MemoryMesh(":memory:")
+    memory.set_trust("pm", 0.8)
+    memory.set_trust("cto", 0.8)
+    shop = build_server(memory, project="client-shop")
+    run(call(shop, "remember", subject="shop", attribute="launch_date", value="2026-09-15",
+             source="pm", learned_at="2026-08-01"))
+    run(call(shop, "remember", subject="shop", attribute="launch_date", value="2026-09-22",
+             source="cto", learned_at="2026-08-02"))
+    run(call(shop, "remember", subject="laptop", attribute="python_version", value="3.11",
+             scope="global", learned_at="2026-08-03"))
+    run(call(shop, "remember", subject="tests", attribute="pass", value="yes", learned_at="2026-08-04",
+             depends_on=[{"subject": "laptop", "attribute": "python_version"}]))
+    run(call(shop, "remember", subject="laptop", attribute="python_version", value="3.12",
+             scope="global", kind="change", learned_at="2026-08-05"))
+    seen = run(call(shop, "open_questions")).structured_content
+    assert [q["subject"] for q in seen["questions"]] == ["shop"]
+    assert [s["attribute"] for s in seen["stale"]] == ["pass"]
+    elsewhere = run(call(build_server(memory, project="recipes-app"), "open_questions"))
+    assert elsewhere.structured_content["questions"] == []

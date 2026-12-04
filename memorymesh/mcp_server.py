@@ -9,6 +9,12 @@ Environment (same as the web API, so both can share one database):
                          personal memory (this repository's .mcp.json uses it)
     MEMORYMESH_EMBEDDINGS  optional: "voyage" or "local" adds recall by meaning (see embeddings.py)
 
+One memory serves every project. The server learns the project it works in
+from Claude Code (``CLAUDE_PROJECT_DIR``, else its working directory: the git
+repository's folder name, else the folder's name), and every tool also takes
+a ``project`` argument. Facts about a project are kept apart from the same
+names in other projects; facts about the person are global.
+
 Each tool is a thin wrapper over a ``MemoryMesh`` method. The conflict rules
 are unchanged: the agent proposes facts, the engine decides what they do to
 memory, and every result says which action it took and why.
@@ -31,12 +37,16 @@ from . import embeddings, paths
 from .demo import load_demo
 from .memory import MemoryMesh
 
-INSTRUCTIONS = """MemoryMesh is a long-term memory that keeps facts about systems, people and \
-processes, and decides for itself what a new fact does to what it already knows: add, reinforce, \
+INSTRUCTIONS = """MemoryMesh is the user's personal long-term memory, shared by all their projects. \
+It keeps facts about their projects, their machines, their clients and their preferences, and decides for itself what a new fact does to what it already knows: add, reinforce, \
 replace, refine, coexist in another context, reject, or open a question when equally trusted \
 sources disagree.
 
 How to use it:
+- Facts belong to the current project by default (`scope` "project"); the server knows which \
+project that is, and `project` names another. Store facts about the user themselves, their \
+machines and their preferences with `scope` "global", so every project sees them. Reads look at \
+the current project first, then at global facts.
 - Before relying on a fact from earlier work, look it up with `recall` or `current_value`.
 - When you learn a durable fact, store it with `remember`. Use short lowercase slugs for subjects \
 ("server-a", "payments-db") and snake_case attributes ("python_version"); reuse names already in \
@@ -68,14 +78,22 @@ Context = Annotated[Optional[str], Field(
     description="Scope such as 'prod' or 'staging'. Omit for the global value.")]
 
 
+Project = Annotated[Optional[str], Field(
+    description="Project to look in, e.g. 'client-api'. Omit for the current project; global "
+                "facts are always included after it.")]
+
+
 class Dependency(BaseModel):
     subject: str
     attribute: str
     context: str = ""
+    project: Optional[str] = Field(
+        None, description="Project of the fact depended on; omit to use this fact's project "
+                          "if it has that fact, else the global one. '' means global.")
 
 
 def open_memory() -> MemoryMesh:
-    db = paths.personal_db()
+    db = paths.personal_db()  # MEMORYMESH_DB, else ~/.memorymesh/memory.db
     memory = MemoryMesh(db, embedder=embeddings.from_env())
     demo_wanted = os.environ.get("MEMORYMESH_DEMO") == "1"
     if demo_wanted and not paths.is_personal(db) and not memory.store.subjects() and not memory.log(1):
@@ -91,9 +109,16 @@ def _call(fn, *args, **kwargs):
         raise ToolError(str(e).strip("'\"")) from e
 
 
-def build_server(memory: MemoryMesh) -> MCPServer:
+def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
+    """Tools over ``memory``. ``project`` is the project the agent works in ('' for none)."""
     server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=INSTRUCTIONS,
                        version="0.1.0")
+
+    def here(p: Optional[str]) -> str:
+        return project if p is None else p
+
+    def where(scope: str, p: Optional[str]) -> str:
+        return "" if scope == "global" else here(p)
 
     # ---------------------------------------------------------------- writes
     @server.tool(annotations=WRITE)
@@ -132,6 +157,12 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         learned_at: Annotated[Optional[str], Field(
             description="When the memory was told; defaults to now. Only set it when "
                         "replaying older notes, in time order.")] = None,
+        scope: Annotated[Literal["project", "global"], Field(
+            description="'project' for a fact about the project being worked on; 'global' for "
+                        "a fact about the user, their machines or their preferences, which "
+                        "every project should see.")] = "project",
+        project: Annotated[Optional[str], Field(
+            description="With scope 'project': the project, if not the current one.")] = None,
     ) -> dict[str, Any]:
         """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
         coexists with, or is rejected by what is already known, or opens a question.
@@ -142,7 +173,8 @@ def build_server(memory: MemoryMesh) -> MCPServer:
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
             "certainty": certainty, "quote": quote, "learned_at": learned_at, "kind": kind,
             "derived_from": derived_from, "multi_valued": multi_valued,
-            "depends_on": [d.model_dump() for d in depends_on]})
+            "project": where(scope, project),
+            "depends_on": [d.model_dump(exclude_none=True) for d in depends_on]})
         if result.get("similar_attributes"):
             names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])
             result["hint"] = (
@@ -159,10 +191,16 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         value: Annotated[Optional[str], Field(
             description="The value being withdrawn; omit to withdraw every value "
                         "from this source.")] = None,
-        context: Annotated[str, Field(description="Scope of the claim; empty if global.")] = "",
+        context: Annotated[str, Field(description="Context of the claim, e.g. 'staging'; "
+                                                  "empty if none.")] = "",
+        scope: Literal["project", "global"] = "project",
+        project: Annotated[Optional[str], Field(
+            description="With scope 'project': the project, if not the current one.")] = None,
     ) -> dict[str, Any]:
         """Withdraw a claim a source made earlier ("ignore what I said about X")."""
-        return _call(memory.retract, subject, attribute, value, source, None, context)
+        return _call(memory.ingest, {"subject": subject, "attribute": attribute, "value": value,
+                                     "source": source, "context": context, "op": "retract",
+                                     "project": where(scope, project)})
 
     @server.tool(annotations=WRITE)
     def resolve_question(
@@ -219,15 +257,17 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         at: Annotated[Optional[str], Field(
             description="Answer as the memory would have at this past moment.")] = None,
         limit: Annotated[int, Field(ge=1, le=50)] = 5,
+        project: Project = None,
     ) -> dict[str, Any]:
         """Search memory by keyword, and by meaning when embeddings are configured.
-        Returns the best-matching facts with their status."""
-        return {"results": _call(memory.recall, query, context, at, limit)}
+        Returns the best-matching facts with their status, the current project's first."""
+        return {"results": _call(memory.recall, query, context, at, limit, here(project) or None)}
 
     @server.tool(annotations=READ_ONLY)
-    def current_value(subject: Subject, attribute: Attribute, context: Context = None) -> dict[str, Any]:
+    def current_value(subject: Subject, attribute: Attribute, context: Context = None,
+                      project: Project = None) -> dict[str, Any]:
         """What is true now, with disputes, stale values, scheduled changes and history."""
-        return _call(memory.current, subject, attribute, context)
+        return _call(memory.current, subject, attribute, context, here(project))
 
     @server.tool(annotations=READ_ONLY)
     def value_on(
@@ -235,9 +275,10 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         attribute: Attribute,
         date: Annotated[str, Field(description="ISO date, e.g. '2026-07-01'.")],
         context: Context = None,
+        project: Project = None,
     ) -> dict[str, Any]:
         """What was true in the world on a date, using everything known today."""
-        return _call(memory.as_of, subject, attribute, date, context)
+        return _call(memory.as_of, subject, attribute, date, context, here(project))
 
     @server.tool(annotations=READ_ONLY)
     def believed_at(
@@ -248,19 +289,28 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         valid_at: Annotated[Optional[str], Field(
             description="Optional: ask what the memory, at `at`, thought was true on this "
                         "date.")] = None,
+        project: Project = None,
     ) -> dict[str, Any]:
         """What the memory believed at a past moment, before later news arrived."""
-        return _call(memory.believed_at, subject, attribute, at, context, valid_at)
+        return _call(memory.believed_at, subject, attribute, at, context, valid_at, here(project))
 
     @server.tool(annotations=READ_ONLY)
-    def describe_subject(subject: Subject, context: Context = None) -> dict[str, Any]:
-        """Everything currently known about one subject, one answer per attribute."""
-        return {"subject": subject, "facts": _call(memory.subject, subject, context)}
+    def describe_subject(subject: Subject, context: Context = None,
+                         project: Project = None) -> dict[str, Any]:
+        """Everything currently known about one subject, one answer per attribute:
+        the project's own facts, then global ones."""
+        return {"subject": subject, "facts": _call(memory.subject, subject, context, here(project))}
 
     @server.tool(annotations=READ_ONLY)
-    def open_questions() -> dict[str, Any]:
-        """Disputes waiting for a person to answer, with the competing options."""
-        return {"questions": memory.questions("open")}
+    def open_questions(
+        all_projects: Annotated[bool, Field(
+            description="True to list questions from every project, not only the current "
+                        "project and global ones.")] = False,
+    ) -> dict[str, Any]:
+        """Disputes waiting for a person to answer, with the competing options, and facts
+        that went stale because something they depend on changed."""
+        seen = memory.attention(None if all_projects or not project else project)
+        return {"project": project, "questions": seen["questions"], "stale": seen["stale"]}
 
     @server.tool(annotations=READ_ONLY)
     def list_sources() -> dict[str, Any]:
@@ -271,7 +321,7 @@ def build_server(memory: MemoryMesh) -> MCPServer:
 
 
 def main() -> None:
-    build_server(open_memory()).run("stdio")
+    build_server(open_memory(), paths.detect_project()).run("stdio")
 
 
 if __name__ == "__main__":
