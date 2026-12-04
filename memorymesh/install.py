@@ -71,7 +71,7 @@ argument-hint: <note to remember>
 Turn the note below into facts and store each one with the MemoryMesh `remember` tool. You do the \
 reading; the memory's fixed rules decide what each fact does to what it already knows.
 
-1. Find who said it: the real origin, such as `terminal`, `docs`, `client-email`, a person's \
+1. Find who said it: the real source, such as `terminal`, `docs`, `client-email`, a person's \
 name, or `user` when the user states it themselves. Ask if the note does not say and it matters.
 2. Call `recall` with the note's main names first, and reuse the subject and attribute names \
 memory already has. Subjects are short lowercase slugs (`laptop`, `shop-db`), attributes \
@@ -88,6 +88,9 @@ when it says something stopped (for example a service removed on a date).
 ("per the release notes"), so copies count as one source.
    - `multi_valued`: true the first time you store an attribute that holds several values at \
 once (services a server runs, tags).
+   - `origin`: "tool" when the note is a command's output or a file's contents, "user" when it \
+is the user's own words, and "inferred" for a fact you work out rather than read in the note, \
+with `claude` as its source. Leave it "unknown" for what others wrote, such as an email.
    - `certainty`: 1.0 for plain statements, about 0.5 for hedged ones ("I think", "probably").
    - `context`: for values that hold only in one setting, such as "staging" or "prod".
    - `depends_on`: facts this one only holds because of.

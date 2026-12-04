@@ -61,6 +61,15 @@ class Action(str, Enum):
     RENAME = "rename"          # an alias moved the belief to its canonical subject or attribute
 
 
+# How a claim was obtained, as the agent reports it, in words for results and the
+# viewer. A claim without one (stored before origins existed, or not reported) has "".
+ORIGINS = {
+    "tool": "read from tool output",   # a command's output or a file
+    "user": "stated by the user",
+    "inferred": "inferred by the agent",
+}
+
+
 class LinkKind(str, Enum):
     SUPERSEDES = "supersedes"      # newer value replaced an older one
     REFINES = "refines"            # more specific value of the same fact
@@ -137,6 +146,7 @@ class Observation:
     derived_from: str = ""                  # where the source copied the claim from, if known
     multi_valued: bool = False              # the attribute holds several values at once
     from_file: str = ""                     # the file the value was read from, if any
+    origin: str = ""                        # how it was obtained: a key of ORIGINS, or ""
     depends_on: list[SlotRef] = field(default_factory=list)
 
     # Filled in by the memory before the engine sees the observation:
@@ -174,6 +184,7 @@ class Observation:
             derived_from=d.get("derived_from") or "",
             multi_valued=bool(d.get("multi_valued")),
             from_file=d.get("from_file") or "",
+            origin=d.get("origin") or "",
             depends_on=deps,
         )
 

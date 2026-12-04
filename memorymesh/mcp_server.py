@@ -56,9 +56,12 @@ memory (`recall` and `describe_subject` show them). Name the real source ("deplo
 when the wording says the value changed ("change") or that an earlier value was wrong \
 ("correction"); leave it "unknown" otherwise, and the memory asks when it can't tell. Pass \
 `derived_from` when the source repeats something from elsewhere, so copies aren't counted as \
-independent confirmations. When you read the fact from a file, pass its path as `from_file`: the \
-memory marks the fact stale when that file changes, and storing it again after re-reading the \
-file makes it current.
+independent confirmations. Pass `origin`: "tool" when you read the value from a command's \
+output or a file, "user" when the user stated it, "inferred" when you concluded it yourself \
+rather than reading or being told it, and then name yourself ("claude") as the source. A source \
+the memory hasn't seen starts with less trust for an inference. When you read the fact from a \
+file, pass its path as `from_file`: the memory marks the fact stale when that file changes, and \
+storing it again after re-reading the file makes it current.
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
 - If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
@@ -158,6 +161,12 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         depends_on: Annotated[list[Dependency], Field(
             description="Facts this one only holds because of. When one of them changes, "
                         "this fact is marked stale.")] = [],
+        origin: Annotated[Literal["tool", "user", "inferred", "unknown"], Field(
+            description="How the value was obtained: 'tool' when read from a command's output "
+                        "or a file, 'user' when the user stated it, 'inferred' when you "
+                        "concluded it yourself (then name yourself, 'claude', as the source). "
+                        "A source seen for the first time starts at a trust that depends on "
+                        "it.")] = "unknown",
         from_file: Annotated[str, Field(
             description="The file the value was read from, e.g. 'docker-compose.yml' (relative "
                         "to the project folder, or absolute). The memory keeps a hash of it and "
@@ -180,7 +189,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
             "subject": subject, "attribute": attribute, "value": value, "source": source,
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
             "certainty": certainty, "quote": quote, "learned_at": learned_at, "kind": kind,
-            "derived_from": derived_from, "multi_valued": multi_valued,
+            "derived_from": derived_from, "multi_valued": multi_valued, "origin": origin,
             "project": where(scope, project),
             "from_file": files.resolve(from_file, folder) if from_file else "",
             "depends_on": [d.model_dump(exclude_none=True) for d in depends_on]})
@@ -230,7 +239,9 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         trust: Annotated[float, Field(ge=0.0, le=1.0)],
         description: str = "",
     ) -> dict[str, Any]:
-        """Set how much a source is trusted (0 to 1; unknown sources start at 0.5).
+        """Set how much a source is trusted (0 to 1). A new source starts at 0.7 when its
+        first claim was read from tool output or stated by the user, 0.4 when it was
+        inferred, and 0.5 when its origin wasn't given.
         A gap of 0.25 or more lets the more trusted source win a conflict outright."""
         _call(memory.set_trust, source, trust, description)
         return {"sources": memory.sources()}

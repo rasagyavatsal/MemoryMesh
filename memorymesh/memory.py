@@ -36,8 +36,8 @@ from . import files
 from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
-from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
-                     now_ts, to_ts)
+from .models import (LIVE_STATUSES, ORIGINS, Action, Belief, LinkKind, Observation, Status,
+                     is_day_only, now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_project,
                         normalize_subject, normalize_value, scoped, similar_attributes,
                         split_scope)
@@ -46,6 +46,12 @@ from .store import Store
 log = logging.getLogger(__name__)
 
 DEFAULT_TRUST = 0.5
+# Where a source the memory hasn't seen starts, by how its first claim was obtained.
+# A value read from a command or a file and one the user stated start equally high,
+# so if they disagree the memory asks. An inference starts low enough that either
+# of them overrules it (the gap is at least the engine's trust margin of 0.25).
+# This is only a starting point: set_trust and resolved questions move it from here.
+STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
 
 # When several beliefs answer a query, prefer them in this order, then by confidence.
 _STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3,
@@ -111,11 +117,18 @@ class MemoryMesh:
             self.store.set_source(source, trust, description)
             self.store.commit()
 
-    def trust_of(self, source: str) -> float:
+    def trust_of(self, source: str, origin: str = "") -> float:
+        """A source's trust. One seen for the first time is registered with a starting
+        trust that depends on how its first claim was obtained (``STARTING_TRUST``)."""
         row = self.store.get_source(source)
         if row is None:
-            self.store.set_source(source, DEFAULT_TRUST, "auto-registered (default trust)")
-            return DEFAULT_TRUST
+            if origin in STARTING_TRUST:
+                trust = STARTING_TRUST[origin]
+                why = f"auto-registered: its first claim was {ORIGINS[origin]}"
+            else:
+                trust, why = DEFAULT_TRUST, "auto-registered (default trust)"
+            self.store.set_source(source, trust, why)
+            return trust
         return row["trust"]
 
     def add_alias(self, kind: str, alias: str, canonical: str) -> dict:
@@ -340,6 +353,11 @@ class MemoryMesh:
         obs.kind = "" if obs.kind in (None, "unknown") else obs.kind
         if obs.kind not in ("", "change", "correction"):
             raise ValueError("kind must be 'change', 'correction' or 'unknown'")
+        obs.origin = "" if obs.origin in (None, "unknown") else obs.origin
+        if obs.origin and obs.origin not in ORIGINS:
+            raise ValueError(f"origin must be one of {', '.join(map(repr, ORIGINS))} or 'unknown'")
+        if obs.from_file and not obs.origin:
+            obs.origin = "tool"  # a value read from a file was read from tool output
 
         obs.learned_at = learned_at
         obs.project = normalize_project(obs.project)
@@ -353,7 +371,7 @@ class MemoryMesh:
         # was made, so valid_from defaults to learned_at. A statement that only
         # says when something *ended* has an unknown start (None).
         obs.valid_from = to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
-        obs.trust = self.trust_of(obs.source)
+        obs.trust = self.trust_of(obs.source, obs.origin)
         # An attribute can be declared multi-valued the first time it is used;
         # after that only set_multi_valued changes it, so one claim can't flip it.
         asked_multi = obs.multi_valued and obs.op == "assert"
@@ -373,7 +391,7 @@ class MemoryMesh:
             "valid_from": obs.valid_from if obs.valid_from_explicit else None,
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
             "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
-            "multi_valued": asked_multi or None,
+            "origin": obs.origin, "multi_valued": asked_multi or None,
             "from_file": obs.from_file, "file_sha256": obs.file_sha256,
             "depends_on": [{k: v for k, v in vars(d).items() if v is not None}
                            for d in obs.depends_on],

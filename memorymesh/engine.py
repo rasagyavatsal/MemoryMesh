@@ -155,6 +155,8 @@ def source_entry(obs: Observation) -> dict:
              "quote": obs.quote}
     if obs.derived_from:
         entry["derived_from"] = obs.derived_from
+    if obs.origin:
+        entry["origin"] = obs.origin
     if obs.from_file:
         entry["file"], entry["file_sha256"] = obs.from_file, obs.file_sha256
     return entry
