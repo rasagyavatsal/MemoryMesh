@@ -11,6 +11,7 @@ and answers questions against the two timelines:
     as_of(...)        what was true on a date (valid time, using everything known today)
     believed_at(...)  what the agent believed at a past moment (transaction time replay)
     recall(...)       keyword search over the memory, context-aware
+    profile(...)      the few facts most likely to matter when work starts
 
 One memory spans all of a person's projects. Reads take an optional
 ``project`` and look at that project's facts first, then at global facts
@@ -52,6 +53,9 @@ DEFAULT_TRUST = 0.5
 # of them overrules it (the gap is at least the engine's trust margin of 0.25).
 # This is only a starting point: set_trust and resolved questions move it from here.
 STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
+
+# Facts in the profile handed to a session when it starts: a handful, so it stays a glance.
+PROFILE_SIZE = 6
 
 # When several beliefs answer a query, prefer them in this order, then by confidence.
 _STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3,
@@ -930,6 +934,51 @@ class MemoryMesh:
                    else self._current_at(s_norm, a_norm, subj, attr, context, history=False))
             out.append(_compact(ans))
         return out
+
+    @_locked
+    def profile(self, project: Optional[str] = None, limit: int = PROFILE_SIZE,
+                flagged: bool = True) -> list[dict]:
+        """A short profile of the facts most likely to matter when work starts.
+
+        It holds the project's own facts and the person's global ones (their
+        machines, their preferences), each ranked by when a source last
+        confirmed it. Neither kind crowds out the other: global facts get half
+        the lines, and each kind takes the lines the other leaves unused. A
+        global fact that the project holds its own value for is left out, as
+        reads would answer with the project's value. Each fact is answered per
+        context, in the same compact form as recall, project facts first.
+        With ``flagged`` False, stale and disputed facts are left out, for
+        callers that list them already, as the session-start hook does.
+        """
+        p = normalize_project(project) if project else ""
+        latest: dict[tuple, str] = {}
+        names: dict[tuple, tuple] = {}
+        for r in self.store.rows_at(None):
+            if r.status not in LIVE_STATUSES or r.project not in (p, ""):
+                continue
+            key = (r.subject_norm, r.attribute_norm, r.context)
+            latest[key] = max(latest.get(key, ""), r.last_confirmed)
+            names.setdefault(key, (r.subject, r.attribute))
+        own = {(split_scope(k[0])[1], k[1], k[2]) for k in latest if split_scope(k[0])[0]}
+
+        def pick(keys: list[tuple]) -> list[dict]:
+            out = []
+            for s, a, ctx in sorted(keys, key=lambda k: latest[k], reverse=True):
+                if len(out) == limit:
+                    break
+                ans = _compact(self._current_at(s, a, *names[(s, a, ctx)], ctx, history=False))
+                if ans["status"] in ("none", "context_dependent"):
+                    continue  # nothing in force yet, such as a change scheduled for later
+                if not flagged and ans["status"] in ("stale", "disputed"):
+                    continue
+                out.append(ans)
+            return out
+
+        mine = pick([k for k in latest if split_scope(k[0])[0]])
+        everyone = pick([k for k in latest if not split_scope(k[0])[0]
+                         and (k[0], k[1], k[2]) not in own])
+        everyone = everyone[:max(limit // 2, limit - len(mine))]
+        return mine[:limit - len(everyone)] + everyone
 
     def _live_slots(self, at: Optional[str]) -> tuple[dict, dict]:
         """Names and values of every live slot at ``at``, for ranking by meaning."""
