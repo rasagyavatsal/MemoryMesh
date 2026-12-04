@@ -4,6 +4,7 @@
     memorymesh demo        the same for the demo story, which never touches your memory
     memorymesh review      go through what waits for you: aliases, disputes, stale and old facts
     memorymesh purge       remove a value stored by mistake, such as a password, history included
+    memorymesh freshness   show or set how long an attribute's values stay fresh
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
     memorymesh install     set up Claude Code to use the personal memory in every project
     memorymesh uninstall   undo what install set up (the memory itself is kept)
@@ -120,6 +121,44 @@ def cmd_purge(args) -> int:
     return 0
 
 
+def cmd_freshness(args) -> int:
+    from .memory import MemoryMesh
+    db = args.db or paths.personal_db()
+    changing = args.days is not None or args.reset
+    if changing and not args.attribute:
+        print("Name the attribute whose freshness window to set.")
+        return 1
+    if args.days is not None and args.reset:
+        print("Give a number of days or --reset, not both.")
+        return 1
+    # Only setting a window creates the database; showing one never does.
+    memory = MemoryMesh(db if changing or Path(db).exists() else ":memory:")
+    try:
+        if changing:
+            try:
+                out = memory.set_freshness(args.attribute, None if args.reset else args.days)
+            except ValueError as e:
+                print(e)
+                return 1
+            how = "the default, " if out["default"] else ""
+            print(f"{out['attribute']}: values stay fresh for {how}{out['freshness_days']:g} days.")
+            return 0
+        windows = memory.freshness_windows()
+        if args.attribute:
+            from .normalize import normalize_attribute
+            a = normalize_attribute(args.attribute, memory.store.aliases("attribute"))
+            days = windows["attributes"].get(a)
+            how = "the default, " if days is None else ""
+            print(f"{a}: values stay fresh for {how}{days or windows['default']:g} days.")
+            return 0
+        print(f"Values stay fresh for {windows['default']:g} days unless their attribute says otherwise.")
+        for a, days in windows["attributes"].items():
+            print(f"  {a}: {days:g} days")
+    finally:
+        memory.store.conn.close()
+    return 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import main
     main()
@@ -193,6 +232,20 @@ def build_parser() -> argparse.ArgumentParser:
     purge.add_argument("--yes", "-y", action="store_true", help="don't ask before purging")
     purge.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
     purge.set_defaults(func=cmd_purge)
+
+    freshness = sub.add_parser(
+        "freshness", help="show or set how long an attribute's values stay fresh",
+        description="A value nobody has confirmed for its attribute's freshness window may have "
+                    "changed, so a later claim that contradicts it without saying whether it "
+                    "changed or was wrong is read as a possible change. Every attribute uses the "
+                    "default window unless it is given its own: shorter for one that changes "
+                    "often, longer for one that rarely does. With no arguments, lists the "
+                    "attributes that have their own.")
+    freshness.add_argument("attribute", nargs="?", help="the attribute, e.g. 'node_version'")
+    freshness.add_argument("days", nargs="?", type=float, help="its window in days")
+    freshness.add_argument("--reset", action="store_true", help="return the attribute to the default")
+    freshness.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
+    freshness.set_defaults(func=cmd_freshness)
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (Claude Code starts this)")
     mcp.set_defaults(func=cmd_mcp)
