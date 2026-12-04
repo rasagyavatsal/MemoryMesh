@@ -89,6 +89,19 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 1 and w not in STOPWORDS}
 
 
+def fact_line(project: str, subject: str, attribute: str, context: str, values: list,
+              status: Optional[str]) -> str:
+    """One fact as a context line, with disputed and stale values flagged as uncertain."""
+    tag = f"[{project}] " if project else ""
+    at = f" ({context})" if context else ""
+    line = f"- {tag}{subject}.{attribute}{at} = {' / '.join(str(v) for v in values)}"
+    if status == "disputed":
+        line += "  [disputed: sources disagree and a question is open; don't pick one]"
+    elif status == "stale":
+        line += "  [stale: something it depends on, or its file, changed; re-confirm before relying on it]"
+    return line
+
+
 def prompt_text(memory: MemoryMesh, project: str, prompt: str) -> str:
     """Facts in ``project`` or global ones that the user's message mentions, as context for Claude."""
     words = _words(prompt)
@@ -118,15 +131,7 @@ def prompt_text(memory: MemoryMesh, project: str, prompt: str) -> str:
         values = ans.get("values") or ([ans["value"]] if ans.get("value") else [])
         if not values:
             continue
-        tag = f"[{proj}] " if proj else ""
-        at = f" ({ctx})" if ctx else ""
-        line = f"- {tag}{bare}.{attr}{at} = {' / '.join(str(v) for v in values)}"
-        if ans.get("status") == "disputed":
-            line += "  [disputed: sources disagree and a question is open; don't pick one]"
-        elif ans.get("status") == "stale":
-            line += ("  [stale: something it depends on, or its file, changed; "
-                     "re-confirm before relying on it]")
-        lines.append(line)
+        lines.append(fact_line(proj, bare, attr, ctx, values, ans.get("status")))
     if not lines:
         return ""
     return "\n".join(["MemoryMesh facts that may bear on this message (from the user's personal memory; "
