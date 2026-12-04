@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 from difflib import SequenceMatcher
+from itertools import permutations
 from typing import Iterable
 
 # Attribute synonyms -> canonical attribute name. Extend freely; the memory
@@ -236,6 +237,101 @@ def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[s
         ratio = SequenceMatcher(None, new_core, _attribute_core(k)).ratio()
         if shared or in_value or ratio >= 0.8:
             scored.append((ratio + len(shared) + len(in_value), k))
+    return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]
+
+
+#: Words that name the same thing in subject names: abbreviations the generic rule
+#: below doesn't catch (two letters, or not the long word's start or consonants).
+SUBJECT_SYNONYMS = {"k8s": "kubernetes", "pg": "postgres", "postgresql": "postgres",
+                    "db": "database", "prd": "prod", "production": "prod",
+                    "stg": "staging", "stage": "staging"}
+
+
+def _subject_tokens(name: str) -> list[str]:
+    """'srv-a' -> ['srv', 'a']; 'db01' -> ['db', '1']: letters and numbers apart, numbers by value."""
+    out = []
+    for part in name.split("-"):
+        part = SUBJECT_SYNONYMS.get(part, part)
+        out += [str(int(t)) if t.isdigit() else SUBJECT_SYNONYMS.get(t, t)
+                for t in re.findall(r"[0-9]+|[a-z]+", part)]
+    return out
+
+
+def _abbreviates(short: str, long: str) -> bool:
+    """'prod' / 'production', 'srv' / 'server', 'mgmt' / 'management', but not 'api' / 'application'.
+
+    The short form is at least three letters and two shorter than the long word, and
+    either starts it or is its first letter and consonants in order: the usual ways a
+    word is cut short. 'cat' is not 'cart', a word one letter off.
+    """
+    if len(short) < 3 or len(long) < len(short) + 2 or short[0] != long[0]:
+        return False
+    if long.startswith(short):
+        return True
+    rest = iter(long)
+    return not set(short[1:]) & set("aeiou") and all(c in rest for c in short)
+
+
+def _token_match(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if a.isdigit() or b.isdigit():
+        return False  # server-1 and server-2 are two servers
+    short, long = sorted((a, b), key=len)
+    if _abbreviates(short, long):
+        return True
+    # A typo, in words long enough that one letter doesn't make another word ("api" / "app").
+    return len(short) >= 4 and SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
+def _initials(short: str, words: list[str]) -> bool:
+    """'lb' for ['load', 'balancer']."""
+    return (len(words) >= 2 and all(w.isalpha() for w in words)
+            and short == "".join(w[0] for w in words))
+
+
+def _aligned(a: list[str], b: list[str]) -> bool:
+    """Do the token lists name the same thing word for word, in this order?
+
+    Each token pairs with one on the other side (equal, abbreviated or misspelt), or
+    a token stands for the initials of several ('lb' / 'load-balancer'). Every token
+    must be paired, so 'shop-db' is not 'shop'.
+    """
+    if not a or not b:
+        return not a and not b
+    if _token_match(a[0], b[0]) and _aligned(a[1:], b[1:]):
+        return True
+    for x, y in ((a, b), (b, a)):
+        for n in range(2, len(y) + 1):
+            if _initials(x[0], y[:n]) and _aligned(x[1:], y[n:]):
+                return True
+    return False
+
+
+def _subjects_alike(new: str, known: str) -> bool:
+    a, b = _subject_tokens(new), _subject_tokens(known)
+    if a == b or new.replace("-", "") == known.replace("-", ""):
+        return True  # 'server-01' / 'server-1', 'shopdb' / 'shop-db'
+    if _aligned(a, b):
+        return True
+    # The same words in another order: 'db-prod' / 'prod-db'.
+    return len(a) == len(b) and len(a) <= 4 and any(_aligned(list(p), b) for p in permutations(a))
+
+
+def similar_subjects(subject_norm: str, known: Iterable[str], limit: int = 3) -> list[str]:
+    """Known subject names (unscoped slugs) that might name the same thing as a new one.
+
+    Only a hint for a person to confirm. Every word of one name must stand for a
+    word of the other: the same word, an abbreviation of it ("srv-a" / "server-a",
+    "db" / "database"), initials ("lb" / "load-balancer"), a typo in a longer word
+    ("billing-servce"), or the same words in another order ("db-prod" / "prod-db").
+    Numbers and single letters must be equal, so "server-a" is not "server-b", and a
+    name with a word the other lacks is something else: "shop-db" is not "shop".
+    """
+    scored = []
+    for k in set(known) - {subject_norm}:
+        if _subjects_alike(subject_norm, k):
+            scored.append((SequenceMatcher(None, subject_norm, k).ratio(), k))
     return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]
 
 
