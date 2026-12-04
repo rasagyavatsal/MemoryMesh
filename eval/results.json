@@ -4,27 +4,27 @@
     "Latest-write-wins",
     "Append-only"
   ],
-  "n_scenarios": 33,
-  "n_queries": 54,
+  "n_scenarios": 34,
+  "n_queries": 55,
   "totals": {
     "MemoryMesh": {
-      "correct": 54,
-      "total": 54,
+      "correct": 55,
+      "total": 55,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
       "correct": 26,
-      "total": 54,
-      "accuracy": 0.481
+      "total": 55,
+      "accuracy": 0.473
     },
     "Append-only": {
       "correct": 10,
-      "total": 54,
-      "accuracy": 0.185
+      "total": 55,
+      "accuracy": 0.182
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 33,
+    "MemoryMesh": 34,
     "Latest-write-wins": 10,
     "Append-only": 4
   },
@@ -87,16 +87,16 @@
     },
     "refinement": {
       "MemoryMesh": {
-        "correct": 2,
-        "total": 2
+        "correct": 3,
+        "total": 3
       },
       "Latest-write-wins": {
         "correct": 1,
-        "total": 2
+        "total": 3
       },
       "Append-only": {
         "correct": 0,
-        "total": 2
+        "total": 3
       }
     },
     "context": {
@@ -2838,6 +2838,56 @@
         [
           "nginx",
           "redis"
+        ]
+      ]
+    },
+    {
+      "scenario": "S34",
+      "name": "A qualifier makes a different value, not a more specific one",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "disputed",
+        [
+          "3 12",
+          "3 12 rolled back"
+        ]
+      ]
+    },
+    {
+      "scenario": "S34",
+      "name": "A qualifier makes a different value, not a more specific one",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "3 12 rolled back"
+        ]
+      ]
+    },
+    {
+      "scenario": "S34",
+      "name": "A qualifier makes a different value, not a more specific one",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'",
+      "answer": [
+        "current",
+        [
+          "3 12",
+          "3 12 rolled back"
         ]
       ]
     }
