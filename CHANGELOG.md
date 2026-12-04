@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.10.1...v0.11.0) (2026-12-04)
+
+
+### Features
+
+* compare quantities with units by amount ([2304a0c](https://github.com/rasagyavatsal/MemoryMesh/commit/2304a0c1735b886e8a47b2be94306e206f129ed1))
+
 ## [0.10.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.10.0...v0.10.1) (2026-12-04)
 
 
