@@ -143,10 +143,12 @@ class MemoryMesh:
         for r in rows:
             s = new if kind == "subject" else r.subject_norm
             a = new if kind == "attribute" else r.attribute_norm
+            # Values are normalised per attribute ("Python 3.12" -> "3 12" for python_version).
+            vn = normalize_value(r.value, a) if kind == "attribute" else r.value_norm
             self.store.retire_row(r.row_id, T)
             self.store.insert_row(
                 belief_id=r.belief_id, version=r.version + 1, subject=r.subject, attribute=r.attribute,
-                value=r.value, subject_norm=s, attribute_norm=a, value_norm=r.value_norm,
+                value=r.value, subject_norm=s, attribute_norm=a, value_norm=vn,
                 context=r.context, valid_from=r.valid_from, valid_to=r.valid_to, recorded_at=T,
                 status=r.status.value, confidence=r.confidence, sources=r.sources,
                 reason=f"Moved from '{old}' to '{new}': {kind} '{old}' is now an alias of '{new}'.",
