@@ -26,6 +26,32 @@ def test_eval_memorymesh_beats_baselines():
     assert mm > res["totals"]["Append-only"]["accuracy"]
 
 
+def test_a_confirmed_alias_counts_only_when_the_system_asked(tmp_path):
+    steps = [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb",
+         "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12",
+         "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"confirm_alias": {"alias": "interpreter", "canonical": "python_version"}},
+    ]
+    query = {"type": "current", "subject": "server-a", "attribute": "python_version",
+             "expect": {"value": "3.12"}}
+    scenarios = {"sources": {"cmdb": 0.95, "deploy-log": 0.9}, "scenarios": [
+        {"id": "A", "category": "matching", "name": "asked", "observations": steps,
+         "queries": [query]},
+        # Not asked: the new name shares nothing with the old one, so no confirmation is given.
+        {"id": "B", "category": "matching", "name": "not asked", "observations": [
+            steps[0], {**steps[1], "attribute": "runtime_build", "value": "3.12"},
+            {"confirm_alias": {"alias": "runtime_build", "canonical": "python_version"}}],
+         "queries": [query]},
+    ]}
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps(scenarios))
+    ok = {(d["scenario"], d["system"]): d["ok"] for d in run(path)["details"]}
+    assert ok[("A", "MemoryMesh")] and not ok[("B", "MemoryMesh")]
+    assert not ok[("A", "Latest-write-wins")] and not ok[("A", "Append-only")]
+
+
 class FakeClaude:
     """Stands in for the claude command; records the arguments and prompt it was given."""
 

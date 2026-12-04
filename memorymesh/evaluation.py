@@ -16,6 +16,12 @@ every key in the expectation:
 Baselines get the same normalisation (aliases, "Python 3.12" == "3.12"), so
 the comparison isolates conflict handling.
 
+Besides observations, a scenario's steps can hold ``{"confirm_alias": {"alias":
+..., "canonical": ...}}``: a person saying yes when asked whether two attribute
+names mean the same. It only takes effect if the system asked, that is if an
+earlier fact's answer listed ``canonical`` among its ``similar_attributes``, so
+a system that never notices a second name is never told about it.
+
 ``judge_comparison`` adds a fourth system: MemoryMesh with Claude deciding each
 conflict in place of the rules (``judge.py``). It runs the scenarios several
 times, because a model can decide the same case differently on two runs, and
@@ -97,9 +103,19 @@ def _signature(answer: dict, attribute: str) -> list:
 def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
     system = factory({**sources, **sc.get("sources", {})})
     error = None
+    suggested: set[tuple[str, str]] = set()
     try:
         for obs in sc["observations"]:
-            system.ingest(dict(obs))
+            if "confirm_alias" in obs:
+                c = obs["confirm_alias"]
+                pair = (normalize_attribute(c["alias"]), normalize_attribute(c["canonical"]))
+                if pair in suggested:
+                    system.add_alias("attribute", c["alias"], c["canonical"])
+                continue
+            result = system.ingest(dict(obs))
+            if isinstance(result, dict):  # the baselines answer nothing, so suggest nothing
+                suggested |= {(normalize_attribute(obs["attribute"]), s["attribute"])
+                              for s in result.get("similar_attributes", [])}
     except Exception as e:  # a model judge can fail; its answers then count as wrong
         if name == "MemoryMesh":
             raise
