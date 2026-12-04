@@ -86,7 +86,7 @@ m.believed_at("server-a", "python_version", "2026-07-13")
 
 MemoryMesh also runs as an MCP server, so Claude Code, Claude Desktop or any other MCP client can use it as memory. The repo's `.mcp.json` registers it for Claude Code: install the requirements, open Claude Code in this folder and approve the `memorymesh` server. Other clients can run `python -m memorymesh.mcp_server` over stdio.
 
-The agent's facts go through the same rules as everything else, so the engine still decides every conflict, and when equally trusted sources disagree the agent gets a question to ask you instead of a value. The server reads the same `MEMORYMESH_DB` as the web UI, so the UI shows what the agent wrote. The tools are described in `memorymesh/mcp_server.py`.
+The agent's facts go through the same rules as everything else, so the engine still decides every conflict, and when equally trusted sources disagree the agent gets a question to ask you instead of a value. When the agent stores a fact under an attribute the subject has never had, and the name resembles one it already has (like "interpreter" with the value "Python 3.12" next to "python_version"), the result points out the likely match. The agent asks you, and adds an alias only if you agree. The server reads the same `MEMORYMESH_DB` as the web UI, so the UI shows what the agent wrote. The tools are described in `memorymesh/mcp_server.py`.
 
 ## Scaling
 
