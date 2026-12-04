@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### Features
+
+* **mcp:** add a purge tool for the user's explicit request ([5b32260](https://github.com/rasagyavatsal/MemoryMesh/commit/5b32260ece32dd2e5fc6a659fcb22a52abeb31e6))
+* purge a fact's value from memory, history included ([3a38ea6](https://github.com/rasagyavatsal/MemoryMesh/commit/3a38ea6ff5c9f833267ba53fc91de306bae0b8e1)), closes [#26](https://github.com/rasagyavatsal/MemoryMesh/issues/26)
+* refuse to remember values and quotes that look like secrets ([1c6e583](https://github.com/rasagyavatsal/MemoryMesh/commit/1c6e583cc8656fae278dadde80c2264252a89619))
+
+
+### Documentation
+
+* describe secret refusal and the purge command ([4081d17](https://github.com/rasagyavatsal/MemoryMesh/commit/4081d17b78931f1902877335a20edb4a6bf50a76))
+
 ## [0.7.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.6.0...v0.7.0) (2026-12-04)
 
 
