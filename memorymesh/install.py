@@ -6,10 +6,10 @@ place, so running it twice changes nothing the second time:
 * registers the ``memorymesh`` MCP server at user scope with
   ``claude mcp add --scope user``, so every project sees the same memory;
 * adds a short marked section to the user-level ``~/.claude/CLAUDE.md``;
-* adds three hooks to ``~/.claude/settings.json`` so the memory works without
+* adds two hooks to ``~/.claude/settings.json`` so the memory works without
   being asked: at session start Claude sees the project's open questions and
-  stale facts, on every message it sees the facts the message mentions, and at
-  the end of a turn it is asked to store what it learned;
+  stale facts, and on every message it sees the facts the message mentions and
+  a reminder to store new ones;
 * installs the ``/remember`` skill in ``~/.claude/skills/remember``;
 * with ``--desktop``, adds the server to Claude Desktop's config.
 
@@ -38,10 +38,8 @@ MARK_START, MARK_END = "<!-- memorymesh:start -->", "<!-- memorymesh:end -->"
 HOOKS = {
     "SessionStart": ("session-start",
                      "A SessionStart hook that shows Claude this project's open questions and stale facts"),
-    "UserPromptSubmit": ("prompt",
-                         "A UserPromptSubmit hook that shows Claude the remembered facts each message mentions"),
-    "Stop": ("stop",
-             "A Stop hook that asks Claude to store the lasting facts a turn brought, if it hasn't"),
+    "UserPromptSubmit": ("prompt", "A UserPromptSubmit hook that shows Claude the remembered facts "
+                                   "each message mentions and reminds it to store new ones"),
 }
 SKILL_TAG = "installed by `memorymesh install`"
 

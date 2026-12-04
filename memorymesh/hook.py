@@ -9,15 +9,11 @@ global facts. Claude Code adds what it prints to the session's context.
 
 ``memorymesh hook prompt`` runs on every message the user sends. It looks up
 facts whose names, contexts or values the message mentions, in the current
-project and among global facts, and prints them for Claude's context. It
-reads with plain keyword matching: no model, no network, nothing printed when
-nothing matches.
-
-``memorymesh hook stop`` runs when Claude is about to end its turn. If the
-user's message said something and Claude stored nothing in the turn, it asks
-Claude, once, to store any lasting facts the turn brought and say what it
-stored. It never asks twice in a row (``stop_hook_active``), and stays quiet
-for short replies and slash commands.
+project and among global facts, and prints them for Claude's context with a
+one-line reminder to store any lasting facts the message brings. It reads
+with plain keyword matching: no model, no network. A reminder costs no extra
+step and adds no reply, unlike asking Claude again when it ends a turn, which
+added a line to every answer that had nothing to store.
 """
 
 from __future__ import annotations
@@ -36,7 +32,10 @@ from .normalize import split_scope
 MAX_ITEMS = 8
 MAX_FACTS = 6       # facts the prompt hook adds to one message
 MIN_SCORE = 2.0     # a subject word, or two other matching words
-MIN_WORDS = 6       # shorter messages ("yes", "go ahead") don't trigger the stop hook
+
+REMINDER = ("MemoryMesh: if this message or your work on it brings lasting facts that aren't stored "
+            "yet (about this project, or the user's machines and preferences), store them with "
+            "`remember` as you go and mention them in one line; say nothing about memory otherwise.")
 
 
 def session_start_text(memory: MemoryMesh, project: str) -> str:
@@ -149,71 +148,22 @@ def session_start(stdin: str = "", db: Optional[str] = None) -> str:
 
 
 def prompt(stdin: str = "", db: Optional[str] = None) -> str:
+    """The facts a message mentions, then the reminder to store new ones; "" for slash commands."""
     event = _event(stdin)
     text = event.get("prompt") or ""
     if not text.strip() or text.lstrip().startswith("/"):
-        return ""
+        return ""  # a slash command, such as /remember, does its own storing
+    facts = ""
     memory = _open(db)
-    if memory is None:
-        return ""
-    try:
-        return prompt_text(memory, paths.detect_project(event.get("cwd") or None), text)
-    finally:
-        memory.store.conn.close()
-
-
-STOP_REASON = (
-    "MemoryMesh: before you finish, check whether the user's last message or this turn's work "
-    "taught you lasting facts that are not in memory yet: about this project, or about the user, "
-    "their machines and their preferences (scope \"global\"). Store each one with the memorymesh "
-    "`remember` tool, naming the real source, and then say in one short line what you stored, with "
-    "any dispute it opened. Skip passing details, guesses and things already stored. If there is "
-    "nothing to store, end your turn without saying anything more."
-)
-
-
-def _last_turn(transcript: Path) -> tuple[str, list[str]]:
-    """The last message the user typed, and the names of the tools Claude called after it."""
-    prompt_text_, tools = "", []
-    for line in transcript.read_text().splitlines():
+    if memory is not None:
         try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        kind, content = entry.get("type"), (entry.get("message") or {}).get("content")
-        if kind == "user" and not entry.get("isMeta"):
-            if isinstance(content, str):
-                prompt_text_, tools = content, []
-            elif isinstance(content, list) and content and not any(
-                    b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
-                prompt_text_ = " ".join(b.get("text", "") for b in content
-                                        if isinstance(b, dict) and b.get("type") == "text")
-                tools = []
-        elif kind == "assistant" and isinstance(content, list):
-            tools += [b.get("name", "") for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
-    return prompt_text_, tools
+            facts = prompt_text(memory, paths.detect_project(event.get("cwd") or None), text)
+        finally:
+            memory.store.conn.close()
+    return f"{facts}\n{REMINDER}" if facts else REMINDER
 
 
-def stop(stdin: str = "") -> str:
-    """The JSON a Stop hook prints to ask Claude to store facts first, or "" to let it finish."""
-    event = _event(stdin)
-    if event.get("stop_hook_active") or not event.get("transcript_path"):
-        return ""
-    path = Path(event["transcript_path"]).expanduser()
-    if not path.exists():
-        return ""
-    said, tools = _last_turn(path)
-    if said.lstrip().startswith(("<command-name>", "<local-command", "/")):
-        return ""  # a slash command, such as /remember, which stores what it means to
-    if len(said.split()) < MIN_WORDS:
-        return ""
-    if any("memorymesh" in t and t.rsplit("__", 1)[-1] in ("remember", "retract", "resolve_question")
-           for t in tools):
-        return ""  # Claude already stored what it learned in this turn
-    return json.dumps({"decision": "block", "reason": STOP_REASON})
-
-
-HOOKS = {"session-start": session_start, "prompt": prompt, "stop": stop}
+HOOKS = {"session-start": session_start, "prompt": prompt}
 
 
 def main(name: str) -> int:
