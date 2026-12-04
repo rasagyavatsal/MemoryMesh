@@ -29,7 +29,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 ```
 
-To see what it does before connecting anything, run `memorymesh demo`. It writes a single web page, `~/.memorymesh/demo.html`, and opens it in your browser: a fictional summer in the life of Maya, a freelance developer, replayed in memory so it never mixes with yours. There is no server; the page holds everything it shows. The walkthrough is below under "The demo".
+To see what it does before connecting anything, run `memorymesh demo`. It writes a single web page, `~/.memorymesh/demo.html`, and opens it in your browser: a fictional summer in the life of Maya, a freelance developer, replayed in memory so it never mixes with yours. There is no server and it needs no network; the page holds everything it shows. The walkthrough is below under "The demo".
 
 To connect Claude Code, run `memorymesh install`. It lists every change it will make and asks before making them: it registers the `memorymesh` MCP server for all your projects with `claude mcp add --scope user`, adds a short MemoryMesh section to your user-level `~/.claude/CLAUDE.md`, adds two hooks, and installs a `/remember` skill. One hook shows Claude the open questions and stale facts for the project a session starts in. The other runs on every message you send: it adds the facts the message mentions and a one-line reminder to store new ones, using plain keyword matching with no model call. Add `--desktop` to set up Claude Desktop too, or `--dry-run` to only see the list. Running it again changes nothing, and `memorymesh uninstall` removes exactly what it added while keeping your memory.
 
@@ -105,7 +105,7 @@ Adding a fact only reads the existing facts in the same group, through an index,
 
 ## Third-party tools and AI use
 
-MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The agent interface is built on the MCP Python SDK and Pydantic, data is stored in SQLite, and the viewer page draws the graph with Cytoscape.js, loaded from a CDN. Tests use pytest.
+MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The agent interface is built on the MCP Python SDK and Pydantic, data is stored in SQLite, and the viewer page draws the graph with Cytoscape.js (MIT licence), which is built into every page so it works offline. Tests use pytest.
 
 The code was written with help from Claude Code. The demo story and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 
