@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.2.0...v0.3.0) (2026-12-04)
+
+
+### Features
+
+* mark facts stale when the file they were read from changes ([93f6c32](https://github.com/rasagyavatsal/MemoryMesh/commit/93f6c32b5d2c432c3fbfdacddfb1c786bba792a4)), closes [#20](https://github.com/rasagyavatsal/MemoryMesh/issues/20)
+* record how each fact was obtained ([2a9b747](https://github.com/rasagyavatsal/MemoryMesh/commit/2a9b7472e54b2bd74727f11124bb55f8e21d2937)), closes [#21](https://github.com/rasagyavatsal/MemoryMesh/issues/21)
+* **viewer:** show how each source's claim was obtained ([3dd3478](https://github.com/rasagyavatsal/MemoryMesh/commit/3dd347850a3ad404177b1d5fe7b8abdb716ade34))
+
+
+### Documentation
+
+* explain how a fact's origin sets a new source's trust ([0ad1422](https://github.com/rasagyavatsal/MemoryMesh/commit/0ad1422f106cb1df122a50d415cb39b04b334399))
+* explain how facts read from a file go stale ([185f859](https://github.com/rasagyavatsal/MemoryMesh/commit/185f859fb2e8b7cbc527a91b40b27ff5717a1f9e))
+
 ## [0.2.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.1.0...v0.2.0) (2026-12-04)
 
 
