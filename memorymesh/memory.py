@@ -73,6 +73,11 @@ PURGED = "[purged]"
 # Shorter values are left alone outside quotes, so purging '16' doesn't blank dates.
 PURGE_BARE_MIN = 6
 
+# Raise this when ``normalize_value`` starts comparing stored values differently, so a
+# memory written by an older MemoryMesh works out its comparison forms again when opened.
+# 2: quantities compare by amount ("16GB" == "16384 MB").
+VALUE_NORM_RULES = "2"
+
 # Attribute names that read as a collection ("services", "members") may hold several values.
 _PLURAL = re.compile(r"[a-z]{2,}[^su]s$")
 
@@ -149,6 +154,10 @@ class MemoryMesh:
         self.embedder = embedder  # optional: recall by meaning as well as by keyword
         self.adjust_trust_on_resolution = adjust_trust_on_resolution
         self._lock = threading.RLock()
+        if self.store.get_meta("value_norm_rules") != VALUE_NORM_RULES:
+            self.store.refresh_value_norms(normalize_value, keep=PURGED)
+            self.store.set_meta("value_norm_rules", VALUE_NORM_RULES)
+            self.store.commit()
 
     # ------------------------------------------------------------------ setup
     def set_trust(self, source: str, trust: float, description: str = "") -> None:

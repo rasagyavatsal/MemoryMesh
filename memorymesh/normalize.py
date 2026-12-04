@@ -7,11 +7,14 @@ rule-based so the core works offline and its behaviour is easy to explain.
 
 Values are compared as *token lists*, never as floats: "3.10" and "3.1" are
 different Python versions, and float("3.10") == float("3.1") would hide that.
+The one exception is a value that is plainly a quantity with a unit, such as
+"16GB" or "30 s": it is compared by exact amount, so "16384 MB" equals "16GB".
 """
 
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from difflib import SequenceMatcher
 from typing import Iterable
 
@@ -110,7 +113,81 @@ def value_tokens(value: str | None, attribute_norm: str = "") -> list[str]:
     return out or [VALUE_SYNONYMS.get(t, t) for t in raw]
 
 
+#: Units of a quantity: name -> (dimension, size in the dimension's smallest unit listed here).
+#: Byte sizes are 1024-based whether written GB or GiB, as memory sizes and most operating
+#: system tools mean them, so "16GB" == "16384 MB" == "16 GiB". A unit that could mean two
+#: things ("m": minutes or metres) is not listed, so it is never converted.
+_BYTE_UNITS = {"b": 0, "byte": 0, "bytes": 0, "kb": 1, "kib": 1, "mb": 2, "mib": 2,
+               "gb": 3, "gib": 3, "tb": 4, "tib": 4, "pb": 5, "pib": 5}
+UNITS: dict[str, tuple[str, int]] = {name: ("bytes", 1024 ** p) for name, p in _BYTE_UNITS.items()}
+for _names, _ms in ((("ms", "msec", "msecs", "millisecond", "milliseconds"), 1),
+                    (("s", "sec", "secs", "second", "seconds"), 1000),
+                    (("min", "mins", "minute", "minutes"), 60_000),
+                    (("h", "hr", "hrs", "hour", "hours"), 3_600_000),
+                    (("d", "day", "days"), 86_400_000),
+                    (("w", "wk", "wks", "week", "weeks"), 604_800_000)):
+    UNITS.update({n: ("duration", _ms) for n in _names})
+UNITS.update({"hz": ("frequency", 1), "khz": ("frequency", 10 ** 3),
+              "mhz": ("frequency", 10 ** 6), "ghz": ("frequency", 10 ** 9)})
+
+#: Bits, 1000-based as network speeds and link sizes are. Spelled with a capital prefix and
+#: a small b ("Gb"), or "gbit"; matched before ``UNITS`` because they differ only in case.
+BIT_UNITS = {f"{p}b": ("bits", 1000 ** i) for i, p in enumerate("KMGTP", 1)}
+UNITS.update({"bit": ("bits", 1), "bits": ("bits", 1)})
+UNITS.update({f"{p}bit": ("bits", 1000 ** i) for i, p in enumerate("kmgtp", 1)})
+
+#: The names a quantity is written back in, largest unit first.
+_CANONICAL_UNITS = {
+    "bytes": [("pb", 1024 ** 5), ("tb", 1024 ** 4), ("gb", 1024 ** 3), ("mb", 1024 ** 2),
+              ("kb", 1024), ("b", 1)],
+    "duration": [("w", 604_800_000), ("d", 86_400_000), ("h", 3_600_000), ("min", 60_000),
+                 ("s", 1000), ("ms", 1)],
+    "bits": [("pbit", 1000 ** 5), ("tbit", 1000 ** 4), ("gbit", 1000 ** 3), ("mbit", 1000 ** 2),
+             ("kbit", 1000), ("bit", 1)],
+    "frequency": [("ghz", 10 ** 9), ("mhz", 10 ** 6), ("khz", 10 ** 3), ("hz", 1)],
+}
+
+_QUANTITY_TOKEN = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?|[a-z]+", re.IGNORECASE)
+
+
+def quantity(value: str, attribute_norm: str = "") -> tuple[str, str] | None:
+    """The comparison form of a value that is one quantity with a known unit, else None.
+
+    Only a value that is a number and a unit and nothing else counts ("16GB",
+    "16,384 MB", "1.5 h"), apart from words of the attribute's own name ("memory:
+    16GB" for ``memory``). The quantity is written in the largest unit that keeps
+    it a whole number, so equal amounts compare equal however they were stated:
+    "16384 MB" and "16 GiB" both become ("gb", "16"), "90 min" and "1.5 h" ("min", "90").
+    """
+    text = str(value).strip()
+    attr_words = {w for w in attribute_norm.split("_") if len(w) >= 3}
+    tokens = [t for t in _QUANTITY_TOKEN.findall(text) if t.lower() not in attr_words]
+    rest = _QUANTITY_TOKEN.sub(" ", text)
+    if len(tokens) != 2 or not tokens[0][0].isdigit() or rest.strip(" :"):
+        return None
+    number, unit = tokens
+    # "Gb" is gigabits, so case decides it before the case-blind lookup reads it as "GB".
+    dim = BIT_UNITS.get(unit) or UNITS.get(unit.lower())
+    if dim is None:
+        return None
+    dimension, size = dim
+    amount = Decimal(number.replace(",", "")) * size
+    for name, factor in _CANONICAL_UNITS[dimension]:
+        if amount >= factor and amount % factor == 0:
+            return name, str(amount // factor)
+    smallest, factor = _CANONICAL_UNITS[dimension][-1]
+    return smallest, format((amount / factor).normalize(), "f")
+
+
 def normalize_value(value: str | None, attribute_norm: str = "") -> str:
+    """The form a value is compared in. The value itself is stored and shown as it was stated.
+
+    A quantity with a unit is compared by amount ("16GB" == "16384 MB", see
+    ``quantity``); anything else by its tokens (``value_tokens``).
+    """
+    if value is not None and (q := quantity(value, attribute_norm)):
+        unit, amount = q
+        return " ".join(re.findall(r"[0-9]+", amount) + [unit])
     return " ".join(value_tokens(value, attribute_norm))
 
 

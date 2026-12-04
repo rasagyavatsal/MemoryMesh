@@ -102,7 +102,10 @@ Rules, checked in this order:
 3. The claim is about an earlier, closed period (its valid_to is before it was learned, or its
    stated valid_from is before every live belief started): store it as history without touching
    the current value. If it disagrees with history about the same period, trust decides as in 8.
-4. Same value as a live belief: reinforce it (add this source). A stale belief re-confirmed becomes
+4. Same value as a live belief: reinforce it (add this source). A value that is only a number and
+   a unit is the same value as another amount equal to it ("16GB", "16384 MB" and "16 GiB"; "90 min"
+   and "1.5 h"; "2.4 GHz" and "2400 MHz"). Byte sizes are 1024-based whether written GB or GiB, and
+   "Gb" is gigabits, not gigabytes. A stale belief re-confirmed becomes
    current. If it supports one side of a dispute and that side's combined confidence now beats every
    rival by the margin, the dispute is settled: that side becomes current, the rivals rejected.
 5. A less specific form of a live value ("3.12" when "3.12.4" is held): reinforce the detailed one.

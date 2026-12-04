@@ -7,7 +7,10 @@ to decide anything. All reasoning lives in ``engine.py`` (pure decisions) and
 Append-only discipline: the ``beliefs`` table is only ever INSERTed into,
 plus one permitted UPDATE - closing a row's ``retired_at`` when a newer
 version replaces it. No other column of an existing row is ever changed, so
-the full history of what the memory believed, and when, is preserved.
+the full history of what the memory believed, and when, is preserved. The
+exception is ``value_norm``, the form a value is compared in: it is derived
+from the stated value, so when the comparison rules improve it is worked out
+again (``refresh_value_norms``) while the value as stated stays untouched.
 
 The one exception is a purge (``MemoryMesh.purge``): when a person asks for a
 value to be removed, such as a password stored by mistake, its text is
@@ -245,6 +248,27 @@ class Store:
         self.conn.execute(
             "INSERT INTO meta (key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    def refresh_value_norms(self, normalize: Callable[[str, str], str], keep: str) -> int:
+        """Work out every row's comparison form again with ``normalize(value, attribute_norm)``.
+
+        Rows whose value is ``keep`` (a purged value) are left as they are. Returns
+        how many rows changed; their full-text entries are replaced too.
+        """
+        rows = self.conn.execute(
+            "SELECT row_id, value, subject_norm, attribute_norm, value_norm, context FROM beliefs "
+            "WHERE value != ?", (keep,)).fetchall()
+        changed = 0
+        for r in rows:
+            new = normalize(r["value"], r["attribute_norm"])
+            if new == r["value_norm"]:
+                continue
+            self.conn.execute("UPDATE beliefs SET value_norm = ? WHERE row_id = ?", (new, r["row_id"]))
+            if self.fts:
+                self.conn.execute(FTS_DELETE, _fts_fields(r))
+                self.conn.execute(FTS_INSERT, _fts_fields({**dict(r), "value_norm": new}))
+            changed += 1
+        return changed
 
     def next_belief_id(self) -> str:
         n = int(self.get_meta("belief_seq") or 0) + 1
