@@ -34,7 +34,7 @@ import threading
 from collections import defaultdict
 from typing import Callable, Iterable, Optional, Union
 
-from . import files
+from . import files, sensitive
 from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
@@ -387,6 +387,8 @@ class MemoryMesh:
         obs.origin = "" if obs.origin in (None, "unknown") else obs.origin
         if obs.origin and obs.origin not in ORIGINS:
             raise ValueError(f"origin must be one of {', '.join(map(repr, ORIGINS))} or 'unknown'")
+        # Before anything is written, so a secret never reaches the log either.
+        sensitive.check(obs.value, obs.attribute, obs.quote, obs.derived_from)
         if obs.from_file and not obs.origin:
             obs.origin = "tool"  # a value read from a file was read from tool output
 

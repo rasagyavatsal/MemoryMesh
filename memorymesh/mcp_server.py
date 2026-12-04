@@ -64,6 +64,9 @@ rather than reading or being told it, and then name yourself ("claude") as the s
 the memory hasn't seen starts with less trust for an inference. When you read the fact from a \
 file, pass its path as `from_file`: the memory marks the fact stale when that file changes, and \
 storing it again after re-reading the file makes it current.
+- Never store a secret: a password, API key, token or private key, in a value or a quote. \
+`remember` refuses what looks like one; store where the secret is kept instead ("1Password: \
+Stripe live key", "the STRIPE_KEY environment variable").
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
 - If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
@@ -188,7 +191,9 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
         coexists with, or is rejected by what is already known, or opens a question.
         If the attribute is new for this subject and resembles one it already has, the
-        result lists them in `similar_attributes`: ask the user before calling `add_alias`."""
+        result lists them in `similar_attributes`: ask the user before calling `add_alias`.
+        Values and quotes that look like secrets (API keys, tokens, passwords, private keys)
+        are refused; store where the secret is kept instead."""
         result = _call(memory.ingest, {
             "subject": subject, "attribute": attribute, "value": value, "source": source,
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
