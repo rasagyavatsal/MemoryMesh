@@ -212,6 +212,8 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
           <select id="o-kind"><option value="unknown">nothing either way (ask)</option>
             <option value="change">the value changed</option>
             <option value="correction">the old value was wrong</option></select>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="o-multi">
+            The attribute holds several values at once (only for a new attribute)</label>
           <label for="o-deps">Depends on (subject.attribute, comma separated)</label>
           <input type="text" id="o-deps" placeholder="server-a.python_version">
           <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-add">Add to memory</button></div>
@@ -680,7 +682,7 @@ $("btn-add").addEventListener("click", async () => {
   const body = {subject: $("o-subject").value.trim(), attribute: $("o-attr").value.trim(),
     value: $("o-value").value.trim() || null, context: $("o-context").value.trim(), source: $("o-source").value,
     op: $("o-op").value, certainty: parseFloat($("o-cert").value) || 1.0, depends_on: deps,
-    kind: $("o-kind").value,
+    kind: $("o-kind").value, multi_valued: $("o-multi").checked,
     valid_from: $("o-from").value || null};
   try {
     const r = await post("/api/observations", body);

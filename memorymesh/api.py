@@ -88,6 +88,8 @@ class ObservationIn(BaseModel):
     kind: str = Field("unknown", description="'change', 'correction' or 'unknown': what the source "
                                              "says about a value it contradicts")
     derived_from: str = Field("", description="Where the source copied the claim from, if known")
+    multi_valued: bool = Field(False, description="The attribute holds several values at once "
+                                                  "(only applied the first time it is used)")
     depends_on: list[DependencyIn] = []
 
 
@@ -212,6 +214,11 @@ def questions(status: Optional[str] = None):
 @app.post("/api/questions/{qid}/resolve")
 def resolve(qid: int, body: ResolveIn):
     return _guard(mem().resolve_question, qid, body.belief_id, body.mode, None, body.note)
+
+
+@app.put("/api/attributes/{attribute}")
+def set_attribute(attribute: str, multi_valued: bool = True):
+    return _guard(mem().set_multi_valued, attribute, multi_valued)
 
 
 @app.get("/api/sources")

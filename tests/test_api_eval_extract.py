@@ -43,6 +43,16 @@ def test_api_ingest_and_validation():
     assert bad.status_code == 400
 
 
+def test_api_marks_an_attribute_multi_valued():
+    client.post("/api/reset?demo=false")
+    for v in ("nginx", "redis"):
+        client.post("/api/observations", json={"subject": "server-a", "attribute": "runs", "value": v})
+    r = client.put("/api/attributes/runs", params={"multi_valued": True}).json()
+    assert len(r["settled"]) == 2
+    now = client.get("/api/current", params={"subject": "server-a", "attribute": "runs"}).json()
+    assert now["status"] == "current" and sorted(now["values"]) == ["nginx", "redis"]
+
+
 def test_eval_memorymesh_beats_baselines():
     res = run()
     assert res["n_scenarios"] >= 20
@@ -67,7 +77,7 @@ class FakeClient:
 def test_extract_facts_uses_structured_output():
     parsed = Extraction(facts=[ExtractedFact(
         subject="server-a", attribute="python_version", value="3.13", context="", valid_from="2026-11-24",
-        valid_to=None, certainty=1.0, op="assert", kind="change", derived_from=None,
+        valid_to=None, certainty=1.0, op="assert", kind="change", derived_from=None, multi_valued=False,
         quote="moved to 3.13",
         depends_on=[])])
     fake = FakeClient(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))

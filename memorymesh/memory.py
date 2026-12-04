@@ -197,7 +197,46 @@ class MemoryMesh:
             learned_at=b.last_confirmed, valid_from=b.valid_from, valid_to=b.valid_to,
             context=b.context, subject_norm=s, attribute_norm=a, value_norm=b.value_norm,
             # valid_from was already placed within its day when the belief was stored.
-            trust=b.confidence, valid_from_explicit=bool(dated), kind=kinds[-1] if kinds else "")
+            trust=b.confidence, valid_from_explicit=bool(dated), kind=kinds[-1] if kinds else "",
+            multi_valued=self.store.is_multi_valued(a))
+
+    def set_multi_valued(self, attribute: str, multi_valued: bool = True,
+                         at: Optional[str] = None) -> dict:
+        """Mark an attribute as holding several values at once, or one value.
+
+        Marking it settles what it made look like a conflict: values that were
+        disputed only because they differ become current, and their questions
+        close. Unmarking changes nothing stored; several current values are
+        then reported as disputed again.
+        """
+        a = normalize_attribute(attribute, self.store.aliases("attribute"))
+        with self._lock:
+            try:
+                self.store.set_multi_valued(a, multi_valued)
+                settled, closed = [], []
+                if multi_valued:
+                    T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
+                    rows = [r for r in self.store.rows_at(None) if r.attribute_norm == a]
+                    for r in rows:
+                        if r.status == Status.DISPUTED:
+                            self._write_version(VersionChange(
+                                r.belief_id, f"'{r.attribute}' holds several values at once, so "
+                                f"'{r.value}' no longer conflicts with the others.",
+                                status=Status.CURRENT), T, None, Action.RESOLVE.value, None)
+                            settled.append(r.belief_id)
+                    for s_norm, ctx in sorted({(r.subject_norm, r.context) for r in rows}):
+                        q = self.store.open_question_for(s_norm, a, ctx)
+                        if q:
+                            self.store.close_question(q["id"], T, "attribute holds several values")
+                            closed.append(q["id"])
+                    if settled:
+                        self.store.set_meta("clock", T)
+                self.store.commit()
+            except Exception:
+                self.store.rollback()
+                raise
+        return {"attribute": a, "multi_valued": multi_valued, "settled": settled,
+                "closed_questions": closed}
 
     def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
         s = normalize_subject(subject, self.store.aliases("subject"))
@@ -254,6 +293,12 @@ class MemoryMesh:
         # says when something *ended* has an unknown start (None).
         obs.valid_from = to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
         obs.trust = self.trust_of(obs.source)
+        # An attribute can be declared multi-valued the first time it is used;
+        # after that only set_multi_valued changes it, so one claim can't flip it.
+        asked_multi = obs.multi_valued and obs.op == "assert"
+        if asked_multi and not self.store.attribute_known(obs.attribute_norm):
+            self.store.set_multi_valued(obs.attribute_norm, True)
+        obs.multi_valued = self.store.is_multi_valued(obs.attribute_norm)
 
         payload = {k: v for k, v in {
             "subject": obs.subject, "attribute": obs.attribute, "value": obs.value,
@@ -261,6 +306,7 @@ class MemoryMesh:
             "valid_from": obs.valid_from if obs.valid_from_explicit else None,
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
             "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
+            "multi_valued": asked_multi or None,
             "depends_on": [vars(d) for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
@@ -271,6 +317,10 @@ class MemoryMesh:
         result = self._apply(obs, decision, candidates)
         if similar:
             result["similar_attributes"] = similar
+        if asked_multi and not obs.multi_valued:
+            result["note"] = (f"'{obs.attribute}' is already used as an attribute with one value, so "
+                              f"multi_valued was ignored. If the user confirms it holds several "
+                              f"values, call set_multi_valued.")
         self.store.set_meta("clock", learned_at)
         return result
 
@@ -548,9 +598,10 @@ class MemoryMesh:
         chosen.sort(key=lambda b: (_STATUS_RANK[b.status], -b.confidence))
         values = list(dict.fromkeys(b.value for b in chosen))
         norm_values = {b.value_norm for b in chosen}
+        multi = self.store.is_multi_valued(a_norm)
         if not chosen:
             status = "none"
-        elif any(b.status == Status.DISPUTED for b in chosen) or len(norm_values) > 1:
+        elif any(b.status == Status.DISPUTED for b in chosen) or (len(norm_values) > 1 and not multi):
             status = "disputed"
         else:
             status = chosen[0].status.value
@@ -559,8 +610,10 @@ class MemoryMesh:
             row = self.store.open_question_for(s_norm, a_norm, chosen[0].context)
             q = {"id": row["id"], "question": row["question"]} if row else None
         ans.update(
-            status=status,
-            value=None if status in ("none", "disputed") else chosen[0].value,
+            status=status, multi_valued=multi,
+            # Several values of a multi-valued attribute are all the answer.
+            value=None if status in ("none", "disputed") else (
+                ", ".join(values) if multi else chosen[0].value),
             values=values,
             confidence=chosen[0].confidence if chosen else None,
             beliefs=[b.to_dict() for b in chosen],

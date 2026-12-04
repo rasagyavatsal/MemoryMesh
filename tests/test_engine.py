@@ -196,3 +196,16 @@ def test_retraction_restores_superseded_value():
 def test_weak_source_cannot_retract_strong_claim_it_did_not_make():
     d = decide(obs("3.10", op="retract", trust=0.3, source="slack"), [belief("3.10", conf=0.95)])
     assert d.action == Action.REJECT
+
+
+def test_multi_valued_attribute_adds_instead_of_conflicting():
+    o = obs("3.12", trust=0.7)
+    o.multi_valued = True
+    d = decide(o, [belief("3.10", conf=0.9)])
+    assert d.action == Action.ADD and d.new_belief.status == Status.CURRENT
+    # A closed period for one of the values ends just that value.
+    end = obs("3.10", trust=0.7, valid_from=None, valid_to="2026-06-02T00:00:00")
+    end.valid_from, end.multi_valued = None, True
+    d2 = decide(end, [belief("3.10"), belief("3.12", bid="b2")])
+    assert d2.action == Action.REPLACE and d2.changes[0].belief_id == "b1"
+    assert d2.changes[0].status == Status.HISTORICAL

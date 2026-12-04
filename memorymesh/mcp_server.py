@@ -47,9 +47,13 @@ a question; tell the user and do not guess the answer.
 - If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
 for something memory already tracks. Ask the user whether they mean the same thing; if they say \
 yes, call `add_alias` with the new name as the alias.
+- When you first store an attribute that holds several values at once (services a server \
+runs, members of a team), pass `multi_valued`. If a dispute shows that an existing attribute is \
+like that, ask the user and call `set_multi_valued` if they agree.
 - Answers have a `status`. Treat "disputed" and "stale" values as uncertain and say so.
 - Only call `resolve_question` with the user's own answer, only call `set_trust` when the user \
-asks for it, and only call `add_alias` when the user asks for it or confirms a suggested match."""
+asks for it, only call `add_alias` when the user asks for it or confirms a suggested match, and only \
+call `set_multi_valued` when the user asks for it or confirms."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -112,6 +116,10 @@ def build_server(memory: MemoryMesh) -> MCPServer:
             description="Where the source got the claim, if it says or clearly copies it "
                         "('2025 org chart', a URL). Claims with the same origin count as one "
                         "source.")] = "",
+        multi_valued: Annotated[bool, Field(
+            description="True when the attribute holds several values at once, like the "
+                        "services a server runs or a team's members. Only takes effect the "
+                        "first time the attribute is used.")] = False,
         depends_on: Annotated[list[Dependency], Field(
             description="Facts this one only holds because of. When one of them changes, "
                         "this fact is marked stale.")] = [],
@@ -127,7 +135,7 @@ def build_server(memory: MemoryMesh) -> MCPServer:
             "subject": subject, "attribute": attribute, "value": value, "source": source,
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
             "certainty": certainty, "quote": quote, "learned_at": learned_at, "kind": kind,
-            "derived_from": derived_from,
+            "derived_from": derived_from, "multi_valued": multi_valued,
             "depends_on": [d.model_dump() for d in depends_on]})
         if result.get("similar_attributes"):
             names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])
@@ -173,6 +181,16 @@ def build_server(memory: MemoryMesh) -> MCPServer:
         A gap of 0.25 or more lets the more trusted source win a conflict outright."""
         _call(memory.set_trust, source, trust, description)
         return {"sources": memory.sources()}
+
+    @server.tool(annotations=WRITE)
+    def set_multi_valued(
+        attribute: Attribute,
+        multi_valued: Annotated[bool, Field(
+            description="True: the attribute holds several values at once. False: one value.")] = True,
+    ) -> dict[str, Any]:
+        """Say whether an attribute holds several values at once. Marking it settles the
+        disputes its different values opened. Only call it when the user asks or confirms."""
+        return _call(memory.set_multi_valued, attribute, multi_valued)
 
     @server.tool(annotations=WRITE)
     def add_alias(

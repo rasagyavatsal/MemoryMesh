@@ -14,6 +14,8 @@ Rules, in the order they are checked
 4. same value as a live belief               -> REINFORCE (may re-validate STALE, may settle a DISPUTE)
 5. a less specific form of a live value      -> REINFORCE (consistent, keep the detail)
 6. a more specific form of a live value      -> MODIFY
+   the attribute holds several values at once -> ADD alongside the others
+   (and a closed period ending one of them -> that value becomes HISTORICAL)
 7. live beliefs are already disputed         -> join the DISPUTE / REJECT / settle by authority
 8. a different value. Is it a *change* or a *contradiction*?
    change if: the source states a later valid_from, or says the value changed
@@ -195,13 +197,16 @@ def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = Engin
     _place_day_only_start(obs, live)
 
     # Rule 3: the observation describes an earlier period.
-    if _is_about_past(obs, live):
+    if obs.multi_valued and obs.valid_to and obs.valid_to <= obs.learned_at:
+        return _multi_closed(obs, live, past, cfg)
+    if not obs.multi_valued and _is_about_past(obs, live):
         return _historical(obs, live, past, cfg)
 
     # Only history is known: this is the new current value.
     if not live:
         latest = max(past, key=lambda b: b.valid_to or "", default=None)
-        links = [(LinkKind.SUPERSEDES, NEW, latest.belief_id, "follows historical value")] if latest else []
+        links = ([(LinkKind.SUPERSEDES, NEW, latest.belief_id, "follows historical value")]
+                 if latest and not obs.multi_valued else [])
         return Decision(Action.ADD, "Only historical values were known; this becomes the current value.",
                         new_belief=NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to),
                         links=links, slot_changed=True)
@@ -233,6 +238,14 @@ def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = Engin
             links=[(LinkKind.REFINES, coarser.belief_id, coarser.belief_id,
                     f"v{coarser.version + 1} refines v{coarser.version}")],
             target=coarser.belief_id)
+
+    # Several values can hold at once: a new one joins the others.
+    if obs.multi_valued:
+        others = ", ".join(f"'{c.value}'" for c in live)
+        return Decision(Action.ADD,
+                        f"{obs.attribute} holds several values at once, so '{obs.value}' is added "
+                        f"alongside {others} instead of conflicting with them.",
+                        new_belief=NewBelief(Status.CURRENT, obs.valid_from, obs.valid_to))
 
     # Rule 7: there is already an open dispute in this slot.
     disputed = [c for c in live if c.status == Status.DISPUTED]
@@ -305,6 +318,30 @@ def _historical(obs: Observation, live: list[Belief], past: list[Belief], cfg: E
                     f"Describes an earlier period ({when}); stored as history without touching the "
                     f"current value.",
                     new_belief=NewBelief(Status.HISTORICAL, obs.valid_from, valid_to), links=links)
+
+
+def _multi_closed(obs: Observation, live: list[Belief], past: list[Belief],
+                  cfg: EngineConfig) -> Decision:
+    """A closed period for one value of a multi-valued attribute ("ran redis until May")."""
+    ending = next((c for c in live if c.value_norm == obs.value_norm), None)
+    if ending:
+        return Decision(
+            Action.REPLACE,
+            f"{obs.source} says '{obs.value}' stopped on {obs.valid_to[:10]}; it becomes historical "
+            f"and the other values of {obs.attribute} are unaffected.",
+            changes=[VersionChange(ending.belief_id, f"Ended on {obs.valid_to[:10]} per {obs.source}.",
+                                   status=Status.HISTORICAL, valid_to=obs.valid_to, add_source=True)],
+            slot_changed=True, target=ending.belief_id)
+    same = next((h for h in past if h.value_norm == obs.value_norm
+                 and _overlaps(h.valid_from, h.valid_to, obs.valid_from, obs.valid_to)), None)
+    if same:
+        return Decision(Action.REINFORCE, f"Confirms historical belief {_label(same)} for that period.",
+                        changes=[VersionChange(same.belief_id, "Historical value re-confirmed.",
+                                               add_source=True)], target=same.belief_id)
+    return Decision(Action.HISTORICAL,
+                    f"Describes an earlier period ({obs.valid_from or '?'} to {obs.valid_to[:10]}) of one "
+                    f"of several values; stored as history.",
+                    new_belief=NewBelief(Status.HISTORICAL, obs.valid_from, obs.valid_to))
 
 
 def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfig) -> Decision:

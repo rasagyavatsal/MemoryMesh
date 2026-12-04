@@ -1,25 +1,25 @@
 {
-  "n_scenarios": 32,
-  "n_queries": 51,
+  "n_scenarios": 33,
+  "n_queries": 54,
   "totals": {
     "MemoryMesh": {
-      "correct": 51,
-      "total": 51,
+      "correct": 54,
+      "total": 54,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
       "correct": 26,
-      "total": 51,
-      "accuracy": 0.51
+      "total": 54,
+      "accuracy": 0.481
     },
     "Append-only": {
-      "correct": 8,
-      "total": 51,
-      "accuracy": 0.157
+      "correct": 10,
+      "total": 54,
+      "accuracy": 0.185
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 32,
+    "MemoryMesh": 33,
     "Latest-write-wins": 10,
     "Append-only": 4
   },
@@ -176,6 +176,20 @@
       "Append-only": {
         "correct": 0,
         "total": 2
+      }
+    },
+    "multi-valued": {
+      "MemoryMesh": {
+        "correct": 3,
+        "total": 3
+      },
+      "Latest-write-wins": {
+        "correct": 0,
+        "total": 3
+      },
+      "Append-only": {
+        "correct": 2,
+        "total": 3
       }
     }
   },
@@ -1709,6 +1723,96 @@
       "system": "Append-only",
       "ok": false,
       "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 2,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "missing candidate values ['nginx']"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'redis', got 'nginx' (values ['nginx'])"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 2,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "missing candidate values ['redis']"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'redis', got None (values ['nginx', 'redis'])"
+    },
+    {
+      "scenario": "S33",
+      "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "category": "multi-valued",
+      "query": 2,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok"
     }
   ]
 }

@@ -23,7 +23,7 @@
       ]
     },
     {
-      "id": "L05", "category": "multi-valued", "name": "Two values of a multi-valued attribute are seen as a conflict",
+      "id": "L05", "category": "multi-valued", "name": "Two values of an attribute nobody marked as multi-valued are seen as a conflict",
       "observations": [
         {"subject": "server-a", "attribute": "runs", "value": "nginx", "source": "standup", "learned_at": "2026-06-01"},
         {"subject": "server-a", "attribute": "runs", "value": "redis", "source": "deploy-log", "learned_at": "2026-06-02"}

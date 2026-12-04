@@ -128,6 +128,7 @@ class Observation:
     quote: str = ""                         # original text, for provenance
     kind: str = ""                          # "change", "correction" or "" when the source doesn't say
     derived_from: str = ""                  # where the source copied the claim from, if known
+    multi_valued: bool = False              # the attribute holds several values at once
     depends_on: list[SlotRef] = field(default_factory=list)
 
     # Filled in by the memory before the engine sees the observation:
@@ -161,6 +162,7 @@ class Observation:
             quote=d.get("quote", ""),
             kind=d.get("kind") or "",
             derived_from=d.get("derived_from") or "",
+            multi_valued=bool(d.get("multi_valued")),
             depends_on=deps,
         )
 

@@ -373,6 +373,20 @@
       "queries": [
         {"type": "current", "subject": "billing-api", "attribute": "owner", "expect": {"status": "disputed"}}
       ]
+    },
+    {
+      "id": "S33", "category": "multi-valued", "name": "An attribute declared multi-valued keeps several values, and one can end",
+      "observations": [
+        {"subject": "server-a", "attribute": "runs", "value": "nginx", "source": "standup", "learned_at": "2026-06-01", "multi_valued": true},
+        {"subject": "server-a", "attribute": "runs", "value": "redis", "source": "deploy-log", "learned_at": "2026-06-02"},
+        {"subject": "server-a", "attribute": "runs", "value": "nginx", "source": "deploy-log", "learned_at": "2026-07-02", "valid_to": "2026-07-01",
+         "quote": "nginx was removed from server-a on 1 July"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "server-a", "attribute": "runs", "at": "2026-06-10", "expect": {"status": "current", "values": ["nginx", "redis"]}},
+        {"type": "current", "subject": "server-a", "attribute": "runs", "expect": {"value": "redis", "status": "current"}},
+        {"type": "as_of", "subject": "server-a", "attribute": "runs", "when": "2026-06-15", "expect": {"values": ["nginx", "redis"]}}
+      ]
     }
   ]
 }

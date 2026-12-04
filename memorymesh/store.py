@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS aliases (
     PRIMARY KEY (kind, alias)
 );
 
+-- Attributes that hold several values at once ("runs": nginx and redis).
+CREATE TABLE IF NOT EXISTS attributes (
+    attribute_norm  TEXT PRIMARY KEY,
+    multi_valued    INTEGER NOT NULL DEFAULT 0
+);
+
 -- Every claim the memory was ever told, and what it decided (provenance log).
 CREATE TABLE IF NOT EXISTS observations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -174,6 +180,24 @@ class Store:
     def aliases(self, kind: str) -> dict[str, str]:
         rows = self.conn.execute("SELECT alias, canonical FROM aliases WHERE kind = ?", (kind,))
         return {r["alias"]: r["canonical"] for r in rows}
+
+    def set_multi_valued(self, attribute_norm: str, multi: bool) -> None:
+        self.conn.execute(
+            "INSERT INTO attributes (attribute_norm, multi_valued) VALUES (?, ?) "
+            "ON CONFLICT(attribute_norm) DO UPDATE SET multi_valued = excluded.multi_valued",
+            (attribute_norm, int(multi)))
+
+    def is_multi_valued(self, attribute_norm: str) -> bool:
+        row = self.conn.execute("SELECT multi_valued FROM attributes WHERE attribute_norm = ?",
+                                (attribute_norm,)).fetchone()
+        return bool(row and row["multi_valued"])
+
+    def attribute_known(self, attribute_norm: str) -> bool:
+        """Has the attribute been marked, or used by any belief?"""
+        return self.conn.execute(
+            "SELECT 1 FROM attributes WHERE attribute_norm = ? UNION ALL "
+            "SELECT 1 FROM beliefs WHERE attribute_norm = ? LIMIT 1",
+            (attribute_norm, attribute_norm)).fetchone() is not None
 
     # -- observations --------------------------------------------------------
     def insert_observation(self, payload: dict, source: str, learned_at: str) -> int:

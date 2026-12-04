@@ -291,3 +291,35 @@ def test_demo_loads_and_tells_its_story():
             "retract", "resolve"} <= actions
     assert m.current("db-vendor", "support_tier")["status"] == "disputed"
     assert m.current("billing-worker", "release_status")["status"] == "stale"
+
+
+def test_multi_valued_attribute_keeps_several_values(m):
+    first = m.ingest({"subject": "server-a", "attribute": "runs", "value": "nginx",
+                      "source": "standup", "learned_at": "2026-06-01", "multi_valued": True})
+    assert first["action"] == "add"
+    r = m.ingest({"subject": "server-a", "attribute": "runs", "value": "redis",
+                  "source": "slack", "learned_at": "2026-06-02"})
+    assert r["action"] == "add" and "several values" in r["reason"]
+    now = m.current("server-a", "runs")
+    assert now["status"] == "current" and now["multi_valued"] is True
+    assert sorted(now["values"]) == ["nginx", "redis"]
+    # Retracting one value leaves the other.
+    m.retract("server-a", "runs", "redis", "slack", "2026-06-03")
+    assert m.current("server-a", "runs")["values"] == ["nginx"]
+
+
+def test_marking_an_attribute_multi_valued_settles_its_disputes(m):
+    m.ingest({"subject": "server-a", "attribute": "runs", "value": "nginx",
+              "source": "standup", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "server-a", "attribute": "runs", "value": "redis",
+              "source": "standup", "learned_at": "2026-06-02"})
+    assert m.current("server-a", "runs")["status"] == "disputed"
+    late = m.ingest({"subject": "server-a", "attribute": "runs", "value": "cron",
+                     "source": "standup", "learned_at": "2026-06-03", "multi_valued": True})
+    assert "set_multi_valued" in late["note"]
+
+    out = m.set_multi_valued("runs")
+    assert len(out["settled"]) == 3 and len(out["closed_questions"]) == 1
+    now = m.current("server-a", "runs")
+    assert now["status"] == "current" and sorted(now["values"]) == ["cron", "nginx", "redis"]
+    assert m.questions("open") == []
