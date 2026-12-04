@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **recall:** recall results no longer carry beliefs, alternatives, confidence, notes, scheduled changes, score or similarity, and subject and attribute are the names the memory files the fact under.
+
+### Features
+
+* **recall:** search the full-text index and return compact results ([e3fb6a6](https://github.com/rasagyavatsal/MemoryMesh/commit/e3fb6a68c723c0d26ed227db2564bd4ce12ec32b)), closes [#23](https://github.com/rasagyavatsal/MemoryMesh/issues/23)
+* **store:** index beliefs with SQLite full-text search ([cb606a9](https://github.com/rasagyavatsal/MemoryMesh/commit/cb606a98bdc2722b933ade31825a2d058deacc79))
+
+
+### Performance Improvements
+
+* **hook:** find facts a message mentions through the full-text index ([2517f90](https://github.com/rasagyavatsal/MemoryMesh/commit/2517f9002cb229e8df8b12c4045c3559aa336445))
+
+
+### Documentation
+
+* describe indexed recall and its compact results ([8acf909](https://github.com/rasagyavatsal/MemoryMesh/commit/8acf909b7e7826f54527bebbf964cb8b4a7a5915))
+
 ## [0.4.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 
