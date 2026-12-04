@@ -3,10 +3,11 @@
 ``MemoryMesh.review`` gathers what waits for a person: subjects and
 attributes that look like two names for one thing, attributes that look like they hold several
 values, open questions, stale facts and facts nobody has confirmed in a long
-time. ``run`` asks about them one at a time and answers each with the same
+time, and sources whose learned trust has drifted far from where it was set or
+started. ``run`` asks about them one at a time and answers each with the same
 operations the agent uses (``add_alias``, ``set_multi_valued``,
-``resolve_question``, storing a fact again or retracting it), always as the
-person's own answer. Nothing changes without one: Enter skips an item and
+``resolve_question``, storing a fact again or retracting it, ``set_trust``),
+always as the person's own answer. Nothing changes without one: Enter skips an item and
 ``q`` stops. With ``list_only`` it only prints.
 
 After every answer the list is gathered again, so an item an earlier answer
@@ -28,7 +29,8 @@ SECTIONS = (("subject_aliases", "Subjects that may be two names for one thing"),
             ("multi_valued", "Attributes that may hold several values at once"),
             ("questions", "Open questions, oldest first"),
             ("stale", "Stale facts"),
-            ("unconfirmed", "Facts nobody has confirmed in {days:g} days"))
+            ("unconfirmed", "Facts nobody has confirmed in {days:g} days"),
+            ("trust", "Sources whose trust has drifted"))
 
 
 class Quit(Exception):
@@ -41,7 +43,8 @@ def items(found: dict) -> list[tuple[str, str, dict]]:
             "multi_valued": lambda i: i["key"],
             "questions": lambda i: f"question:{i['id']}",
             "stale": lambda i: f"stale:{i['belief_id']}",
-            "unconfirmed": lambda i: f"unconfirmed:{i['belief_id']}"}
+            "unconfirmed": lambda i: f"unconfirmed:{i['belief_id']}",
+            "trust": lambda i: i["key"]}
     return [(section, keys[section](i), i) for section, _ in SECTIONS for i in found[section]]
 
 
@@ -87,6 +90,8 @@ def describe(section: str, item: dict) -> list[str]:
         for n, o in enumerate(item["options"], 1):
             lines.append(f"  {n}) {o['value']}, from {', '.join(s['source'] for s in o['sources'])}")
         return lines
+    if section == "trust":
+        return [f"{item['name']}: {item['drifted']}"]
     when = item["last_confirmed"][:10]
     lines = [_fact(item), f"  from {_sources(item)}, last confirmed {when}"]
     if section == "stale":
@@ -262,9 +267,24 @@ def _fact_answer(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
     return True
 
 
+def _trust(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
+    a = ask(f"[k]eep {item['trust']:.2f}, [r]eset to {item['anchor']:.2f}, [l]eave it learning, "
+            f"Enter to skip: ", {"k", "r", "l", ""})
+    if a == "l":
+        memory.decline_review(item["key"])
+        say("Noted; it comes up again if its trust moves on further.")
+        return True
+    if a not in ("k", "r"):
+        return False
+    value = item["trust"] if a == "k" else item["anchor"]
+    memory.set_trust(item["name"], value)
+    say(f"{item['name']} is trusted at {value:.2f} now, and learns from there.")
+    return True
+
+
 def _subject_alias(memory: MemoryMesh, item: dict, ask: _Asker, say) -> bool:
     return _alias(memory, item, ask, say, "subject")
 
 
 ASK = {"subject_aliases": _subject_alias, "aliases": _alias, "multi_valued": _multi_valued, "questions": _question,
-       "stale": _fact_answer, "unconfirmed": _fact_answer}
+       "stale": _fact_answer, "unconfirmed": _fact_answer, "trust": _trust}

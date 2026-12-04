@@ -32,12 +32,34 @@ CREATE TABLE IF NOT EXISTS meta (
     value TEXT
 );
 
--- Per-source trust in [0, 1]. Drives reject / dispute decisions.
+-- Per-source trust in [0, 1]. Drives reject / dispute decisions. ``trust`` is
+-- learned from the anchor (the value a person set, or the starting trust) and the
+-- weighted outcomes since then (``good``, ``bad``); see trust.py.
 CREATE TABLE IF NOT EXISTS sources (
     name        TEXT PRIMARY KEY,
     trust       REAL NOT NULL,
-    description TEXT NOT NULL DEFAULT ''
+    description TEXT NOT NULL DEFAULT '',
+    anchor      REAL,
+    anchored_by TEXT NOT NULL DEFAULT 'set',   -- 'set' by a person, or 'start'
+    anchored_at TEXT,
+    good        REAL NOT NULL DEFAULT 0,
+    bad         REAL NOT NULL DEFAULT 0
 );
+
+-- Why each source's trust changed: one row per outcome counted, and per anchor set.
+CREATE TABLE IF NOT EXISTS trust_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    source          TEXT NOT NULL,
+    at              TEXT NOT NULL,
+    event           TEXT NOT NULL,      -- an outcome of trust.OUTCOMES, or 'set' / 'start'
+    weight          REAL NOT NULL,
+    belief_id       TEXT,
+    observation_id  INTEGER,
+    trust_before    REAL,
+    trust_after     REAL NOT NULL,
+    reason          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trust_events ON trust_events (source, id);
 
 -- Runtime aliases: kind is 'subject' or 'attribute'.
 CREATE TABLE IF NOT EXISTS aliases (
@@ -198,6 +220,16 @@ class Store:
         if "freshness_days" not in cols:
             self.conn.execute("ALTER TABLE attributes ADD COLUMN freshness_days REAL")
             self.conn.commit()
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(sources)")}
+        if "anchor" not in cols:
+            # Trust from before it was learned is where learning starts. A source the
+            # memory registered by itself keeps learning from a starting value.
+            for ddl in ("anchor REAL", "anchored_by TEXT NOT NULL DEFAULT 'set'", "anchored_at TEXT",
+                        "good REAL NOT NULL DEFAULT 0", "bad REAL NOT NULL DEFAULT 0"):
+                self.conn.execute(f"ALTER TABLE sources ADD COLUMN {ddl}")
+            self.conn.execute("UPDATE sources SET anchor = trust, anchored_by = CASE WHEN "
+                              "description LIKE 'auto-registered%' THEN 'start' ELSE 'set' END")
+            self.conn.commit()
 
     # -- full-text index -----------------------------------------------------
     def _open_fts(self) -> bool:
@@ -286,19 +318,59 @@ class Store:
         return f"b{n}"
 
     # -- sources & aliases ---------------------------------------------------
-    def set_source(self, name: str, trust: float, description: str = "") -> None:
+    def set_source(self, name: str, trust: float, description: str = "", anchored_by: str = "set",
+                   at: Optional[str] = None) -> None:
+        """Anchor a source's trust at ``trust``: learning starts over from there."""
         self.conn.execute(
-            "INSERT INTO sources (name, trust, description) VALUES (?, ?, ?) "
-            "ON CONFLICT(name) DO UPDATE SET trust = excluded.trust, "
+            "INSERT INTO sources (name, trust, description, anchor, anchored_by, anchored_at, good, bad) "
+            "VALUES (?, ?, ?, ?, ?, ?, 0, 0) "
+            "ON CONFLICT(name) DO UPDATE SET trust = excluded.trust, anchor = excluded.anchor, "
+            "anchored_by = excluded.anchored_by, anchored_at = excluded.anchored_at, good = 0, bad = 0, "
             "description = CASE WHEN excluded.description = '' THEN sources.description "
             "ELSE excluded.description END",
-            (name, trust, description))
+            (name, trust, description, trust, anchored_by, at))
+
+    def learn_source(self, name: str, trust: float, good: float, bad: float) -> None:
+        """Store a source's learned trust and the record it was learned from."""
+        self.conn.execute("UPDATE sources SET trust = ?, good = ?, bad = ? WHERE name = ?",
+                          (trust, good, bad, name))
 
     def get_source(self, name: str):
         return self.conn.execute("SELECT * FROM sources WHERE name = ?", (name,)).fetchone()
 
     def list_sources(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM sources ORDER BY trust DESC, name")]
+
+    def add_trust_event(self, source: str, at: str, event: str, weight: float,
+                        belief_id: Optional[str], obs_id: Optional[int], before: Optional[float],
+                        after: float, reason: str) -> None:
+        self.conn.execute(
+            "INSERT INTO trust_events (source, at, event, weight, belief_id, observation_id, "
+            "trust_before, trust_after, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (source, at, event, weight, belief_id, obs_id, before, after, reason))
+
+    def trust_events(self, source: Optional[str] = None) -> list[dict]:
+        """Why trust changed, oldest first: every source's, or one source's."""
+        sql, args = "SELECT * FROM trust_events", ()
+        if source is not None:
+            sql, args = sql + " WHERE source = ?", (source,)
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY id", args)]
+
+    def trust_records(self) -> dict[str, dict[str, int]]:
+        """Each source's outcomes since its trust was last anchored, counted by kind."""
+        rows = self.conn.execute(
+            "SELECT source, event, count(*) AS n FROM trust_events t WHERE event NOT IN ('set', 'start') "
+            "AND id > (SELECT coalesce(max(id), 0) FROM trust_events a WHERE a.source = t.source "
+            "AND a.event IN ('set', 'start')) GROUP BY source, event")
+        out: dict[str, dict[str, int]] = {}
+        for r in rows:
+            out.setdefault(r["source"], {})[r["event"]] = r["n"]
+        return out
+
+    def has_trust_event(self, source: str, event: str, belief_id: str) -> bool:
+        return self.conn.execute(
+            "SELECT 1 FROM trust_events WHERE source = ? AND event = ? AND belief_id = ? LIMIT 1",
+            (source, event, belief_id)).fetchone() is not None
 
     def set_alias(self, kind: str, alias: str, canonical: str) -> None:
         self.conn.execute(

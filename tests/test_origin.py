@@ -32,8 +32,10 @@ def test_a_new_source_starts_at_a_trust_that_depends_on_the_origin():
     claim(m, "postgres", "user", "user", learned_at="2026-06-02")
     claim(m, "postgres", "claude", "inferred", learned_at="2026-06-03")
     claim(m, "postgres", "wiki", learned_at="2026-06-04")
-    trust = {s["name"]: s["trust"] for s in m.sources()}
-    assert trust == {"psql": 0.7, "user": 0.7, "claude": 0.4, "wiki": 0.5}
+    # Where each started; agreeing with each other has since moved them up a little.
+    start = {s["name"]: s["anchor"] for s in m.sources()}
+    assert start == {"psql": 0.7, "user": 0.7, "claude": 0.4, "wiki": 0.5}
+    assert all(s["trust"] > s["anchor"] for s in m.sources())
     described = {s["name"]: s["description"] for s in m.sources()}
     assert described["claude"] == "auto-registered: its first claim was inferred by the agent"
     assert described["wiki"] == "auto-registered (default trust)"
@@ -45,8 +47,8 @@ def test_the_origin_is_only_a_starting_point():
     claim(m, "postgres", "claude", "inferred", learned_at="2026-06-01")
     claim(m, "postgres", "psql", "inferred", learned_at="2026-06-02")
     claim(m, "postgres", "psql", "tool", learned_at="2026-06-03")  # already known: unchanged
-    trust = {s["name"]: s["trust"] for s in m.sources()}
-    assert trust == {"claude": 0.9, "psql": 0.4}
+    start = {s["name"]: (s["anchor"], s["anchored_by"]) for s in m.sources()}
+    assert start == {"claude": (0.9, "set"), "psql": (0.4, "start")}
 
 
 def test_a_value_read_from_tool_output_overrules_an_inference():

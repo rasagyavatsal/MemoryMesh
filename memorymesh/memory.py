@@ -38,6 +38,7 @@ from collections import defaultdict
 from typing import Callable, Iterable, Optional, Union
 
 from . import files, sensitive
+from . import trust as track_record
 from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
@@ -55,7 +56,8 @@ DEFAULT_TRUST = 0.5
 # A value read from a command or a file and one the user stated start equally high,
 # so if they disagree the memory asks. An inference starts low enough that either
 # of them overrules it (the gap is at least the engine's trust margin of 0.25).
-# This is only a starting point: set_trust and resolved questions move it from here.
+# This is only a starting point: trust then moves with the source's track record
+# (trust.py), and set_trust sets a new anchor for it.
 STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
 
 # Facts in the profile handed to a session when it starts: a handful, so it stays a glance.
@@ -146,7 +148,7 @@ def _locked(fn):
 
 class MemoryMesh:
     def __init__(self, path: str = ":memory:", config: Optional[EngineConfig] = None,
-                 adjust_trust_on_resolution: bool = True, embedder: Optional[Embedder] = None,
+                 learn_trust: bool = True, embedder: Optional[Embedder] = None,
                  decider: Optional[Callable[[Observation, list[Belief], EngineConfig], Decision]] = None):
         self.store = Store(path)
         self.config = config or EngineConfig()
@@ -154,7 +156,9 @@ class MemoryMesh:
         # in another judge (judge.py) to compare against them on equal terms.
         self.decide = decider or decide
         self.embedder = embedder  # optional: recall by meaning as well as by keyword
-        self.adjust_trust_on_resolution = adjust_trust_on_resolution
+        # Move each source's trust with its track record (trust.py). Off, trust stays
+        # where it was set or started, which the eval uses for comparison.
+        self.learn_trust = learn_trust
         self._lock = threading.RLock()
         if self.store.get_meta("value_norm_rules") != VALUE_NORM_RULES:
             self.store.refresh_value_norms(normalize_value, keep=PURGED)
@@ -163,25 +167,50 @@ class MemoryMesh:
 
     # ------------------------------------------------------------------ setup
     def set_trust(self, source: str, trust: float, description: str = "") -> None:
+        """A person sets how much a source is trusted. The value becomes the source's
+        anchor: its trust is exactly this now, and learning from its track record
+        starts over from here. Decisions already made keep the trust they used."""
         if not 0.0 <= trust <= 1.0:
             raise ValueError("trust must be in [0, 1]")
         with self._lock:
-            self.store.set_source(source, trust, description)
+            T = max(now_ts(), self.store.get_meta("clock") or "")
+            row = self.store.get_source(source)
+            self.store.set_source(source, trust, description, "set", T)
+            self.store.add_trust_event(source, T, "set", 0.0, None, None,
+                                       row["trust"] if row else None, trust, "set by the user")
             self.store.commit()
 
-    def trust_of(self, source: str, origin: str = "") -> float:
+    def trust_of(self, source: str, origin: str = "", at: Optional[str] = None) -> float:
         """A source's trust. One seen for the first time is registered with a starting
         trust that depends on how its first claim was obtained (``STARTING_TRUST``)."""
         row = self.store.get_source(source)
         if row is None:
             if origin in STARTING_TRUST:
-                trust = STARTING_TRUST[origin]
+                value = STARTING_TRUST[origin]
                 why = f"auto-registered: its first claim was {ORIGINS[origin]}"
             else:
-                trust, why = DEFAULT_TRUST, "auto-registered (default trust)"
-            self.store.set_source(source, trust, why)
-            return trust
+                value, why = DEFAULT_TRUST, "auto-registered (default trust)"
+            T = at or max(now_ts(), self.store.get_meta("clock") or "")
+            self.store.set_source(source, value, why, "start", T)
+            self.store.add_trust_event(source, T, "start", 0.0, None, None, None, value,
+                                       why.replace("auto-registered", "first seen", 1))
+            return value
         return row["trust"]
+
+    def _learn(self, source: str, outcome: str, belief_id: Optional[str], T: str,
+               oid: Optional[int], why: str) -> None:
+        """Count one outcome in a source's record and move its trust (``trust.py``)."""
+        row = self.store.get_source(source)
+        if row is None or not self.learn_trust:
+            return
+        if outcome == "confirmed" and belief_id and self.store.has_trust_event(source, outcome, belief_id):
+            return  # a claim earns credit for being confirmed once
+        weight, in_favour = track_record.OUTCOMES[outcome]
+        good, bad = row["good"] + weight * in_favour, row["bad"] + weight * (not in_favour)
+        anchor = row["trust"] if row["anchor"] is None else row["anchor"]
+        value = track_record.learned(anchor, track_record.prior_weight(row["anchored_by"]), good, bad)
+        self.store.learn_source(source, value, good, bad)
+        self.store.add_trust_event(source, T, outcome, weight, belief_id, oid, row["trust"], value, why)
 
     def add_alias(self, kind: str, alias: str, canonical: str) -> dict:
         """Teach the memory that e.g. subject 'srv-a' means 'server-a'.
@@ -447,7 +476,7 @@ class MemoryMesh:
         # was made, so valid_from defaults to learned_at. A statement that only
         # says when something *ended* has an unknown start (None).
         obs.valid_from = to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
-        obs.trust = self.trust_of(obs.source, obs.origin)
+        obs.trust = self.trust_of(obs.source, obs.origin, learned_at)
         # An attribute can be declared multi-valued the first time it is used;
         # after that only set_multi_valued changes it, so one claim can't flip it.
         asked_multi = obs.multi_valued and obs.op == "assert"
@@ -622,6 +651,10 @@ class MemoryMesh:
                 cause += f" '{old.value}' -> '{obs.value}'"
             stale = self._cascade(obs.subject_norm, obs.attribute_norm, obs.context, T, oid, cause,
                                   visited=set(filter(None, [new_id, d.target])))
+
+        if merged is None:
+            for source, outcome, bid, why in track_record.outcomes(obs, d, before, new_id):
+                self._learn(source, outcome, bid, T, oid, why)
 
         affected = list(dict.fromkeys([c.belief_id for c in d.changes] + stale))
         if oid is not None:
@@ -913,10 +946,14 @@ class MemoryMesh:
         look like several values holding at once, ``resolve_question`` for open
         questions (oldest first), and storing a fact again or retracting it for
         stale facts and for current facts nobody has confirmed in
-        ``unconfirmed_days``. A fact read from a file that hasn't changed counts as
-        confirmed, since the file still says what it said. Suggestions the person
-        turned down (``decline_review``) aren't raised again. With a project, its
-        own items and global ones; without, everything.
+        ``unconfirmed_days``, and ``set_trust`` for sources whose learned trust has
+        drifted far from where it was set or started (``trust``): at the learned value
+        to keep it, or at the anchor to undo it. A fact read from a file that hasn't
+        changed counts as confirmed, since the file still says what it said.
+        Suggestions the person turned down (``decline_review``) aren't raised again;
+        a source's trust comes up again once it has moved on by another tenth. With a
+        project, its own items and global ones; without, everything. Sources belong to
+        no project, so they are raised either way.
         """
         p = normalize_project(project) if project is not None else None
         rows = [r for r in self.store.rows_at(None) if p is None or r.project in (p, "")]
@@ -937,12 +974,14 @@ class MemoryMesh:
                and days_between(r.last_confirmed, now) > unconfirmed_days and not unchanged_file(r)]
         for facts in (stale, old):
             facts.sort(key=lambda f: f["last_confirmed"])
+        trust = [{"key": f"trust:{s['name']}:{s['trust']:.1f}", **s} for s in self.sources()
+                 if s.get("drifted") and f"trust:{s['name']}:{s['trust']:.1f}" not in declined]
         return {"project": p,
                 "subject_aliases": self._subject_alias_suggestions(rows, declined),
                 "aliases": self._alias_suggestions(rows, declined),
                 "multi_valued": self._multi_valued_suggestions(questions, declined),
                 "questions": questions, "stale": stale, "unconfirmed": old,
-                "unconfirmed_days": unconfirmed_days}
+                "trust": trust, "unconfirmed_days": unconfirmed_days}
 
     def decline_review(self, key: str) -> None:
         """The person turned down a review suggestion (by its ``key``); don't raise it again."""
@@ -1099,15 +1138,20 @@ class MemoryMesh:
                                            status=Status.REJECTED)
                     self._write_version(ch, T, oid, "resolve", None)
                     losers.append(row)
-                if self.adjust_trust_on_resolution:
-                    # Light-touch trust learning: sources that were right gain a
-                    # little trust, sources that were wrong lose a little.
-                    for s in {x["source"] for x in winner.sources}:
-                        self.store.set_source(s, min(1.0, self.trust_of(s) + 0.05))
-                    if mode == "correct":
-                        for row in losers:
-                            for s in {x["source"] for x in row.sources}:
-                                self.store.set_source(s, max(0.0, self.trust_of(s) - 0.05))
+                # A person's answer is the strongest evidence of who was right: the
+                # chosen value's sources did well, and with "correct" the others' did
+                # badly. With "changed" the others were true before, so it is no mark
+                # against them.
+                for s in track_record.own_claims(winner.sources):
+                    self._learn(s, "answer_won", belief_id, T, oid,
+                                f"the user chose its {winner.subject}.{winner.attribute} claim "
+                                f"({belief_id}) in question #{qid}")
+                if mode == "correct":
+                    for row in losers:
+                        for s in track_record.own_claims(row.sources):
+                            self._learn(s, "answer_lost", row.belief_id, T, oid,
+                                        f"the user turned down its {row.subject}.{row.attribute} "
+                                        f"claim ({row.belief_id}) in question #{qid}")
                 self.store.close_question(qid, T, f"user chose {belief_id} ({mode})")
                 reason = f"Question #{qid} resolved by user: '{winner.value}' ({mode})."
                 self.store.finish_observation(oid, Action.RESOLVE.value, reason, belief_id,
@@ -1543,4 +1587,29 @@ class MemoryMesh:
 
     @_locked
     def sources(self) -> list[dict]:
-        return self.store.list_sources()
+        """Known sources, most trusted first: the trust each has now, the anchor it learned
+        from (``anchored_by`` "set" by the user, or "start" when the memory first saw
+        it), how far it has moved since (``drift``), and the outcomes it moved with
+        (``record``). A source that has moved at least ``trust.DRIFT_NOTICE`` carries a
+        ``drifted`` sentence saying so."""
+        records = self.store.trust_records()
+        out = []
+        for s in self.store.list_sources():
+            anchor = s["trust"] if s["anchor"] is None else s["anchor"]
+            item = {"name": s["name"], "trust": s["trust"], "description": s["description"],
+                    "anchor": anchor, "anchored_by": s["anchored_by"], "anchored_at": s["anchored_at"],
+                    "drift": round(s["trust"] - anchor, 4), "record": records.get(s["name"], {})}
+            if abs(item["drift"]) >= track_record.DRIFT_NOTICE:
+                item["drifted"] = track_record.drift_note(item)
+            out.append(item)
+        return out
+
+    @_locked
+    def source(self, name: str) -> dict:
+        """One source as ``sources`` lists it, with ``history``: every change to its trust,
+        oldest first, each with the trust before and after and why."""
+        item = next((s for s in self.sources() if s["name"] == name), None)
+        if item is None:
+            raise ValueError(f"no source named '{name}'")
+        keep = ("at", "event", "weight", "belief_id", "trust_before", "trust_after", "reason")
+        return {**item, "history": [{k: e[k] for k in keep} for e in self.store.trust_events(name)]}

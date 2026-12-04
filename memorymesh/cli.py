@@ -2,7 +2,7 @@
 
     memorymesh ui          write the personal memory as a web page and open it
     memorymesh demo        the same for the demo story, which never touches your memory
-    memorymesh review      go through what waits for you: aliases, disputes, stale and old facts
+    memorymesh review      go through what waits for you: aliases, disputes, stale and old facts, drifted trust
     memorymesh purge       remove a value stored by mistake, such as a password, history included
     memorymesh freshness   show or set how long an attribute's values stay fresh
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
@@ -201,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     from .memory import REVIEW_AFTER_DAYS
     review = sub.add_parser(
-        "review", help="go through what waits for you: aliases, disputes, stale and old facts",
+        "review", help="go through what waits for you: aliases, disputes, stale and old facts, drifted trust",
         description="Gathers what the memory needs a person for into one list and asks about each "
                     "item in turn: attributes that may be two names for one thing or hold several "
                     "values, open questions (oldest first), stale facts, and facts nobody has "

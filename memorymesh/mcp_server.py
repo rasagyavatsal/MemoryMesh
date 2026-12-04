@@ -184,7 +184,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
                         "or a file, 'user' when the user stated it, 'inferred' when you "
                         "concluded it yourself (then name yourself, 'claude', as the source). "
                         "A source seen for the first time starts at a trust that depends on "
-                        "it.")] = "unknown",
+                        "it, and its trust then moves with its track record.")] = "unknown",
         from_file: Annotated[str, Field(
             description="The file the value was read from, e.g. 'docker-compose.yml' (relative "
                         "to the project folder, or absolute). The memory keeps a hash of it and "
@@ -293,7 +293,10 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     ) -> dict[str, Any]:
         """Set how much a source is trusted (0 to 1). A new source starts at 0.7 when its
         first claim was read from tool output or stated by the user, 0.4 when it was
-        inferred, and 0.5 when its origin wasn't given.
+        inferred, and 0.5 when its origin wasn't given. From there its trust moves with
+        its track record (the user's answers to questions, its claims being confirmed,
+        corrected or retracted); a value set here becomes the anchor learning starts
+        from again, and moves half as fast. Past decisions keep the trust they used.
         A gap of 0.25 or more lets the more trusted source win a conflict outright."""
         _call(memory.set_trust, source, trust, description)
         return {"sources": memory.sources()}
@@ -424,25 +427,37 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         resolve_question with the option they choose, and for a fact, remember it again
         with source 'user' if they say it still holds, remember the new value with kind
         'change' if it changed, or retract it with source 'user' if it no longer holds.
-        When they turn a suggestion down, call decline_suggestion with its `key`."""
+        `trust` lists sources whose trust has drifted far from where it was set or started,
+        with why (`drifted`); set_trust at its `trust` keeps the learned value and at its
+        `anchor` undoes it. When they turn a suggestion down or want a source left to keep
+        learning, call decline_suggestion with its `key`."""
         return memory.review(None if all_projects or not project else project, unconfirmed_days)
 
     @server.tool(annotations=WRITE)
     def decline_suggestion(
-        key: Annotated[str, Field(description="The `key` of a subject_alias, alias or "
-                                              "multi_valued suggestion from `review`.")],
+        key: Annotated[str, Field(description="The `key` of a subject_alias, alias, "
+                                              "multi_valued or trust item from `review`.")],
     ) -> dict[str, Any]:
         """The user turned down a suggestion from `review`; it won't be raised again.
         Only call it with the user's answer."""
-        if not key.startswith(("subject_alias:", "alias:", "multi_valued:")):
-            raise ToolError("key must be the key of a subject_alias, alias or multi_valued "
-                            "suggestion from review")
+        if not key.startswith(("subject_alias:", "alias:", "multi_valued:", "trust:")):
+            raise ToolError("key must be the key of a subject_alias, alias, multi_valued or "
+                            "trust item from review")
         memory.decline_review(key)
         return {"declined": key}
 
     @server.tool(annotations=READ_ONLY)
-    def list_sources() -> dict[str, Any]:
-        """Known sources and how much each is trusted."""
+    def list_sources(
+        source: Annotated[Optional[str], Field(
+            description="Name one source to also get its `history`: every change to its "
+                        "trust, with the trust before and after and why.")] = None,
+    ) -> dict[str, Any]:
+        """Known sources and how much each is trusted now. Trust is learned: each source
+        has an `anchor` (set by the user, or where it started), the `record` of outcomes
+        it learned from since, and its `drift` from the anchor. A source that has drifted
+        far carries a `drifted` sentence; tell the user about it."""
+        if source is not None:
+            return {"source": _call(memory.source, source)}
         return {"sources": memory.sources()}
 
     return server

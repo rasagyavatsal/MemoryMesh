@@ -86,8 +86,11 @@ def test_dispute_question_and_user_resolution(m):
     m.resolve_question(q["id"], thursday, mode="correct", at="2026-07-22")
     assert m.current("release", "freeze")["value"] == "Thursday"
     assert m.questions("open") == []
+    # The user's answer counts in each source's record, against the trust they were set
+    # at (worth 16 outcomes): the right one gains, the wrong one loses.
     trust = {s["name"]: s["trust"] for s in m.sources()}
-    assert trust["slack"] == pytest.approx(0.55) and trust["standup"] == pytest.approx(0.65)
+    assert trust["slack"] == pytest.approx((16 * 0.5 + 1) / 17, abs=1e-4)
+    assert trust["standup"] == pytest.approx(16 * 0.7 / 17, abs=1e-4)
 
 
 def test_context_aware_retrieval(m):
