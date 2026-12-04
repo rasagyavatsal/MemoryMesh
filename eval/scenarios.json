@@ -441,6 +441,46 @@
       "queries": [
         {"type": "current", "subject": "shop-db", "attribute": "region", "expect": {"value": "eu-west-1", "status": "current"}}
       ]
+    },
+    {
+      "id": "S39", "category": "matching", "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "observations": [
+        {"subject": "server-a", "attribute": "os", "value": "Ubuntu 22.04", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "srv-a", "attribute": "os", "value": "Ubuntu 24.04", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"confirm_alias": {"kind": "subject", "alias": "srv-a", "canonical": "server-a"}}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "os", "expect": {"value": "Ubuntu 24.04", "status": "current"}},
+        {"type": "as_of", "subject": "srv-a", "attribute": "os", "when": "2026-07-01", "expect": {"value": "Ubuntu 22.04"}}
+      ]
+    },
+    {
+      "id": "S40", "category": "matching", "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "observations": [
+        {"subject": "api", "attribute": "port", "value": "8080", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "app", "attribute": "port", "value": "3000", "source": "cmdb", "learned_at": "2026-06-02"},
+        {"confirm_alias": {"kind": "subject", "alias": "app", "canonical": "api"}},
+        {"subject": "shop", "attribute": "owner", "value": "alice", "source": "cmdb", "learned_at": "2026-06-03"},
+        {"subject": "shop-db", "attribute": "owner", "value": "bob", "source": "cmdb", "learned_at": "2026-06-04"},
+        {"confirm_alias": {"kind": "subject", "alias": "shop-db", "canonical": "shop"}}
+      ],
+      "queries": [
+        {"type": "current", "subject": "api", "attribute": "port", "expect": {"value": "8080", "status": "current"}},
+        {"type": "current", "subject": "shop", "attribute": "owner", "expect": {"value": "alice", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S41", "category": "matching", "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-b", "attribute": "interpreter", "value": "Python 3.11", "source": "cmdb", "learned_at": "2026-06-02"},
+        {"subject": "server-b", "attribute": "python_version", "value": "3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"confirm_alias": {"alias": "interpreter", "canonical": "python_version"}}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-b", "attribute": "python_version", "expect": {"value": "3.12", "status": "current"}},
+        {"type": "as_of", "subject": "server-b", "attribute": "python_version", "when": "2026-06-15", "expect": {"value": "3.11"}}
+      ]
     }
   ]
 }

@@ -4,29 +4,29 @@
     "Latest-write-wins",
     "Append-only"
   ],
-  "n_scenarios": 38,
-  "n_queries": 60,
+  "n_scenarios": 41,
+  "n_queries": 66,
   "totals": {
     "MemoryMesh": {
-      "correct": 60,
-      "total": 60,
+      "correct": 66,
+      "total": 66,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 28,
-      "total": 60,
-      "accuracy": 0.467
+      "correct": 31,
+      "total": 66,
+      "accuracy": 0.47
     },
     "Append-only": {
-      "correct": 11,
-      "total": 60,
-      "accuracy": 0.183
+      "correct": 14,
+      "total": 66,
+      "accuracy": 0.212
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 38,
-    "Latest-write-wins": 11,
-    "Append-only": 5
+    "MemoryMesh": 41,
+    "Latest-write-wins": 12,
+    "Append-only": 6
   },
   "by_category": {
     "basic": {
@@ -199,16 +199,16 @@
     },
     "matching": {
       "MemoryMesh": {
-        "correct": 2,
-        "total": 2
+        "correct": 8,
+        "total": 8
       },
       "Latest-write-wins": {
-        "correct": 1,
-        "total": 2
+        "correct": 4,
+        "total": 8
       },
       "Append-only": {
-        "correct": 1,
-        "total": 2
+        "correct": 4,
+        "total": 8
       }
     }
   },
@@ -3145,6 +3145,294 @@
         [
           "eu west 1",
           "us east 1"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "ubuntu 22 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'Ubuntu 24.04', got 'Ubuntu 22.04' (values ['Ubuntu 22.04'])",
+      "answer": [
+        "current",
+        [
+          "ubuntu 22 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'Ubuntu 22.04', got 'Ubuntu 24.04' (values ['Ubuntu 24.04'])",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'Ubuntu 24.04', got 'Ubuntu 22.04' (values ['Ubuntu 22.04'])",
+      "answer": [
+        "current",
+        [
+          "ubuntu 22 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S39",
+      "name": "A new subject named like a known one is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'Ubuntu 22.04', got 'Ubuntu 24.04' (values ['Ubuntu 24.04'])",
+      "answer": [
+        "current",
+        [
+          "ubuntu 24 04"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "8080"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "alice"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "8080"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "alice"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "8080"
+        ]
+      ]
+    },
+    {
+      "scenario": "S40",
+      "name": "Subjects with alike names that are different things are not suggested, so they never merge",
+      "category": "matching",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "alice"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "3 11"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.11', got '3.12' (values ['3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
+    },
+    {
+      "scenario": "S41",
+      "name": "An attribute named like one other subjects use is suggested as an alias, so its history is kept",
+      "category": "matching",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.11', got '3.12' (values ['3.12'])",
+      "answer": [
+        "current",
+        [
+          "3 12"
         ]
       ]
     }
