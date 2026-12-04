@@ -218,8 +218,19 @@ def _attribute_core(name: str) -> str:
     return "_".join(words) or name
 
 
+def _value_shape(value: str, attribute_norm: str) -> str:
+    """What kind of value it is for an attribute, roughly: a quantity's dimension, a number,
+    words, or a mix. Words naming the attribute don't count, so "Python 3.12" is a number
+    for ``python_version``."""
+    if q := quantity(value, attribute_norm):
+        return (BIT_UNITS.get(q[0]) or UNITS[q[0]])[0]
+    tokens = value_tokens(value, attribute_norm)
+    digits = sum(t.isdigit() for t in tokens)
+    return "number" if digits == len(tokens) else "words" if not digits else "mixed"
+
+
 def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[str],
-                       limit: int = 3) -> list[str]:
+                       limit: int = 3, elsewhere: dict[str, list[str]] | None = None) -> list[str]:
     """Known attribute names that might mean the same as a new one.
 
     Only a hint for a person to confirm, never applied automatically. A known
@@ -227,6 +238,12 @@ def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[s
     ("python_runtime" / "python_version"), are spelled almost alike apart from
     generic words ("pyhton_version", but not "node_version" / "go_version"), or the
     new value names it ("interpreter" = "Python 3.12" -> "python_version").
+
+    With ``elsewhere`` (each name's values, from other subjects), a shared word or
+    a value naming the attribute only counts when a value of the known name looks
+    like the new value, a number like a number or a size like a size: other
+    subjects have many attributes, and "disk_size" = "512GB" isn't "disk_type" =
+    "ssd", nor "python_path" = "/usr/bin/python3" "python_version" = "3.12".
     """
     new_words, new_core = _attribute_words(attribute_norm), _attribute_core(attribute_norm)
     value_words = _attribute_words(value or "")
@@ -235,6 +252,10 @@ def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[s
         k_words = _attribute_words(k)
         shared, in_value = new_words & k_words, value_words & k_words
         ratio = SequenceMatcher(None, new_core, _attribute_core(k)).ratio()
+        if (shared or in_value) and elsewhere is not None:
+            shape = _value_shape(value or "", k)
+            if not any(_value_shape(v, k) == shape for v in elsewhere.get(k, [])):
+                shared = in_value = set()
         if shared or in_value or ratio >= 0.8:
             scored.append((ratio + len(shared) + len(in_value), k))
     return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]

@@ -249,10 +249,28 @@ def test_no_similar_attributes_for_known_or_unrelated_names(m):
                           "source": "cmdb", "learned_at": "2026-06-02"})
     known = m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
                       "source": "slack", "learned_at": "2026-06-03"})
-    other_subject = m.ingest({"subject": "server-b", "attribute": "interpreter",
-                              "value": "Python 3.12", "source": "slack", "learned_at": "2026-06-04"})
-    for r in (unrelated, known, other_subject):
+    for r in (unrelated, known):
         assert "similar_attributes" not in r
+
+
+def test_new_attribute_lists_names_other_subjects_use_for_it(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "server-a", "attribute": "disk_type", "value": "ssd",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    r = m.ingest({"subject": "server-b", "attribute": "interpreter", "value": "Python 3.12",
+                  "source": "slack", "learned_at": "2026-06-04"})
+    assert r["similar_attributes"] == [{"attribute": "python_version", "values": ["3.10"],
+                                        "subjects": ["server-a"]}]
+    # Names sharing a word but holding another kind of value are something else.
+    for i, (attribute, value) in enumerate((("disk_size", "512GB"), ("python_path", "/usr/bin/python3"))):
+        r = m.ingest({"subject": "server-b", "attribute": attribute, "value": value,
+                      "source": "slack", "learned_at": f"2026-06-0{5 + i}"})
+        assert "similar_attributes" not in r
+    # A name some subject in reach already uses is established, so it isn't questioned again.
+    r = m.ingest({"subject": "server-c", "attribute": "interpreter", "value": "Python 3.11",
+                  "source": "slack", "learned_at": "2026-06-08"})
+    assert "similar_attributes" not in r
 
 
 def test_names_alike_only_in_a_generic_word_are_not_similar(m):

@@ -45,7 +45,7 @@ from .models import (LIVE_STATUSES, ORIGINS, Action, Belief, LinkKind, Observati
                      days_between, is_day_only, now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_project,
                         normalize_subject, normalize_value, scoped, similar_attributes,
-                        split_scope)
+                        similar_subjects, split_scope)
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -476,11 +476,14 @@ class MemoryMesh:
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
 
         candidates = self.store.active_rows_for_slot(obs.subject_norm, obs.attribute_norm)
-        similar = self._similar_attributes(obs) if obs.op == "assert" and not candidates else []
+        similar, similar_subjects = (self._similar_names(obs) if obs.op == "assert" and not candidates
+                                     else ([], []))
         decision = self.decide(obs, candidates, self.config)
         result = self._apply(obs, decision, candidates)
         if similar:
             result["similar_attributes"] = similar
+        if similar_subjects:
+            result["similar_subjects"] = similar_subjects
         if asked_multi and not obs.multi_valued:
             result["note"] = (f"'{obs.attribute}' is already used as an attribute with one value, so "
                               f"multi_valued was ignored. If the user confirms it holds several "
@@ -488,20 +491,54 @@ class MemoryMesh:
         self.store.set_meta("clock", learned_at)
         return result
 
-    def _similar_attributes(self, obs: Observation) -> list[dict]:
-        """Attributes this subject already has that may be other names for the new one.
+    def _similar_names(self, obs: Observation) -> tuple[list[dict], list[dict]]:
+        """Names already in memory that may be other names for the ones a new fact uses.
 
-        Asked only when a fact opens a new attribute, so a synonym the memory
-        doesn't know ("interpreter" for "python_version") can be caught before
-        its facts drift apart. The memory only reports them; an alias is added
+        Asked only when a fact opens a new attribute for its subject, so a synonym
+        the memory doesn't know can be caught before its facts drift apart. Looked
+        at are the attributes this subject already has ("interpreter" next to
+        "python_version"), and, when no subject in reach uses the attribute yet,
+        attribute names other subjects use for what may be the same property. When
+        the fact also opens a new subject, subjects in reach with a name that may
+        mean it ("srv-a" for "server-a") are listed too. In reach means the fact's
+        project and global facts. The memory only reports them; an alias is added
         when a person confirms.
         """
-        live: dict[str, list[str]] = defaultdict(list)
-        for r in self.store.rows_at(None, obs.subject_norm):
-            if r.status in LIVE_STATUSES and r.value not in live[r.attribute_norm]:
-                live[r.attribute_norm].append(r.value)
-        names = similar_attributes(obs.attribute_norm, obs.value, live)
-        return [{"attribute": a, "values": live[a]} for a in names]
+        project, subject = split_scope(obs.subject_norm)
+        here: dict[str, list[str]] = defaultdict(list)
+        others: dict[str, list[str]] = defaultdict(list)
+        users: dict[str, list[str]] = defaultdict(list)
+        subjects: dict[str, dict[str, dict[str, list[str]]]] = defaultdict(lambda: defaultdict(dict))
+        subject_is_new = True
+        for r in self.store.rows_at(None):
+            p, name = split_scope(r.subject_norm)
+            if p not in (project, ""):
+                continue
+            subject_is_new &= r.subject_norm != obs.subject_norm
+            if r.status not in LIVE_STATUSES:
+                continue
+            values = here if r.subject_norm == obs.subject_norm else others
+            if r.value not in values[r.attribute_norm]:
+                values[r.attribute_norm].append(r.value)
+            if r.subject_norm != obs.subject_norm and name not in users[r.attribute_norm]:
+                users[r.attribute_norm].append(name)
+            facts = subjects[name][p].setdefault(r.attribute_norm, [])
+            if r.value not in facts:
+                facts.append(r.value)
+        attributes = [{"attribute": a, "values": here[a]}
+                      for a in similar_attributes(obs.attribute_norm, obs.value, here)]
+        if obs.attribute_norm not in others and len(attributes) < 3:
+            listed = {s["attribute"] for s in attributes}
+            for a in similar_attributes(obs.attribute_norm, obs.value, set(others) - listed,
+                                        limit=3 - len(attributes), elsewhere=others):
+                attributes.append({"attribute": a, "values": others[a][:3], "subjects": users[a][:3]})
+        found: list[dict] = []
+        if subject_is_new:
+            for name in similar_subjects(subject, set(subjects) - {subject}):
+                for p in sorted(subjects[name], key=lambda p: p != project):
+                    found.append({"subject": name, "project": p,
+                                  "attributes": dict(list(subjects[name][p].items())[:5])})
+        return attributes, found[:3]
 
     def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
                merged: Optional[Belief] = None, at: Optional[str] = None) -> dict:

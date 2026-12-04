@@ -70,9 +70,9 @@ storing it again after re-reading the file makes it current.
 Stripe live key", "the STRIPE_KEY environment variable").
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
-- If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
-for something memory already tracks. Ask the user whether they mean the same thing; if they say \
-yes, call `add_alias` with the new name as the alias.
+- If `remember` returns `similar_attributes` or `similar_subjects`, the fact may have been stored \
+under a second name for something memory already tracks. Ask the user whether they mean the same \
+thing; if they say yes, call `add_alias` with the new name as the alias.
 - When you first store an attribute that holds several values at once (services a server \
 runs, members of a team), pass `multi_valued`. If a dispute shows that an existing attribute is \
 like that, ask the user and call `set_multi_valued` if they agree.
@@ -201,8 +201,10 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     ) -> dict[str, Any]:
         """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
         coexists with, or is rejected by what is already known, or opens a question.
-        If the attribute is new for this subject and resembles one it already has, the
-        result lists them in `similar_attributes`: ask the user before calling `add_alias`.
+        If the attribute is new for this subject and resembles one it or other subjects
+        already have, the result lists them in `similar_attributes`; if the subject is new
+        and resembles one already known, in `similar_subjects`. Ask the user before calling
+        `add_alias`.
         Values and quotes that look like secrets (API keys, tokens, passwords, private keys)
         are refused; store where the secret is kept instead."""
         result = _call(memory.ingest, {
@@ -213,12 +215,26 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
             "project": where(scope, project),
             "from_file": files.resolve(from_file, folder) if from_file else "",
             "depends_on": [d.model_dump(exclude_none=True) for d in depends_on]})
+        hints = []
+        if result.get("similar_subjects"):
+            names = ", ".join(dict.fromkeys(f"'{s['subject']}'" for s in result["similar_subjects"]))
+            hints.append(
+                f"'{subject}' is a new subject, and memory already has {names}. If the user "
+                f"confirms '{subject}' is the same thing, call add_alias(kind='subject', "
+                f"alias='{subject}', canonical=<that name>) so the facts are compared.")
         if result.get("similar_attributes"):
-            names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])
-            result["hint"] = (
-                f"'{attribute}' is new for {subject}, which already has {names}. If the user "
-                f"confirms '{attribute}' means the same thing, call add_alias(kind='attribute', "
+            own = [f"'{s['attribute']}'" for s in result["similar_attributes"] if "subjects" not in s]
+            other = [f"'{s['attribute']}' (on {', '.join(s['subjects'])})"
+                     for s in result["similar_attributes"] if "subjects" in s]
+            known = " and ".join(x for x in (f"{subject} already has {', '.join(own)}" if own else "",
+                                             f"other subjects use {', '.join(other)}" if other else "")
+                                 if x)
+            hints.append(
+                f"'{attribute}' is new for {subject}, and {known}. If the user confirms "
+                f"'{attribute}' means the same thing, call add_alias(kind='attribute', "
                 f"alias='{attribute}', canonical=<that name>) so the facts are compared.")
+        if hints:
+            result["hint"] = " ".join(hints)
         return result
 
     @server.tool(annotations=WRITE)
