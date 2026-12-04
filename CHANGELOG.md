@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.9.0...v0.10.0) (2026-12-04)
+
+
+### Features
+
+* **recall:** list the facts that depend on each result ([5d115ce](https://github.com/rasagyavatsal/MemoryMesh/commit/5d115cebef681a565ecf09eca34f00817633d7fd)), closes [#28](https://github.com/rasagyavatsal/MemoryMesh/issues/28)
+* **subject:** list dependents of each fact in describe_subject ([3192b25](https://github.com/rasagyavatsal/MemoryMesh/commit/3192b256345726568e21b08a53f4ca933311e48b))
+
+
+### Documentation
+
+* say that recall returns dependent facts ([4d032b9](https://github.com/rasagyavatsal/MemoryMesh/commit/4d032b9cef60ad4383add4886db9a4de25443b7d))
+
 ## [0.9.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.8.0...v0.9.0) (2026-12-04)
 
 
