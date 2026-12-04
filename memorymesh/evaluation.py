@@ -18,9 +18,10 @@ the comparison isolates conflict handling.
 
 Besides observations, a scenario's steps can hold ``{"confirm_alias": {"alias":
 ..., "canonical": ...}}``: a person saying yes when asked whether two attribute
-names mean the same. It only takes effect if the system asked, that is if an
-earlier fact's answer listed ``canonical`` among its ``similar_attributes``, so
-a system that never notices a second name is never told about it.
+names mean the same, or two subject names with ``"kind": "subject"``. It only
+takes effect if the system asked, that is if an earlier fact's answer listed
+``canonical`` among its ``similar_attributes`` (or ``similar_subjects``), so a
+system that never notices a second name is never told about it.
 
 A step can also be ``{"set_freshness": {"attribute": ..., "days": ...}}``: a
 person giving an attribute its own freshness window. Systems with no notion
@@ -43,7 +44,7 @@ from typing import Callable, Optional
 
 from .baselines import AppendOnlyMemory, LatestWriteWinsMemory
 from .memory import MemoryMesh
-from .normalize import normalize_attribute, normalize_value
+from .normalize import normalize_attribute, normalize_subject, normalize_value
 
 DEFAULT_SCENARIOS = Path(__file__).resolve().parent.parent / "eval" / "scenarios.json"
 
@@ -107,14 +108,15 @@ def _signature(answer: dict, attribute: str) -> list:
 def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
     system = factory({**sources, **sc.get("sources", {})})
     error = None
-    suggested: set[tuple[str, str]] = set()
+    suggested: set[tuple[str, str, str]] = set()
+    names = {"attribute": normalize_attribute, "subject": normalize_subject}
     try:
         for obs in sc["observations"]:
             if "confirm_alias" in obs:
                 c = obs["confirm_alias"]
-                pair = (normalize_attribute(c["alias"]), normalize_attribute(c["canonical"]))
-                if pair in suggested:
-                    system.add_alias("attribute", c["alias"], c["canonical"])
+                kind = c.get("kind", "attribute")
+                if (kind, names[kind](c["alias"]), names[kind](c["canonical"])) in suggested:
+                    system.add_alias(kind, c["alias"], c["canonical"])
                 continue
             if "set_freshness" in obs:
                 if hasattr(system, "set_freshness"):
@@ -122,8 +124,10 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
                 continue
             result = system.ingest(dict(obs))
             if isinstance(result, dict):  # the baselines answer nothing, so suggest nothing
-                suggested |= {(normalize_attribute(obs["attribute"]), s["attribute"])
+                suggested |= {("attribute", normalize_attribute(obs["attribute"]), s["attribute"])
                               for s in result.get("similar_attributes", [])}
+                suggested |= {("subject", normalize_subject(obs["subject"]), s["subject"])
+                              for s in result.get("similar_subjects", [])}
     except Exception as e:  # a model judge can fail; its answers then count as wrong
         if name == "MemoryMesh":
             raise
