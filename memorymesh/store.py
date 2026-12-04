@@ -378,6 +378,15 @@ class Store:
             "SELECT * FROM beliefs WHERE belief_id = ? AND retired_at IS NULL", (belief_id,)).fetchone()
         return Belief.from_row(r) if r else None
 
+    def row_at(self, belief_id: str, at: Optional[str]) -> Optional[Belief]:
+        """The version of a belief the memory held at transaction time ``at`` (None = now)."""
+        if at is None:
+            return self.active_row(belief_id)
+        r = self.conn.execute(
+            "SELECT * FROM beliefs WHERE belief_id = ? AND recorded_at <= ? "
+            "AND (retired_at IS NULL OR retired_at > ?)", (belief_id, at, at)).fetchone()
+        return Belief.from_row(r) if r else None
+
     def rows_for_slot_all_versions(self, subject_norm: str, attribute_norm: str) -> list[Belief]:
         rows = self.conn.execute(
             "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY row_id",
@@ -466,11 +475,16 @@ class Store:
             "on_context, on_subject, on_attribute, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (dependent, s_norm, a_norm, ctx, subject, attribute, at))
 
-    def dependents_of(self, s_norm: str, a_norm: str, ctx: str) -> list[str]:
-        rows = self.conn.execute(
-            "SELECT dependent_belief FROM dependencies WHERE on_subject_norm = ? "
-            "AND on_attribute_norm = ? AND on_context = ?", (s_norm, a_norm, ctx))
-        return [r[0] for r in rows]
+    def dependents_of(self, s_norm: str, a_norm: str, ctx: str,
+                      at: Optional[str] = None) -> list[str]:
+        """Beliefs that depend on slot (s_norm, a_norm, ctx), as recorded by ``at`` (None = now)."""
+        sql = ("SELECT dependent_belief FROM dependencies WHERE on_subject_norm = ? "
+               "AND on_attribute_norm = ? AND on_context = ?")
+        args: list = [s_norm, a_norm, ctx]
+        if at is not None:
+            sql += " AND created_at <= ?"
+            args.append(at)
+        return [r[0] for r in self.conn.execute(sql + " ORDER BY rowid", args)]
 
     def dependencies_of(self, belief_id: str) -> list[dict]:
         rows = self.conn.execute("SELECT * FROM dependencies WHERE dependent_belief = ?", (belief_id,))

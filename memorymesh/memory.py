@@ -1158,6 +1158,8 @@ class MemoryMesh:
         Results are compact: what each fact is, its value and status, answered
         as current_value would, or believed_at when replaying a past moment.
         History, sources and reasons are left to current_value and subject.
+        A fact that others depend on lists them, one level deep, under
+        ``dependents``, unless they are results of their own.
         """
         stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
                 "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
@@ -1194,12 +1196,43 @@ class MemoryMesh:
                 by_meaning = sorted(similarity, key=lambda k: -similarity[k])[:max(limit * 2, 10)]
                 ranked = fuse(ranked, by_meaning)
         out = []
+        found = set(ranked[:limit])
         for key in ranked[:limit]:
             subj, attr = names[key]
             s_norm, a_norm = key
             ans = (self._believed_at(s_norm, a_norm, subj, attr, at, context) if at
                    else self._current_at(s_norm, a_norm, subj, attr, context, history=False))
-            out.append(_compact(ans))
+            fact = _compact(ans)
+            dependents = self._dependents(ans, t, skip=found)
+            if dependents:
+                fact["dependents"] = dependents
+            out.append(fact)
+        return out
+
+    def _dependents(self, ans: dict, at: Optional[str], skip: set = frozenset()) -> list[dict]:
+        """Facts that depend directly on the value an answer gives, as the memory held them at ``at``.
+
+        Dependencies point at a slot in one context, so these are the dependents
+        of the contexts the answer's value came from (every context, when the
+        value depends on context). Each is compact: which fact, its value and
+        status, which is "stale" when what it depends on changed since. Only
+        facts still in force are listed, and none whose slot is in ``skip``,
+        such as another recall result.
+        """
+        beliefs = ans["beliefs"] or ans.get("alternatives") or []
+        out, seen = [], set()
+        for ctx in dict.fromkeys(b["context"] for b in beliefs):
+            for dep_id in self.store.dependents_of(ans["subject_norm"], ans["attribute_norm"], ctx, at):
+                if dep_id in seen:
+                    continue
+                seen.add(dep_id)
+                row = self.store.row_at(dep_id, at)
+                if (row is None or row.status not in LIVE_STATUSES
+                        or (row.subject_norm, row.attribute_norm) in skip):
+                    continue
+                proj, bare = split_scope(row.subject_norm)
+                out.append({"subject": bare, "attribute": row.attribute_norm, "value": row.value,
+                            "status": row.status.value, "context": row.context, "project": proj})
         return out
 
     @_locked

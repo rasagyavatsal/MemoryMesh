@@ -49,7 +49,8 @@ machines and their preferences with `scope` "global", so every project sees them
 the current project first, then at global facts.
 - Before relying on a fact from earlier work, look it up with `recall` or `current_value`. \
 `recall` returns a short list of matching facts (subject, attribute, value, status, context, \
-project); call `current_value` or `describe_subject` on one for its history, sources and reasons.
+project), and any facts that depend on one under `dependents`; call `current_value` or \
+`describe_subject` on one for its history, sources and reasons.
 - Whenever the user mentions or you find out a lasting fact, store it with `remember` right away \
 and tell the user in one line what you stored. Skip passing details and guesses. Use short lowercase slugs for subjects \
 ("laptop", "shop-db") and snake_case attributes ("python_version"); reuse names already in \
@@ -313,8 +314,11 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         """Search memory by keyword, and by meaning when embeddings are configured.
         Returns a short list of the best-matching facts, the current project's first:
         subject, attribute, value, status, context and project, with `values` listing
-        the candidates when there is no single value. Call current_value or
-        describe_subject on a fact for its history, sources and reasons."""
+        the candidates when there is no single value. A fact other facts depend on
+        lists them under `dependents` (subject, attribute, value, status), one level
+        deep; a "stale" one needs re-confirming because what it depends on changed.
+        Call current_value or describe_subject on a fact for its history, sources
+        and reasons."""
         return {"results": _call(memory.recall, query, context, at, limit, here(project) or None)}
 
     @server.tool(annotations=READ_ONLY)
