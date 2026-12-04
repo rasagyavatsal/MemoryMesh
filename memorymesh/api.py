@@ -87,6 +87,7 @@ class ObservationIn(BaseModel):
     quote: str = ""
     kind: str = Field("unknown", description="'change', 'correction' or 'unknown': what the source "
                                              "says about a value it contradicts")
+    derived_from: str = Field("", description="Where the source copied the claim from, if known")
     depends_on: list[DependencyIn] = []
 
 

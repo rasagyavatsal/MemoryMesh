@@ -67,7 +67,8 @@ class FakeClient:
 def test_extract_facts_uses_structured_output():
     parsed = Extraction(facts=[ExtractedFact(
         subject="server-a", attribute="python_version", value="3.13", context="", valid_from="2026-11-24",
-        valid_to=None, certainty=1.0, op="assert", kind="change", quote="moved to 3.13",
+        valid_to=None, certainty=1.0, op="assert", kind="change", derived_from=None,
+        quote="moved to 3.13",
         depends_on=[])])
     fake = FakeClient(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
     facts = extract_facts("Ops: server-a moved to 3.13 last Tuesday.", "2026-12-01",

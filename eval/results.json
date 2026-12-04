@@ -1,25 +1,25 @@
 {
-  "n_scenarios": 30,
-  "n_queries": 49,
+  "n_scenarios": 32,
+  "n_queries": 51,
   "totals": {
     "MemoryMesh": {
-      "correct": 49,
-      "total": 49,
+      "correct": 51,
+      "total": 51,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
       "correct": 26,
-      "total": 49,
-      "accuracy": 0.531
+      "total": 51,
+      "accuracy": 0.51
     },
     "Append-only": {
       "correct": 8,
-      "total": 49,
-      "accuracy": 0.163
+      "total": 51,
+      "accuracy": 0.157
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 30,
+    "MemoryMesh": 32,
     "Latest-write-wins": 10,
     "Append-only": 4
   },
@@ -162,6 +162,20 @@
       "Append-only": {
         "correct": 0,
         "total": 3
+      }
+    },
+    "independence": {
+      "MemoryMesh": {
+        "correct": 2,
+        "total": 2
+      },
+      "Latest-write-wins": {
+        "correct": 0,
+        "total": 2
+      },
+      "Append-only": {
+        "correct": 0,
+        "total": 2
       }
     }
   },
@@ -1635,6 +1649,66 @@
       "system": "Append-only",
       "ok": false,
       "why": "expected value '5433', got None (values ['5432', '5433'])"
+    },
+    {
+      "scenario": "S31",
+      "name": "Copies of one quote count once and cannot settle a dispute",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S31",
+      "name": "Copies of one quote count once and cannot settle a dispute",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S31",
+      "name": "Copies of one quote count once and cannot settle a dispute",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S32",
+      "name": "Claims the agent says come from one origin count once, however they are worded",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S32",
+      "name": "Claims the agent says come from one origin count once, however they are worded",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S32",
+      "name": "Claims the agent says come from one origin count once, however they are worded",
+      "category": "independence",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
     }
   ]
 }

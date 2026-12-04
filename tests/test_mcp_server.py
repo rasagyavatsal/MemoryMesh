@@ -98,6 +98,19 @@ def test_remember_suggests_an_alias_for_a_new_attribute_name():
     assert now.structured_content["status"] == "current"
 
 
+def test_copies_from_one_origin_cannot_outvote_a_person():
+    server = build_server(MemoryMesh(":memory:"))
+    run(call(server, "remember", subject="billing-api", attribute="owner", value="team-x",
+             source="alice", learned_at="2026-06-01"))
+    for i, page in enumerate("abcde"):
+        out = run(call(server, "remember", subject="billing-api", attribute="owner", value="team-y",
+                       source=f"wiki-{page}", learned_at=f"2026-06-0{i + 2}",
+                       derived_from="2025 org chart")).structured_content
+    assert out["action"] == "reinforce" and "not independent" in out["reason"]
+    now = run(call(server, "current_value", subject="billing-api", attribute="owner"))
+    assert now.structured_content["status"] == "disputed"
+
+
 def test_bad_input_comes_back_as_a_readable_tool_error():
     server = build_server(MemoryMesh(":memory:"))
     run(call(server, "remember", subject="x", attribute="y", value="1", learned_at="2026-08-02"))

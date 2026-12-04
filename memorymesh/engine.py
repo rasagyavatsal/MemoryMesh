@@ -31,11 +31,13 @@ Rules, in the order they are checked
 
 "Much stronger/weaker" means a confidence gap of at least ``trust_margin``.
 Confidence = source trust x the source's own certainty; repeated independent
-confirmations combine with noisy-OR (see ``noisy_or``).
+confirmations combine with noisy-OR (see ``noisy_or``). Claims from one source,
+or copied from one origin, count once (see ``combined_confidence``).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -97,6 +99,61 @@ def noisy_or(*confidences: float) -> float:
     for c in confidences:
         p *= (1.0 - max(0.0, min(1.0, c)))
     return round(1.0 - p, 4)
+
+
+COPY_QUOTE_WORDS = 5  # identical quotes at least this long are treated as one origin
+
+
+def origin_of(entry: dict) -> str:
+    """What a source entry was copied from, if anything: its stated origin, or a long quote."""
+    if entry.get("derived_from"):
+        words = re.findall(r"[a-z0-9]+", entry["derived_from"].lower())
+        return "from:" + " ".join(w for w in words if w not in ("the", "a", "an"))
+    words = re.findall(r"[a-z0-9]+", (entry.get("quote") or "").lower())
+    return "quote:" + " ".join(words) if len(words) >= COPY_QUOTE_WORDS else ""
+
+
+def combined_confidence(sources: list[dict]) -> float:
+    """Noisy-OR over *independent* claims.
+
+    Entries from the same source, or with the same origin (an explicit
+    ``derived_from`` or an identical quote of five or more words), form one
+    group, and each group counts once, at its strongest. Five wiki pages
+    repeating one sentence are one witness, not five.
+    """
+    parent = list(range(len(sources)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first: dict[str, int] = {}
+    for i, s in enumerate(sources):
+        for key in ("source:" + s["source"], origin_of(s)):
+            if key == "":
+                continue
+            if key in first:
+                parent[find(i)] = find(first[key])
+            else:
+                first[key] = i
+    best: dict[int, float] = {}
+    for i, s in enumerate(sources):
+        c = s.get("trust", 0.5) * s.get("certainty", 1.0)
+        g = find(i)
+        best[g] = max(best.get(g, 0.0), c)
+    return noisy_or(*best.values())
+
+
+def source_entry(obs: Observation) -> dict:
+    """How an observation is recorded among a belief's sources."""
+    entry = {"source": obs.source, "trust": obs.trust, "certainty": obs.certainty,
+             "learned_at": obs.learned_at, "observation_id": obs.observation_id,
+             "quote": obs.quote}
+    if obs.derived_from:
+        entry["derived_from"] = obs.derived_from
+    return entry
 
 
 def _overlaps(a_from, a_to, b_from, b_to) -> bool:
@@ -251,10 +308,12 @@ def _historical(obs: Observation, live: list[Belief], past: list[Belief], cfg: E
 
 
 def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfig) -> Decision:
-    new_conf = noisy_or(c.confidence, obs.confidence)
+    new_conf = combined_confidence(c.sources + [source_entry(obs)])
     earlier = obs.valid_from if (obs.valid_from_explicit and obs.valid_from and c.valid_from
                                  and obs.valid_from < c.valid_from) else None
-    change = VersionChange(c.belief_id, f"Confirmed by {obs.source}; confidence {c.confidence:.2f} -> {new_conf:.2f}.",
+    copy = _copied_from(obs, c)
+    change = VersionChange(c.belief_id, f"Confirmed by {obs.source}; confidence {c.confidence:.2f} -> {new_conf:.2f}."
+                           + (f" {copy}" if copy else ""),
                            add_source=True, valid_from=earlier)
 
     if c.status == Status.STALE:
@@ -277,11 +336,25 @@ def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfi
                             f"the alternative ({best_rival:.2f}) by the trust margin, so the dispute is settled.",
                             changes=changes, close_question=f"auto: evidence favoured '{c.value}'",
                             slot_changed=True, target=c.belief_id)
-        change.reason = f"Supports one side of an open dispute (conf {new_conf:.2f} vs {best_rival:.2f}); still unresolved."
+        change.reason = (f"Supports one side of an open dispute (conf {new_conf:.2f} vs {best_rival:.2f}); "
+                         f"still unresolved." + (f" {copy}" if copy else ""))
         return Decision(Action.REINFORCE, change.reason, changes=[change], target=c.belief_id)
 
-    return Decision(Action.REINFORCE, f"Same value as {_label(c)}; added {obs.source} as a source.",
-                    changes=[change], target=c.belief_id)
+    return Decision(Action.REINFORCE, f"Same value as {_label(c)}; added {obs.source} as a source."
+                    + (f" {copy}" if copy else ""), changes=[change], target=c.belief_id)
+
+
+def _copied_from(obs: Observation, c: Belief) -> str:
+    """Explain why a confirmation adds no independent weight, if it doesn't."""
+    origin = origin_of(source_entry(obs))
+    if not origin or obs.source in {s["source"] for s in c.sources}:
+        return ""
+    same = [s["source"] for s in c.sources if origin_of(s) == origin]
+    if not same:
+        return ""
+    how = f"derived from {obs.derived_from}" if obs.derived_from else "the same quote"
+    return (f"It repeats a claim already counted from {', '.join(dict.fromkeys(same))} ({how}), "
+            f"so it is not independent and adds no confidence.")
 
 
 def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:

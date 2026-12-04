@@ -1,6 +1,6 @@
 """Unit tests for the pure decision function and normalisation."""
 
-from memorymesh.engine import EngineConfig, decide, noisy_or
+from memorymesh.engine import EngineConfig, combined_confidence, decide, noisy_or
 from memorymesh.models import Action, Belief, Observation, Status
 from memorymesh.normalize import (normalize_attribute, normalize_subject, normalize_value,
                                   refines)
@@ -45,6 +45,28 @@ def test_refines():
     assert refines("3 12 4", "3 12")
     assert not refines("3 12", "3 12")
     assert not refines("3 12", "3 1")
+
+
+def test_copies_of_one_claim_count_once():
+    quote = "Owned by team-y (from the 2025 org chart)."
+    copies = [{"source": f"wiki-{i}", "trust": 0.5, "quote": quote} for i in range(5)]
+    assert combined_confidence(copies) == 0.5
+    stated = [{"source": "wiki-a", "trust": 0.5, "derived_from": "2025 org chart"},
+              {"source": "wiki-b", "trust": 0.6, "derived_from": "The 2025 Org Chart"},
+              {"source": "alice", "trust": 0.5}]
+    assert combined_confidence(stated) == noisy_or(0.6, 0.5)
+    # Short quotes are too common to imply copying.
+    assert combined_confidence([{"source": "a", "trust": 0.5, "quote": "port 5432"},
+                                {"source": "b", "trust": 0.5, "quote": "port 5432"}]) == 0.75
+
+
+def test_a_copy_adds_no_confidence_and_says_why():
+    b = belief("3.12", conf=0.5, source="wiki-a")
+    b.sources[0]["derived_from"] = "release notes"
+    o = obs("3.12", trust=0.5, source="wiki-b")
+    o.derived_from = "release notes"
+    d = decide(o, [b])
+    assert d.action == Action.REINFORCE and "not independent" in d.reason
 
 
 def test_noisy_or():

@@ -127,6 +127,7 @@ class Observation:
     op: str = "assert"                      # "assert" or "retract"
     quote: str = ""                         # original text, for provenance
     kind: str = ""                          # "change", "correction" or "" when the source doesn't say
+    derived_from: str = ""                  # where the source copied the claim from, if known
     depends_on: list[SlotRef] = field(default_factory=list)
 
     # Filled in by the memory before the engine sees the observation:
@@ -159,6 +160,7 @@ class Observation:
             op=d.get("op", "assert"),
             quote=d.get("quote", ""),
             kind=d.get("kind") or "",
+            derived_from=d.get("derived_from") or "",
             depends_on=deps,
         )
 

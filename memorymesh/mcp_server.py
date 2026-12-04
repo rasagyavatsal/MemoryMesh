@@ -39,7 +39,9 @@ How to use it:
 memory (`recall` and `describe_subject` show them). Name the real source ("deploy-log", "alice", \
 "user"), and pass `valid_from` when the source says when the fact became true. Pass `kind` \
 when the wording says the value changed ("change") or that an earlier value was wrong \
-("correction"); leave it "unknown" otherwise, and the memory asks when it can't tell.
+("correction"); leave it "unknown" otherwise, and the memory asks when it can't tell. Pass \
+`derived_from` when the source repeats something from elsewhere, so copies aren't counted as \
+independent confirmations.
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
 - If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
@@ -106,6 +108,10 @@ def build_server(memory: MemoryMesh) -> MCPServer:
                         "says the value changed ('we upgraded', 'is now'), 'correction' when it "
                         "says the old value was wrong ('actually', 'was a typo'), 'unknown' when "
                         "it doesn't say. Don't guess.")] = "unknown",
+        derived_from: Annotated[str, Field(
+            description="Where the source got the claim, if it says or clearly copies it "
+                        "('2025 org chart', a URL). Claims with the same origin count as one "
+                        "source.")] = "",
         depends_on: Annotated[list[Dependency], Field(
             description="Facts this one only holds because of. When one of them changes, "
                         "this fact is marked stale.")] = [],
@@ -121,6 +127,7 @@ def build_server(memory: MemoryMesh) -> MCPServer:
             "subject": subject, "attribute": attribute, "value": value, "source": source,
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
             "certainty": certainty, "quote": quote, "learned_at": learned_at, "kind": kind,
+            "derived_from": derived_from,
             "depends_on": [d.model_dump() for d in depends_on]})
         if result.get("similar_attributes"):
             names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])

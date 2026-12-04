@@ -27,7 +27,8 @@ import threading
 from collections import defaultdict
 from typing import Iterable, Optional, Union
 
-from .engine import NEW, Decision, EngineConfig, VersionChange, decide, noisy_or
+from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
+                     source_entry)
 from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
                      now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_subject,
@@ -63,15 +64,6 @@ def _in_force(live: list[Belief], held: list[Belief], at: str) -> tuple[list[Bel
     superseded = [dataclasses.replace(r, status=Status.CURRENT) for r in held
                   if r.status == Status.HISTORICAL and r.valid_to in starts and _contains(r, at)]
     return [r for r in live if r.row_id not in later] + superseded, scheduled
-
-
-def _source_conf(sources: list[dict]) -> float:
-    """Noisy-OR over *independent* sources: one source repeating itself counts once."""
-    best: dict[str, float] = {}
-    for s in sources:
-        c = s.get("trust", DEFAULT_TRUST) * s.get("certainty", 1.0)
-        best[s["source"]] = max(best.get(s["source"], 0.0), c)
-    return noisy_or(*best.values())
 
 
 def _locked(fn):
@@ -268,7 +260,7 @@ class MemoryMesh:
             "context": obs.context, "source": obs.source, "learned_at": learned_at,
             "valid_from": obs.valid_from if obs.valid_from_explicit else None,
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
-            "quote": obs.quote, "kind": obs.kind,
+            "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
             "depends_on": [vars(d) for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
@@ -297,11 +289,6 @@ class MemoryMesh:
         names = similar_attributes(obs.attribute_norm, obs.value, live)
         return [{"attribute": a, "values": live[a]} for a in names]
 
-    def _source_entry(self, obs: Observation) -> dict:
-        return {"source": obs.source, "trust": obs.trust, "certainty": obs.certainty,
-                "learned_at": obs.learned_at, "observation_id": obs.observation_id,
-                "quote": obs.quote}
-
     def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
                merged: Optional[Belief] = None, at: Optional[str] = None) -> dict:
         """Write a decision. Normally ``obs`` is a new observation, recorded at its learned_at.
@@ -311,7 +298,7 @@ class MemoryMesh:
         create, and its sources stand in for the observation's.
         """
         T, oid = at or obs.learned_at, obs.observation_id
-        src = merged.sources if merged else self._source_entry(obs)
+        src = merged.sources if merged else source_entry(obs)
         before = {c.belief_id: c for c in candidates}
 
         new_id = None
@@ -408,7 +395,7 @@ class MemoryMesh:
             return None
         extra = (src if isinstance(src, list) else [src]) if ch.add_source and src else []
         sources = old.sources + extra
-        confidence = _source_conf(sources) if ch.add_source else old.confidence
+        confidence = combined_confidence(sources) if ch.add_source else old.confidence
         self.store.retire_row(old.row_id, T)
         self.store.insert_row(
             belief_id=old.belief_id, version=old.version + 1, subject=old.subject,

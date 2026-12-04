@@ -43,6 +43,7 @@ class ExtractedFact(BaseModel):
     certainty: float
     op: Literal["assert", "retract"]
     kind: Literal["change", "correction", "unknown"]
+    derived_from: Optional[str]
     quote: str
     depends_on: list[ExtractedDependency]
 
@@ -73,6 +74,8 @@ For each fact, output one entry:
 - kind: "change" when the text says the value changed ("we upgraded to", "is now", "moved to"),
   "correction" when it says an earlier value was wrong ("actually", "that was a typo", "has always
   been"), "unknown" when it says neither. Do not guess; "unknown" makes the memory ask.
+- derived_from: where the note says the claim comes from when it is passing it on ("per the 2025
+  org chart", "from the vendor's status page"), as a short name or URL; otherwise null.
 - quote: the shortest span of the text that supports the fact.
 - depends_on: other facts this one is only true because of (e.g. "billing-worker is compatible"
   depends on server-a's python_version). Empty list if none.

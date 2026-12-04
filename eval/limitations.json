@@ -31,21 +31,6 @@
       "queries": [
         {"type": "current", "subject": "server-a", "attribute": "runs", "expect": {"status": "current", "values": ["nginx", "redis"]}}
       ]
-    },
-    {
-      "id": "L06", "category": "independence", "name": "Copies of one claim count as independent sources and settle a dispute",
-      "sources": {"wiki-a": 0.5, "wiki-b": 0.5, "wiki-c": 0.5, "wiki-d": 0.5, "wiki-e": 0.5},
-      "observations": [
-        {"subject": "billing-api", "attribute": "owner", "value": "team-x", "source": "standup", "learned_at": "2026-06-01"},
-        {"subject": "billing-api", "attribute": "owner", "value": "team-y", "source": "wiki-a", "learned_at": "2026-06-02", "quote": "Owned by team-y (from the 2025 org chart)."},
-        {"subject": "billing-api", "attribute": "owner", "value": "team-y", "source": "wiki-b", "learned_at": "2026-06-03", "quote": "Owned by team-y (from the 2025 org chart)."},
-        {"subject": "billing-api", "attribute": "owner", "value": "team-y", "source": "wiki-c", "learned_at": "2026-06-04", "quote": "Owned by team-y (from the 2025 org chart)."},
-        {"subject": "billing-api", "attribute": "owner", "value": "team-y", "source": "wiki-d", "learned_at": "2026-06-05", "quote": "Owned by team-y (from the 2025 org chart)."},
-        {"subject": "billing-api", "attribute": "owner", "value": "team-y", "source": "wiki-e", "learned_at": "2026-06-06", "quote": "Owned by team-y (from the 2025 org chart)."}
-      ],
-      "queries": [
-        {"type": "current", "subject": "billing-api", "attribute": "owner", "expect": {"status": "disputed"}}
-      ]
     }
   ]
 }
