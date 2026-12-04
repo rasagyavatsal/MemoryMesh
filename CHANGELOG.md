@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.1.0...v0.2.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* MEMORYMESH_EMBEDDINGS=voyage is no longer accepted.
+* the `claude` extra and ANTHROPIC_API_KEY are no longer used; `extract_facts` takes a `runner` instead of an Anthropic `client`.
+
+### Features
+
+* drop Voyage embeddings so nothing needs an API key ([dace605](https://github.com/rasagyavatsal/MemoryMesh/commit/dace60564652acceb568a1ae89baee896e469a7e))
+* read notes with the signed-in Claude Code instead of an API key ([e8049e7](https://github.com/rasagyavatsal/MemoryMesh/commit/e8049e71e35bad825dcbbabdb9966ac0cb253336))
+
+
+### Documentation
+
+* explain installing a release and how large the viewer page grows ([8c4cc93](https://github.com/rasagyavatsal/MemoryMesh/commit/8c4cc93671a0f84a166e5db9ab78276178082419))
+* report how a Claude judge compares with the rules ([ebcbece](https://github.com/rasagyavatsal/MemoryMesh/commit/ebcbece1aee3cecec1e04efdc514eb3f73d83c6e))
+
 ## 0.1.0 (2026-12-04)
 
 
