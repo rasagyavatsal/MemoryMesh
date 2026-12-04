@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### Features
+
+* **cli:** add a review command for pending housekeeping ([e3b9573](https://github.com/rasagyavatsal/MemoryMesh/commit/e3b9573e1bcd7944d07f15cd12470bea5fc45ac4)), closes [#25](https://github.com/rasagyavatsal/MemoryMesh/issues/25)
+* **mcp:** add review and decline_suggestion tools ([cf22287](https://github.com/rasagyavatsal/MemoryMesh/commit/cf22287f0899668b2adc52bab3a449d35ef14963))
+* **memory:** gather pending housekeeping into one review list ([6324d7a](https://github.com/rasagyavatsal/MemoryMesh/commit/6324d7a6750965b606b53731061ae3e58873ed13))
+
+
+### Bug Fixes
+
+* **normalize:** stop suggesting aliases for names alike only in "version" ([f6e25ca](https://github.com/rasagyavatsal/MemoryMesh/commit/f6e25cae835b44745fa0a635fe28a510728c2fa1))
+
+
+### Documentation
+
+* describe the review command ([b5c9039](https://github.com/rasagyavatsal/MemoryMesh/commit/b5c9039fff8efc1ede623cd1086489a01aa4af8a))
+
 ## [0.6.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.5.0...v0.6.0) (2026-12-04)
 
 
