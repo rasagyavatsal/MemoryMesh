@@ -59,6 +59,7 @@ class Action(str, Enum):
     RETRACT = "retract"        # a source withdrew a claim
     RESOLVE = "resolve"        # a dispute was settled (by a person or by more evidence)
     RENAME = "rename"          # an alias moved the belief to its canonical subject or attribute
+    PURGE = "purge"            # a person had a value removed from memory, history included
 
 
 # How a claim was obtained, as the agent reports it, in words for results and the

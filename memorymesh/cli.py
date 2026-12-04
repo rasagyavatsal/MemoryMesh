@@ -3,6 +3,7 @@
     memorymesh ui          write the personal memory as a web page and open it
     memorymesh demo        the same for the demo story, which never touches your memory
     memorymesh review      go through what waits for you: aliases, disputes, stale and old facts
+    memorymesh purge       remove a value stored by mistake, such as a password, history included
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
     memorymesh install     set up Claude Code to use the personal memory in every project
     memorymesh uninstall   undo what install set up (the memory itself is kept)
@@ -67,6 +68,58 @@ def cmd_review(args) -> int:
     return 0
 
 
+def cmd_purge(args) -> int:
+    from .memory import MemoryMesh
+    db = args.db or paths.personal_db()
+    if db != ":memory:" and not Path(db).exists():
+        print("Nothing to purge: nothing has been remembered yet.")
+        return 1
+    memory = MemoryMesh(db)
+    try:
+        kw = {"value": args.value, "context": args.context}
+        try:
+            if args.project is not None:
+                plan = memory.purge(args.subject, args.attribute, project=args.project, dry_run=True, **kw)
+            else:
+                # The current folder's project first, then wherever the fact is known.
+                try:
+                    plan = memory.purge(args.subject, args.attribute, project=paths.detect_project(),
+                                        dry_run=True, **kw)
+                except ValueError:
+                    plan = memory.purge(args.subject, args.attribute, dry_run=True, **kw)
+        except ValueError as e:
+            print(e)
+            return 1
+        where = f" in project '{plan['project']}'" if plan["project"] else ""
+        print(f"This removes {plan['subject']}.{plan['attribute']}{where} from every version, the "
+              f"log and the search index, keeping only a record that it was purged. It can't be "
+              f"undone.")
+        for b in plan["beliefs"]:
+            ctx = f" @{b['context']}" if b["context"] else ""
+            print(f"  {b['belief_id']}{ctx}  {b['status']:<10}  {b['value']}  "
+                  f"({b['versions']} version{'s' * (b['versions'] != 1)})")
+        if not args.yes:
+            try:
+                answer = input("Purge? [y/N] ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = ""
+            if answer not in ("y", "yes"):
+                print("Nothing was changed.")
+                return 1
+        out = memory.purge(args.subject, args.attribute, project=plan["project"], **kw)
+        print(f"Purged {len(out['beliefs'])} belief(s), {out['versions']} versions.")
+        if out.get("note"):
+            print(out["note"])
+        page = Path(db).with_suffix(".html")
+        if db != ":memory:" and page.exists():  # the page written by `memorymesh ui` holds a copy
+            from . import viewer
+            viewer.write(memory, page, db)
+            print(f"Rewrote {page} without it.")
+    finally:
+        memory.store.conn.close()
+    return 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import main
     main()
@@ -122,6 +175,24 @@ def build_parser() -> argparse.ArgumentParser:
                         help=f"raise facts unconfirmed for this many days (default {REVIEW_AFTER_DAYS})")
     review.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
     review.set_defaults(func=cmd_review)
+
+    purge = sub.add_parser(
+        "purge", help="remove a value stored by mistake, such as a password, history included",
+        description="Removes the values of a fact from everywhere the memory keeps them: every "
+                    "version of it, the log of what the memory was told, quotes, the search index "
+                    "and cached embeddings. The log keeps a record that a purge happened, when and "
+                    "on which fact, without the value. It shows what it will remove and asks "
+                    "first. For an ordinary correction, retract the value instead; that keeps it "
+                    "as history.")
+    purge.add_argument("subject", help="the fact's subject, e.g. 'shop-db'")
+    purge.add_argument("attribute", help="the fact's attribute, e.g. 'admin_password'")
+    purge.add_argument("--value", help="purge only this value; without it, every value the fact held")
+    purge.add_argument("--context", help="purge only values in this context, e.g. 'prod'")
+    purge.add_argument("--project", help="the fact's project; default: the "
+                                         "current folder's, else wherever the fact is known")
+    purge.add_argument("--yes", "-y", action="store_true", help="don't ask before purging")
+    purge.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
+    purge.set_defaults(func=cmd_purge)
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (Claude Code starts this)")
     mcp.set_defaults(func=cmd_mcp)

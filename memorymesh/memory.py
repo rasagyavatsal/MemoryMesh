@@ -14,6 +14,9 @@ and answers questions against the two timelines:
     profile(...)      the few facts most likely to matter when work starts
     review(...)       housekeeping waiting for a person, gathered into one list
 
+and, for a value that should never have been stored, ``purge(...)`` removes it
+from history as well.
+
 One memory spans all of a person's projects. Reads take an optional
 ``project`` and look at that project's facts first, then at global facts
 (about the person: their preferences, their machine).
@@ -62,6 +65,13 @@ PROFILE_SIZE = 6
 # the engine's 14-day freshness window, which only decides how to read a conflict: here a
 # person is asked to look, so it should come up rarely enough to answer in one sitting.
 REVIEW_AFTER_DAYS = 90
+
+# What a purged value reads as, in every version, log entry and quote it was in.
+PURGED = "[purged]"
+# A purged value is also blanked inside other text (reasons, quotes) where it appears in
+# quotes as the engine writes values ('3.12'), and, from this many characters on, anywhere.
+# Shorter values are left alone outside quotes, so purging '16' doesn't blank dates.
+PURGE_BARE_MIN = 6
 
 # Attribute names that read as a collection ("services", "members") may hold several values.
 _PLURAL = re.compile(r"[a-z]{2,}[^su]s$")
@@ -654,6 +664,146 @@ class MemoryMesh:
                 self.store.rollback()
                 raise
             return out
+
+    # ------------------------------------------------------------------ purge
+    def purge(self, subject: str, attribute: str, value: Optional[str] = None,
+              context: Optional[str] = None, project: Optional[str] = None,
+              dry_run: bool = False, at: Optional[str] = None) -> dict:
+        """Remove a fact's value from everywhere the memory keeps it, history included.
+
+        For a value that should never have been stored, such as a password. Unlike
+        a retraction, which keeps the value as history, every version of each
+        belief in the slot (only those holding ``value``, or in ``context``, when
+        given) has its value replaced with ``PURGED``: in the version rows, their
+        sources' quotes, the observations that told it, the search index and the
+        embeddings cache. Reasons, questions and links that mention it are blanked
+        too. Beliefs that were still live become rejected, so the slot no longer
+        answers with them, and the log records that a purge happened, when and on
+        which slot, without the value. Afterwards the database is rebuilt so no
+        old copy of the text is left in its files.
+
+        With ``dry_run`` nothing changes; the result says what would be purged.
+        Results never include the value itself, only a masked hint of it.
+        """
+        with self._lock:
+            s, a, note = self._resolve(subject, attribute, project)
+            if note:
+                raise ValueError(note)
+            versions = self._purge_targets(s, a, value, context)
+            ids = list(dict.fromkeys(v.belief_id for v in versions))
+            project_name, bare = split_scope(s)
+            what = f"{bare}.{a}" + (f" in project '{project_name}'" if project_name else "")
+            if not versions:
+                which = f" holding '{sensitive.mask(value)}'" if value else ""
+                where = f" in context '{context}'" if context else ""
+                raise ValueError(f"Nothing to purge: no value of {what}{which}{where}.")
+            latest = {v.belief_id: v for v in versions}
+            result = {
+                "subject": bare, "attribute": a, "project": project_name,
+                "beliefs": [{"belief_id": b, "context": latest[b].context,
+                             "status": latest[b].status.value,
+                             "versions": sum(v.belief_id == b for v in versions),
+                             "value": sensitive.mask(latest[b].value)} for b in ids],
+                "versions": len(versions), "dry_run": dry_run}
+            if dry_run:
+                return result
+            try:
+                result.update(self._purge(s, a, versions, ids, at))
+                self.store.commit()
+            except Exception:
+                self.store.rollback()
+                raise
+            result["compacted"] = self.store.compact()
+            if not result["compacted"]:
+                result["note"] = ("Another program has the memory open, so SQLite's write-ahead "
+                                  "log may still hold the old value until it closes.")
+            return result
+
+    def _purge_targets(self, s: str, a: str, value: Optional[str],
+                       context: Optional[str]) -> list[Belief]:
+        """Every version of the beliefs to purge: in the slot, holding ``value`` and in
+        ``context`` when given, and not purged already. A belief's versions under other
+        names (before an alias moved it) are included."""
+        rows = self.store.rows_for_slot_all_versions(s, a)
+        if context is not None:
+            ctx = normalize_context(context)
+            rows = [r for r in rows if r.context == ctx]
+        if value is not None:
+            vn = normalize_value(value, a)
+            rows = [r for r in rows if r.value == value or r.value_norm == vn]
+        out: list[Belief] = []
+        for b in dict.fromkeys(r.belief_id for r in rows):
+            versions = self.store.versions(b)
+            if any(v.value != PURGED for v in versions):
+                out += versions
+        return out
+
+    def _purge(self, s: str, a: str, versions: list[Belief], ids: list[str],
+               at: Optional[str]) -> dict:
+        T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
+        purged = set(ids)
+        values = {v.value for v in versions} - {PURGED}
+        quotes = {x["quote"] for v in versions for x in v.sources if x.get("quote")} - {PURGED}
+        told = ({v.observation_id for v in versions}
+                | {x.get("observation_id") for v in versions for x in v.sources}
+                | self.store.observations_about(ids)) - {None}
+        live = [r for r in (self.store.active_row(b) for b in ids) if r and r.status in LIVE_STATUSES]
+
+        texts = sorted(values | quotes, key=len, reverse=True)
+
+        def scrub(text: str) -> str:
+            for t in texts:
+                text = text.replace(f"'{t}'", f"'{PURGED}'")
+                if len(t) >= PURGE_BARE_MIN:
+                    text = text.replace(t, PURGED)
+            return text
+
+        project, bare = split_scope(s)
+        contexts = sorted({v.context for v in versions if v.subject_norm == s})
+        oid = self.store.insert_observation(
+            {"purge": {"subject": bare, "attribute": a, "project": project, "contexts": contexts,
+                       "beliefs": ids}}, "user", T)
+        self.store.overwrite_values(versions, PURGED, scrub)
+        self.store.scrub_text(scrub, told, PURGED)
+        self.store.forget_embeddings(values)
+
+        reason = "Purged on request: its value was removed from memory, history included."
+        for r in live:
+            self._write_version(VersionChange(r.belief_id, reason, status=Status.REJECTED),
+                                T, oid, Action.PURGE.value, None)
+        settled = self._settle_after_purge(purged, T, oid)
+        stale: list[str] = []
+        for r in live:
+            if r.status == Status.CURRENT:
+                stale += self._cascade(r.subject_norm, r.attribute_norm, r.context, T, oid,
+                                       f"{r.subject}.{r.attribute} was purged", set(purged))
+        affected = list(dict.fromkeys(ids + settled + stale))
+        self.store.finish_observation(oid, Action.PURGE.value,
+                                      f"Purged {len(ids)} belief(s) of {bare}.{a} "
+                                      f"({len(versions)} versions).", None, affected)
+        self.store.set_meta("clock", T)
+        return {"observation_id": oid, "purged_at": T, "settled": settled, "stale": stale}
+
+    def _settle_after_purge(self, purged: set[str], T: str, oid: int) -> list[str]:
+        """Take purged beliefs out of open questions. A question left with one option
+        closes, and that option, no longer disputed by anything, becomes current."""
+        settled: list[str] = []
+        for q in self.store.list_questions("open"):
+            if not purged & set(q["belief_ids"]):
+                continue
+            rest = [b for b in q["belief_ids"] if b not in purged
+                    and (r := self.store.active_row(b)) and r.status in LIVE_STATUSES]
+            if len(rest) >= 2:
+                self.store.update_question(q["id"], rest, q["question"])
+                continue
+            self.store.close_question(q["id"], T, "the other option was purged")
+            for b in rest:
+                if self.store.active_row(b).status == Status.DISPUTED:
+                    self._write_version(VersionChange(
+                        b, "The value it was disputed with was purged.", status=Status.CURRENT),
+                        T, oid, Action.RESOLVE.value, None)
+                    settled.append(b)
+        return settled
 
     # -------------------------------------------------------------- disputes
     @_locked

@@ -8,13 +8,18 @@ Append-only discipline: the ``beliefs`` table is only ever INSERTed into,
 plus one permitted UPDATE - closing a row's ``retired_at`` when a newer
 version replaces it. No other column of an existing row is ever changed, so
 the full history of what the memory believed, and when, is preserved.
+
+The one exception is a purge (``MemoryMesh.purge``): when a person asks for a
+value to be removed, such as a password stored by mistake, its text is
+overwritten wherever it is kept. The rows stay, so the timeline keeps its
+shape, but the value is gone from them.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 from .models import LIVE_STATUSES, Belief
 
@@ -139,8 +144,8 @@ CREATE TABLE IF NOT EXISTS questions (
 """
 
 # Words of each belief version, for finding candidate facts without reading every row.
-# Contentless: it holds only the index, keyed by beliefs.row_id, and since beliefs
-# rows are never deleted or have these columns changed, nothing is ever removed from it.
+# Contentless: it holds only the index, keyed by beliefs.row_id. Beliefs rows are never
+# deleted, and only a purge changes these columns (it replaces the row's entry here).
 FTS_SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS beliefs_fts USING fts5(
     subject, attribute, value, context, project, content='', tokenize='unicode61'
@@ -148,6 +153,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS beliefs_fts USING fts5(
 """
 FTS_INSERT = ("INSERT INTO beliefs_fts (rowid, subject, attribute, value, context, project) "
               "VALUES (?, ?, ?, ?, ?, ?)")
+# A contentless index forgets a row when told exactly what it indexed for it.
+FTS_DELETE = ("INSERT INTO beliefs_fts (beliefs_fts, rowid, subject, attribute, value, context, "
+              "project) VALUES ('delete', ?, ?, ?, ?, ?, ?)")
+
+
+def _scrub_json(obj, scrub: Callable[[str], str]):
+    """``obj`` with ``scrub`` applied to every string in it."""
+    if isinstance(obj, str):
+        return scrub(obj)
+    if isinstance(obj, list):
+        return [_scrub_json(x, scrub) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _scrub_json(v, scrub) for k, v in obj.items()}
+    return obj
 
 
 def _fts_fields(r) -> tuple:
@@ -501,6 +520,84 @@ class Store:
             d["belief_ids"] = json.loads(d["belief_ids"])
             out.append(d)
         return out
+
+    # -- purge ---------------------------------------------------------------
+    def overwrite_values(self, rows: Iterable[Belief], marker: str, scrub: Callable[[str], str]) -> None:
+        """Replace the value of each version in ``rows`` with ``marker``, everywhere it is kept.
+
+        That is the row's value and normalised value, its entry in the full-text
+        index, and the quotes of its sources; ``scrub`` cleans the rest of its text.
+        Space the old text took is zeroed when SQLite frees it (``secure_delete``).
+        """
+        self.conn.execute("PRAGMA secure_delete = ON")
+        for r in rows:
+            row = {"row_id": r.row_id, "subject_norm": r.subject_norm,
+                   "attribute_norm": r.attribute_norm, "value_norm": r.value_norm, "context": r.context}
+            sources = [{**x, "quote": marker} if x.get("quote") else x for x in r.sources]
+            self.conn.execute(
+                "UPDATE beliefs SET value = ?, value_norm = ?, sources = ?, reason = ? WHERE row_id = ?",
+                (marker, marker, json.dumps(_scrub_json(sources, scrub)), scrub(r.reason), r.row_id))
+            if self.fts:
+                self.conn.execute(FTS_DELETE, _fts_fields(row))
+                self.conn.execute(FTS_INSERT, _fts_fields({**row, "value_norm": marker}))
+
+    def scrub_text(self, scrub: Callable[[str], str], observation_ids: set[int], marker: str) -> None:
+        """Run ``scrub`` over every free-text column that can mention a value.
+
+        Reasons and quotes of every belief version, observation payloads and
+        reasons, link reasons, and questions. The observations in
+        ``observation_ids`` told the purged value itself, so their value and
+        quote are replaced whole.
+        """
+        for r in self.conn.execute("SELECT row_id, reason, sources FROM beliefs").fetchall():
+            reason, sources = scrub(r["reason"]), json.dumps(_scrub_json(json.loads(r["sources"]), scrub))
+            if (reason, sources) != (r["reason"], r["sources"]):
+                self.conn.execute("UPDATE beliefs SET reason = ?, sources = ? WHERE row_id = ?",
+                                  (reason, sources, r["row_id"]))
+        for r in self.conn.execute("SELECT id, payload, reason FROM observations").fetchall():
+            payload = json.loads(r["payload"])
+            if r["id"] in observation_ids:
+                payload.update({k: marker for k in ("value", "quote") if payload.get(k)})
+            payload = json.dumps(_scrub_json(payload, scrub))
+            reason = scrub(r["reason"]) if r["reason"] else r["reason"]
+            if (payload, reason) != (r["payload"], r["reason"]):
+                self.conn.execute("UPDATE observations SET payload = ?, reason = ? WHERE id = ?",
+                                  (payload, reason, r["id"]))
+        for table, key, cols in (("links", "id", ("reason",)),
+                                 ("questions", "id", ("question", "resolution"))):
+            for r in self.conn.execute(f"SELECT {key}, {', '.join(cols)} FROM {table}").fetchall():
+                new = [scrub(r[c]) if r[c] else r[c] for c in cols]
+                if new != [r[c] for c in cols]:
+                    sets = ", ".join(f"{c} = ?" for c in cols)
+                    self.conn.execute(f"UPDATE {table} SET {sets} WHERE {key} = ?", (*new, r[key]))
+
+    def observations_about(self, belief_ids: Iterable[str]) -> set[int]:
+        ids = list(belief_ids)
+        if not ids:
+            return set()
+        rows = self.conn.execute(
+            f"SELECT id FROM observations WHERE belief_id IN ({','.join('?' * len(ids))})", ids)
+        return {r[0] for r in rows}
+
+    def forget_embeddings(self, texts: Iterable[str]) -> None:
+        """Drop cached embeddings of descriptions that mention any of ``texts``."""
+        for t in texts:
+            self.conn.execute("DELETE FROM embeddings WHERE instr(text, ?) > 0", (t,))
+
+    def compact(self) -> bool:
+        """Leave no old copy of overwritten text in the database files, after a purge.
+
+        The full-text index is merged, so entries it was told to forget are dropped,
+        the database is rebuilt without free pages, and the write-ahead log is
+        emptied. Returns False when another connection holds the log open, so it
+        could not be emptied yet; SQLite empties it once that connection closes.
+        """
+        if self.fts:
+            self.conn.execute("INSERT INTO beliefs_fts (beliefs_fts) VALUES ('optimize')")
+            self.conn.commit()
+        self.conn.execute("VACUUM")
+        busy = self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        return not busy or busy[0] == 0
 
     def commit(self) -> None:
         self.conn.commit()
