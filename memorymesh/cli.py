@@ -2,6 +2,7 @@
 
     memorymesh ui          write the personal memory as a web page and open it
     memorymesh demo        the same for the demo story, which never touches your memory
+    memorymesh review      go through what waits for you: aliases, disputes, stale and old facts
     memorymesh mcp         MCP server over stdio, for Claude Code and other agents
     memorymesh install     set up Claude Code to use the personal memory in every project
     memorymesh uninstall   undo what install set up (the memory itself is kept)
@@ -49,6 +50,23 @@ def cmd_demo(args) -> int:
     return 0
 
 
+def cmd_review(args) -> int:
+    from . import review
+    from .memory import MemoryMesh
+    db = args.db or paths.personal_db()
+    if db != ":memory:" and not Path(db).exists():
+        print("Nothing to review: nothing has been remembered yet.")
+        return 0
+    project = None if args.all else (args.project if args.project is not None
+                                     else paths.detect_project())
+    memory = MemoryMesh(db)
+    try:
+        review.run(memory, project, args.days, list_only=args.list)
+    finally:
+        memory.store.conn.close()
+    return 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import main
     main()
@@ -88,6 +106,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     for s in (ui, demo):
         s.add_argument("--no-open", action="store_true", help="only write the page; don't open a browser")
+
+    from .memory import REVIEW_AFTER_DAYS
+    review = sub.add_parser(
+        "review", help="go through what waits for you: aliases, disputes, stale and old facts",
+        description="Gathers what the memory needs a person for into one list and asks about each "
+                    "item in turn: attributes that may be two names for one thing or hold several "
+                    "values, open questions (oldest first), stale facts, and facts nobody has "
+                    "confirmed in a while. Nothing changes without your answer; Enter skips an "
+                    "item and q stops. Covers the current project and global facts.")
+    review.add_argument("--list", action="store_true", help="only print the list; ask nothing")
+    review.add_argument("--project", help="review this project instead of the current folder's")
+    review.add_argument("--all", action="store_true", help="review every project")
+    review.add_argument("--days", type=float, default=REVIEW_AFTER_DAYS,
+                        help=f"raise facts unconfirmed for this many days (default {REVIEW_AFTER_DAYS})")
+    review.add_argument("--db", help="database file (default: ~/.memorymesh/memory.db)")
+    review.set_defaults(func=cmd_review)
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (Claude Code starts this)")
     mcp.set_defaults(func=cmd_mcp)
