@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+
+### Features
+
+* **hook:** suggest storing lasting facts from Bash output ([66fe8fb](https://github.com/rasagyavatsal/MemoryMesh/commit/66fe8fb3f19899e03c4d9512be48dcdfeafd5174))
+* **install:** add the tool-output hook for Bash commands ([d752526](https://github.com/rasagyavatsal/MemoryMesh/commit/d752526345a4286c92322184feaef8449dc42e27)), closes [#22](https://github.com/rasagyavatsal/MemoryMesh/issues/22)
+
+
+### Documentation
+
+* describe the hook that suggests facts from command output ([ed5c752](https://github.com/rasagyavatsal/MemoryMesh/commit/ed5c7521d3f6f8cff3d49c97d702f43ef6e853ea))
+
 ## [0.3.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.2.0...v0.3.0) (2026-12-04)
 
 
