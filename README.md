@@ -1,41 +1,45 @@
 # MemoryMesh
 
-Conflict-aware long-term memory for AI agents, built for SNH'26 (AI track, problem SNH-AI-03).
+A personal, conflict-aware long-term memory for AI agents, built for SNH'26 (AI track, problem SNH-AI-03).
 
-Most agent memories just store facts and look them up later. Real information goes stale, contradicts itself and repeats, so MemoryMesh decides what each new fact does to what it already knows. A new fact can replace an old one, refine it, live alongside it in a different context, back it up, or be rejected. When two equally trusted sources disagree, MemoryMesh asks a person instead of guessing.
+MemoryMesh is one memory that follows you across all your projects. Claude Code stores what it learns there, such as how your laptop is set up, a client's database region or which port a project's API uses, and looks it up again in your next session, in any project. Real information goes stale, contradicts itself and repeats, so MemoryMesh decides what each new fact does to what it already knows. A new fact can replace an old one, refine it, live alongside it in a different context, back it up, or be rejected. When two equally trusted sources disagree, MemoryMesh asks you instead of guessing.
 
-Every fact keeps two timelines: when it was true in the world, and when the agent believed it. That lets you ask both "what was true on 1 July?" and "what did the agent think on 1 July?", which differ whenever news arrives late. Here is the problem statement's example:
+Every fact keeps two timelines: when it was true in the world, and when the agent believed it. That lets you ask both "what was true on 1 July?" and "what did the agent think on 1 July?", which differ whenever news arrives late. For example:
 
 ```text
-2026-06-01  cmdb        server-a python_version = 3.10    → added
-2026-07-14  deploy-log  server-a python_version = 3.12    → replaces 3.10, which is kept as history
-            (the log says the upgrade happened on 2026-07-12)
+2026-06-01  terminal  laptop python_version = 3.11    → added
+2026-07-14  terminal  laptop python_version = 3.12    → replaces 3.11, which is kept as history
+            (brew says 3.12 was installed on 2026-07-12)
 
-current                         → 3.12
-true on 2026-07-01              → 3.10
-believed on 2026-07-13          → 3.10   (the deploy log hadn't arrived yet)
+current                          → 3.12
+true on 2026-07-01               → 3.11
+believed on 2026-07-13           → 3.11   (the terminal output hadn't been seen yet)
 true on 2026-07-13, as known now → 3.12
 ```
 
-The upgrade also marks two facts about billing-worker as stale, because they depended on server-a's Python version.
+The upgrade also marks "recipes-app tests pass on my laptop" as stale, because that fact depended on the laptop's Python version.
 
 ## Running it
 
-```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+You need Python 3.11 or newer, and Claude Code if you want an agent to use the memory. Nothing needs an API key or a server.
 
-uvicorn memorymesh.api:app --port 8000   # web UI at http://127.0.0.1:8000, API docs at /docs
-python demo/load_demo.py                 # replay the demo in the terminal
-python eval/run_eval.py                  # compare against two simpler memories
-pytest -q                                # run the tests
+```bash
+git clone https://github.com/rasagyavatsal/MemoryMesh.git && cd MemoryMesh
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
 ```
 
-None of this needs an API key. To turn free-text notes into facts with Claude, set `ANTHROPIC_API_KEY` before starting the server. To let recall find facts by meaning as well as by keyword, set `MEMORYMESH_EMBEDDINGS` to `voyage` (with `VOYAGE_API_KEY`) or to `local` (with sentence-transformers installed); `memorymesh/embeddings.py` explains the options. On first start the server creates `memorymesh.db` and loads the demo notes, and the Reset demo button reloads them.
+To see what it does before connecting anything, run `memorymesh demo`. It opens the web UI at http://127.0.0.1:8766 on a fictional summer in the life of Maya, a freelance developer, kept in a demo database of its own (`~/.memorymesh/demo.db`) so it never mixes with your memory. The walkthrough is below under "The demo".
+
+To connect Claude Code, run `memorymesh install`. It lists every change it will make and asks before making them: it registers the `memorymesh` MCP server for all your projects with `claude mcp add --scope user`, adds a short MemoryMesh section to your user-level `~/.claude/CLAUDE.md`, adds a SessionStart hook that shows Claude the open questions and stale facts for the project you start in, and installs a `/remember` skill. Add `--desktop` to set up Claude Desktop too, or `--dry-run` to only see the list. Running it again changes nothing, and `memorymesh uninstall` removes exactly what it added while keeping your memory.
+
+Then use Claude Code as usual, in any project. Claude looks things up before relying on earlier work and stores durable facts as it learns them. To hand it a note yourself, paste it after `/remember`, for example `/remember Elena says the shop database moved to eu-central-1 on 1 August`. Your own Claude session reads the note and fills in who said it, when it became true and whether it reports a change or a correction, so there is no extra model or key. Run `memorymesh ui` to browse your memory at http://127.0.0.1:8765. It lives in `~/.memorymesh/memory.db`; set `MEMORYMESH_DB` to keep it elsewhere.
+
+For development, `pytest -q` runs the tests and `python eval/run_eval.py` the evaluation. `pip install -r requirements.txt` still installs everything without the `memorymesh` command. Two optional extras need keys: setting `ANTHROPIC_API_KEY` lets the web UI turn free text into facts with Claude, and setting `MEMORYMESH_EMBEDDINGS` to `voyage` or `local` lets recall find facts by meaning as well as by keyword, as `memorymesh/embeddings.py` explains.
 
 ## How it decides
 
-Facts are grouped by subject, attribute and context, such as server-a's Python version in prod. Conflicts only happen within one group, so a staging value and a prod value simply live side by side. An attribute can also be marked as holding several values at once, like the services a server runs, and then a new value joins the others instead of conflicting with them, while a retraction or an end date removes just one.
+Facts are grouped by subject, attribute and context, such as the shop's deploy branch in staging. Conflicts only happen within one group, so a staging value and a prod value simply live side by side. An attribute can also be marked as holding several values at once, like the services a server runs, and then a new value joins the others instead of conflicting with them, while a retraction or an end date removes just one.
 
 When a new fact disagrees with an existing one, the key question is whether the world changed or someone is wrong. MemoryMesh treats it as a change only when there's evidence: the source gives a date, the source says the value changed, or the old fact is stale. A change keeps the old value as history, unless the source claiming it is much less trusted, in which case it opens a question. Otherwise, or when the source says the old value was wrong, trust decides: a much more trusted source corrects the old value and marks it rejected, a much less trusted one is rejected itself, and two sources of similar trust open a question. "Much more trusted" means a confidence gap of at least 0.25. When nobody has confirmed the old fact in 14 days and the source doesn't say which it is, MemoryMesh asks whether the value changed or was wrong, unless the new source is much more trusted.
 
@@ -43,7 +47,9 @@ A dispute settles when a person answers the question, when a much more trusted s
 
 Conflicts are decided by fixed rules rather than an LLM, so decisions are predictable, explainable, testable and free to run. A language model only reads: it turns free text into candidate facts and says what the wording implies, such as whether a note reports a change or a correction, and the rules treat that as evidence like a stated date. It never changes memory directly.
 
-The rules live in `memorymesh/engine.py`, which is the best place to start reading. `memory.py` applies each decision and answers queries, `store.py` holds the SQLite tables, `normalize.py` makes "Server A" match "server_a", `extract.py` is the optional Claude step, and `embeddings.py` the optional recall by meaning. The web UI is a single page in `memorymesh/static/index.html`.
+One memory spans all your projects, so a fact about a project also carries the project's name, taken from the git repository or folder Claude is working in. "api" in your side project and "api" in a client's project are then two different things and never conflict. Facts about you, like your timezone, your laptop or the package manager you prefer, belong to no project and are seen everywhere. Answers, searches and open questions look at the current project first and then at these global facts. The project is part of the group a fact belongs to, so the conflict rules themselves don't change.
+
+The rules live in `memorymesh/engine.py`, which is the best place to start reading. `memory.py` applies each decision and answers queries, `store.py` holds the SQLite tables, `normalize.py` makes "Server A" match "server_a", `extract.py` is the optional Claude step, and `embeddings.py` the optional recall by meaning. The `memorymesh` command is in `cli.py`, with the Claude Code setup in `install.py` and the session hook in `hook.py`. The web UI is a single page in `memorymesh/static/index.html`.
 
 ## Evaluation
 
@@ -63,9 +69,9 @@ The individual ideas are older than LLM agents. Bitemporal databases like XTDB k
 
 ## The demo
 
-`demo/team_notes.json` holds notes from a fictional payments team, written between June and September 2026 by eight sources ranging from the CMDB (most trusted) to unreviewed wiki drafts (least trusted). It includes a Python upgrade that makes dependent facts stale, a wiki draft corrected by the CMDB, a deadline two people disagree on until the runbook settles it, prod and staging values that both hold, a retracted claim, a hedged guess that gets rejected, and one dispute left open to answer live.
+`demo/maya_notes.json` follows Maya, a fictional freelance developer, from June to September 2026. She has two client projects, a web shop (`client-shop`) and a logistics API (`client-api`), and a side project (`recipes-app`). Her notes come from sources she trusts to different degrees: her own terminal most, then official docs, the clients' contract and emails, herself, a fellow freelancer on chat, and blog posts least. Along the way her laptop moves to Python 3.12, the shop's database moves region before she hears about it, three blog posts copy one claim that the docs then correct, the client corrects a typo in the deadline, she changes her mind about hosting, and her home server stops running redis. Every name and event in it is made up.
 
-To walk through it in the UI, press Replay and watch the graph fill in. Click server-a's Python version to see its two timelines, then drag the time slider back to early July to see what the agent believed then. Click billing-worker's release status to see a fact gone stale. Answer the open Gold vs Silver support question. Finally, ask about payments-db's port on 10 June 2026 using both "True on date" and "Believed at" to see the difference between a correction and a change.
+Run `memorymesh demo`, press Replay and watch the graph fill in. Click the laptop's Python version to see its two timelines, then drag the slider back to early July to see what was believed then. The recipes-app fact that its tests pass on the laptop has gone stale, because it depended on that version. Ask for the shop database's region on 5 August in the client-shop project with both "True on date" and "Believed at": it had already moved, but Maya didn't know yet. Ask for the api port in recipes-app and then in client-api, which give different answers without any conflict. The taskweave fact shows the docs correcting three blog posts that count as one source, because they all repeat the same release notes. Finally, answer the open question about the shop's launch date, where the client's project manager and CTO disagree. Reset demo replays the story; it only ever touches the demo database. `python demo/load_demo.py` tells the same story in the terminal.
 
 ## Using it from code
 
@@ -75,30 +81,33 @@ The HTTP API is documented at `/docs` when the server is running. From Python:
 from memorymesh import MemoryMesh
 
 m = MemoryMesh("memory.db")
-m.set_trust("cmdb", 0.95)
-m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.12",
-          "source": "cmdb", "learned_at": "2026-07-14", "valid_from": "2026-07-12"})
-m.current("server-a", "python_version")
-m.believed_at("server-a", "python_version", "2026-07-13")
+m.set_trust("terminal", 0.95)
+m.ingest({"subject": "laptop", "attribute": "python_version", "value": "3.12",
+          "source": "terminal", "learned_at": "2026-07-14", "valid_from": "2026-07-12"})
+m.ingest({"subject": "api", "attribute": "port", "value": "8000", "project": "recipes-app",
+          "source": "terminal"})
+m.current("laptop", "python_version")
+m.believed_at("laptop", "python_version", "2026-07-13")
+m.current("api", "port", project="recipes-app")
 ```
 
 ## Using it from an agent
 
-MemoryMesh also runs as an MCP server, so Claude Code, Claude Desktop or any other MCP client can use it as memory. The repo's `.mcp.json` registers it for Claude Code: install the requirements, open Claude Code in this folder and approve the `memorymesh` server. Other clients can run `python -m memorymesh.mcp_server` over stdio.
+`memorymesh install` sets up Claude Code, and `memorymesh mcp` runs the same MCP server over stdio for any other client. The server learns which project it is in from Claude Code, and every tool also accepts a `project`. This repository's own `.mcp.json` points Claude Code at a demo memory in the repo instead, which is handy while working on MemoryMesh itself.
 
-The agent's facts go through the same rules as everything else, and its own model does the reading the rules can't. When a fact contradicts an earlier one, the agent says whether the source reported a change or a correction, or that it can't tell, in which case the memory asks you. It says where a source got a claim it is passing on, so five pages copying one org chart count as one source, and it marks an attribute as holding several values the first time it stores one. None of this needs an API key, because the model is whichever one the agent already runs. The rules still decide every conflict, and when equally trusted sources disagree the agent gets a question to ask you instead of a value.
+The agent's facts go through the same rules as everything else, and its own model does the reading the rules can't. When a fact contradicts an earlier one, the agent says whether the source reported a change or a correction, or that it can't tell, in which case the memory asks you. It says where a source got a claim it is passing on, so three blog posts copying one set of release notes count as one source, and it marks an attribute as holding several values the first time it stores one. None of this needs an API key, because the model is whichever one the agent already runs. The rules still decide every conflict, and when equally trusted sources disagree the agent gets a question to ask you instead of a value.
 
-When the agent stores a fact under an attribute the subject has never had, and the name resembles one it already has (like "interpreter" with the value "Python 3.12" next to "python_version"), the result points out the likely match. The agent asks you, and adds an alias only if you agree; marking an existing attribute as multi-valued works the same way. The facts under both names are then compared by the same rules as any new fact, so an upgrade stored under the new name replaces the old value rather than opening a question. The server reads the same `MEMORYMESH_DB` as the web UI, so the UI shows what the agent wrote. The tools are described in `memorymesh/mcp_server.py`.
+When the agent stores a fact under an attribute the subject has never had, and the name resembles one it already has (like "interpreter" with the value "Python 3.12" next to "python_version"), the result points out the likely match. The agent asks you, and adds an alias only if you agree; marking an existing attribute as multi-valued works the same way. The facts under both names are then compared by the same rules as any new fact, so an upgrade stored under the new name replaces the old value rather than opening a question. The web UI reads the same database, so `memorymesh ui` shows what the agent wrote. The tools are described in `memorymesh/mcp_server.py`.
 
 ## Scaling
 
-Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is enough for one agent or team, and the storage layer is plain SQL that could move to Postgres for heavier use. Recall is keyword search by default. With embeddings turned on it also ranks facts by meaning, embedding each fact's description once and caching it, but it compares the query with every fact, and the UI loads the whole graph at once. Both work for thousands of facts but would need an index and paging beyond that.
+Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is plenty for one person's memory, and the storage layer is plain SQL that could move to Postgres for heavier use. A shared memory for a team, where several people's agents write to one server, is future work tracked in [issue #17](https://github.com/rasagyavatsal/MemoryMesh/issues/17); it was left out so that MemoryMesh installs and runs locally with no hosting. Recall is keyword search by default. With embeddings turned on it also ranks facts by meaning, embedding each fact's description once and caching it, but it compares the query with every fact, and the UI loads the whole graph at once. Both work for thousands of facts but would need an index and paging beyond that.
 
 ## Third-party tools and AI use
 
 MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
-The code was written with help from Claude Code. The demo notes and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
+The code was written with help from Claude Code. The demo story and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 
 ## License
 
