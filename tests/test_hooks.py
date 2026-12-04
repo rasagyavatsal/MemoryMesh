@@ -70,6 +70,55 @@ def test_with_no_memory_yet_only_the_reminder_is_shown(db, tmp_path):
     assert not (tmp_path / "missing.db").exists()
 
 
+# ------------------------------------------------------------- when a session starts
+
+def start(db, cwd):
+    return hook.session_start(json.dumps({"cwd": cwd, "source": "startup"}), db=db)
+
+
+def test_a_session_starts_with_a_profile_of_the_project_and_global_facts(db):
+    path, repo = db
+    text = start(path, repo)
+    profile = text.split("Open questions")[0].splitlines()
+    assert profile[0] == "MemoryMesh, the user's personal memory (project 'client-shop' and global facts):"
+    assert set(profile[2:5]) == {"- [client-shop] shop-db.port (staging) = 5433",
+                                 "- [client-shop] shop-db.database_name (staging) = shop_staging",
+                                 "- [client-shop] shop-db.user (staging) = maya"}
+    assert profile[5:] == ["- laptop.python_version = 3.12"]
+    assert "3000" not in text  # another project's facts are never shown
+
+
+def test_the_profile_leaves_out_what_the_questions_already_show(db):
+    path, repo = db
+    text = start(path, repo)
+    assert "launch_date of shop" in text  # the open question
+    assert "shop.launch_date" not in text and "disputed" not in text
+
+
+def test_the_profile_is_capped_at_a_handful_of_lines(db):
+    path, repo = db
+    m = MemoryMesh(path)
+    for i in range(20):
+        m.ingest({"subject": f"svc-{i}", "attribute": "port", "value": str(9000 + i),
+                  "project": "client-shop", "source": "pm", "learned_at": "2026-08-02"})
+    m.store.conn.close()
+    facts = [x for x in start(path, repo).split("Open questions")[0].splitlines() if x.startswith("- ")]
+    assert len(facts) == 6 and facts[-1] == "- laptop.python_version = 3.12"
+
+
+def test_an_empty_memory_or_a_broken_profile_never_spoils_the_start(db, tmp_path, monkeypatch):
+    path, repo = db
+    empty = str(tmp_path / "empty.db")
+    MemoryMesh(empty).store.conn.close()
+    assert start(empty, repo) == ""
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(MemoryMesh, "profile", broken)
+    text = start(path, repo)
+    assert "launch_date of shop" in text and "shop-db" not in text
+
+
 # ------------------------------------------------------------- after a Bash command
 
 def ran(db, cwd, command, stdout="", stderr="", **response):

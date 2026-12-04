@@ -5,9 +5,12 @@ never fails the session: a broken memory only means the hook stays quiet.
 
 ``memorymesh hook session-start`` runs when a session starts. It first checks
 the files that facts were read from (``MemoryMesh.check_files``) and marks the
-facts stale whose file has changed, then prints the open questions and stale
-facts for the session's project and the person's global facts. Claude Code
-adds what it prints to the session's context.
+facts stale whose file has changed. Then, for the session's project and the
+person's global facts, it prints a short profile of the facts most likely to
+matter (``MemoryMesh.profile``: the latest confirmed, a handful at most),
+followed by the open questions and stale facts, which the profile leaves out
+so nothing is listed twice. Claude Code adds what it prints to the session's
+context, so a session starts out knowing the basics without being asked.
 
 ``memorymesh hook prompt`` runs on every message the user sends. It looks up
 facts whose names, contexts or values the message mentions, in the current
@@ -50,10 +53,22 @@ REMINDER = ("MemoryMesh: if this message or your work on it brings lasting facts
 def session_start_text(memory: MemoryMesh, project: str) -> str:
     seen = memory.attention(project)
     questions, stale = seen["questions"], seen["stale"]
-    if not questions and not stale:
+    try:
+        # Stale and disputed facts are left out: the lists below already show them.
+        profile = memory.profile(project, flagged=False)
+    except Exception:  # without a profile the questions and stale facts still matter
+        profile = []
+    if not profile and not questions and not stale:
         return ""
     where = f"project '{project}' and global facts" if project else "global facts"
-    lines = [f"MemoryMesh, the user's personal memory, needs attention ({where}):"]
+    lines = [f"MemoryMesh, the user's personal memory ({where}):"]
+    if profile:
+        lines.append("Facts most likely to matter here, latest confirmed first (use them rather than "
+                     "asking again, and recall for more):")
+        for p in profile:
+            values = [p["value"]] if p["value"] is not None else p.get("values", [])
+            lines.append(fact_line(p["project"], p["subject"], p["attribute"], p["context"] or "",
+                                   values, p["status"]))
     if questions:
         lines.append("Open questions (tell the user when relevant; only they can answer, "
                      "with resolve_question):")

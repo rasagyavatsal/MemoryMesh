@@ -83,10 +83,11 @@ def test_the_session_start_hook_checks_the_files(repo, tmp_path):
     read_port(m, repo)
     m.store.conn.close()
     event = json.dumps({"cwd": str(repo), "source": "startup"})
-    assert hook.session_start(event, db=db) == ""
+    assert "Stale" not in hook.session_start(event, db=db)
     (repo / "docker-compose.yml").write_text("changed")
     text = hook.session_start(event, db=db)
     assert "shop-db.port = 5432" in text and "docker-compose.yml, which has changed since" in text
+    assert text.count("shop-db.port") == 1  # listed as stale, so not in the profile too
 
 
 def test_remember_over_mcp_takes_a_path_relative_to_the_project_folder(repo):
