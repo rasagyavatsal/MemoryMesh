@@ -88,6 +88,19 @@ def test_judge_dispute_opens_a_question_and_unknown_beliefs_are_ignored():
     assert ans["status"] == "disputed" and set(ans["values"]) == {"3.10", "3.11"}
 
 
+def test_judge_is_told_the_attribute_freshness_window():
+    fake = FakeClaude(decision(new_belief={"status": "current", "valid_from": None, "valid_to": None}),
+                      decision(new_belief={"status": "current", "valid_from": None, "valid_to": None}))
+    m = MemoryMesh(decider=ClaudeJudge(runner=fake))
+    m.set_freshness("python_version", 3)
+    first_fact(m)
+    m.ingest({"subject": "server-a", "attribute": "os", "value": "Ubuntu", "source": "cmdb",
+              "learned_at": "2026-06-02"})
+    windows = [p["observation"]["attribute_freshness_days"] for p in fake.prompts]
+    assert windows == [3, 14]
+    assert "attribute_freshness_days" in fake.args[fake.args.index("--system-prompt") + 1]
+
+
 def test_judge_errors_are_reported():
     fake = lambda args, prompt: json.dumps({"is_error": True, "result": "not signed in"})
     m = MemoryMesh(decider=ClaudeJudge(runner=fake))
