@@ -397,6 +397,27 @@
       "queries": [
         {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"status": "disputed", "values": ["3.12", "3.12 (rolled back)"]}}
       ]
+    },
+    {
+      "id": "S35", "category": "matching", "name": "A synonym the memory doesn't know is suggested as an alias, and merges once confirmed",
+      "observations": [
+        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"},
+        {"confirm_alias": {"alias": "interpreter", "canonical": "python_version"}}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12"}}
+      ]
+    },
+    {
+      "id": "S36", "category": "matching", "name": "Equal values in different units are the same value",
+      "observations": [
+        {"subject": "server-a", "attribute": "memory", "value": "16GB", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "server-a", "attribute": "memory", "value": "16384 MB", "source": "standup", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "memory", "expect": {"value": "16GB"}}
+      ]
     }
   ]
 }

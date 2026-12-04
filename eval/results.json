@@ -4,29 +4,29 @@
     "Latest-write-wins",
     "Append-only"
   ],
-  "n_scenarios": 34,
-  "n_queries": 55,
+  "n_scenarios": 36,
+  "n_queries": 57,
   "totals": {
     "MemoryMesh": {
-      "correct": 55,
-      "total": 55,
+      "correct": 57,
+      "total": 57,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 26,
-      "total": 55,
-      "accuracy": 0.473
+      "correct": 27,
+      "total": 57,
+      "accuracy": 0.474
     },
     "Append-only": {
-      "correct": 10,
-      "total": 55,
-      "accuracy": 0.182
+      "correct": 11,
+      "total": 57,
+      "accuracy": 0.193
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 34,
-    "Latest-write-wins": 10,
-    "Append-only": 4
+    "MemoryMesh": 36,
+    "Latest-write-wins": 11,
+    "Append-only": 5
   },
   "by_category": {
     "basic": {
@@ -195,6 +195,20 @@
       "Append-only": {
         "correct": 2,
         "total": 3
+      }
+    },
+    "matching": {
+      "MemoryMesh": {
+        "correct": 2,
+        "total": 2
+      },
+      "Latest-write-wins": {
+        "correct": 1,
+        "total": 2
+      },
+      "Append-only": {
+        "correct": 1,
+        "total": 2
       }
     }
   },
@@ -2888,6 +2902,102 @@
         [
           "3 12",
           "3 12 rolled back"
+        ]
+      ]
+    },
+    {
+      "scenario": "S35",
+      "name": "A synonym the memory doesn't know is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3 12"
+        ]
+      ]
+    },
+    {
+      "scenario": "S35",
+      "name": "A synonym the memory doesn't know is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3.12', got '3.10' (values ['3.10'])",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
+    },
+    {
+      "scenario": "S35",
+      "name": "A synonym the memory doesn't know is suggested as an alias, and merges once confirmed",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3.12', got '3.10' (values ['3.10'])",
+      "answer": [
+        "current",
+        [
+          "3 10"
+        ]
+      ]
+    },
+    {
+      "scenario": "S36",
+      "name": "Equal values in different units are the same value",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16 gb"
+        ]
+      ]
+    },
+    {
+      "scenario": "S36",
+      "name": "Equal values in different units are the same value",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16 gb"
+        ]
+      ]
+    },
+    {
+      "scenario": "S36",
+      "name": "Equal values in different units are the same value",
+      "category": "matching",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16 gb"
         ]
       ]
     }

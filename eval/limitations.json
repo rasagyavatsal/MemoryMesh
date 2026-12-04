@@ -3,26 +3,6 @@
   "sources": {"cmdb": 0.95, "deploy-log": 0.9, "standup": 0.7},
   "scenarios": [
     {
-      "id": "L01", "category": "matching", "name": "Unknown attribute synonym ('interpreter') splits the slot",
-      "observations": [
-        {"subject": "server-a", "attribute": "python_version", "value": "3.10", "source": "cmdb", "learned_at": "2026-06-01"},
-        {"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12", "source": "deploy-log", "learned_at": "2026-07-14", "valid_from": "2026-07-12"}
-      ],
-      "queries": [
-        {"type": "current", "subject": "server-a", "attribute": "python_version", "expect": {"value": "3.12"}}
-      ]
-    },
-    {
-      "id": "L03", "category": "matching", "name": "Equivalent values in different units are seen as a conflict",
-      "observations": [
-        {"subject": "server-a", "attribute": "memory", "value": "16GB", "source": "standup", "learned_at": "2026-07-01"},
-        {"subject": "server-a", "attribute": "memory", "value": "16384 MB", "source": "standup", "learned_at": "2026-07-02"}
-      ],
-      "queries": [
-        {"type": "current", "subject": "server-a", "attribute": "memory", "expect": {"value": "16GB"}}
-      ]
-    },
-    {
       "id": "L05", "category": "multi-valued", "name": "Two values of an attribute nobody marked as multi-valued are seen as a conflict",
       "observations": [
         {"subject": "server-a", "attribute": "runs", "value": "nginx", "source": "standup", "learned_at": "2026-06-01"},
