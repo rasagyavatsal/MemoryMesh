@@ -126,6 +126,7 @@ class Observation:
     certainty: float = 1.0                  # the source's own hedging ("I think..." -> 0.6)
     op: str = "assert"                      # "assert" or "retract"
     quote: str = ""                         # original text, for provenance
+    kind: str = ""                          # "change", "correction" or "" when the source doesn't say
     depends_on: list[SlotRef] = field(default_factory=list)
 
     # Filled in by the memory before the engine sees the observation:
@@ -157,6 +158,7 @@ class Observation:
             certainty=float(d.get("certainty", 1.0)),
             op=d.get("op", "assert"),
             quote=d.get("quote", ""),
+            kind=d.get("kind") or "",
             depends_on=deps,
         )
 

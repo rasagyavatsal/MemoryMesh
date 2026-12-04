@@ -1,26 +1,26 @@
 {
-  "n_scenarios": 28,
-  "n_queries": 46,
+  "n_scenarios": 30,
+  "n_queries": 49,
   "totals": {
     "MemoryMesh": {
-      "correct": 46,
-      "total": 46,
+      "correct": 49,
+      "total": 49,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 24,
-      "total": 46,
-      "accuracy": 0.522
+      "correct": 26,
+      "total": 49,
+      "accuracy": 0.531
     },
     "Append-only": {
       "correct": 8,
-      "total": 46,
-      "accuracy": 0.174
+      "total": 49,
+      "accuracy": 0.163
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 28,
-    "Latest-write-wins": 9,
+    "MemoryMesh": 30,
+    "Latest-write-wins": 10,
     "Append-only": 4
   },
   "by_category": {
@@ -148,6 +148,20 @@
       "Append-only": {
         "correct": 1,
         "total": 6
+      }
+    },
+    "change-vs-correction": {
+      "MemoryMesh": {
+        "correct": 3,
+        "total": 3
+      },
+      "Latest-write-wins": {
+        "correct": 2,
+        "total": 3
+      },
+      "Append-only": {
+        "correct": 0,
+        "total": 3
       }
     }
   },
@@ -964,7 +978,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 0,
       "type": "current",
@@ -974,7 +988,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 1,
       "type": "as_of",
@@ -984,7 +998,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 0,
       "type": "current",
@@ -994,7 +1008,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 1,
       "type": "as_of",
@@ -1004,7 +1018,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 0,
       "type": "current",
@@ -1014,7 +1028,7 @@
     },
     {
       "scenario": "S18",
-      "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "name": "A source saying the value changed replaces it and keeps the old one as history",
       "category": "temporal",
       "query": 1,
       "type": "as_of",
@@ -1531,6 +1545,96 @@
       "system": "Append-only",
       "ok": false,
       "why": "expected value '16', got None (values ['15', '16'])"
+    },
+    {
+      "scenario": "S29",
+      "name": "Undated contradiction of an old fact asks whether it changed or was wrong",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S29",
+      "name": "Undated contradiction of an old fact asks whether it changed or was wrong",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S29",
+      "name": "Undated contradiction of an old fact asks whether it changed or was wrong",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected status 'disputed', got 'current'"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '5433', got None (values ['5432', '5433'])"
+    },
+    {
+      "scenario": "S30",
+      "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '5433', got None (values ['5432', '5433'])"
     }
   ]
 }

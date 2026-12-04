@@ -18,10 +18,10 @@ def belief(value, status=Status.CURRENT, conf=0.9, context="", valid_from="2026-
 
 
 def obs(value, trust=0.9, learned="2026-06-03T00:00:00", valid_from=None, valid_to=None,
-        context="", op="assert", certainty=1.0, source="other"):
+        context="", op="assert", certainty=1.0, source="other", kind=""):
     o = Observation(subject="server-a", attribute="python_version", value=value, source=source,
                     learned_at=learned, valid_from=valid_from or learned, valid_to=valid_to,
-                    context=context, op=op, certainty=certainty)
+                    context=context, op=op, certainty=certainty, kind=kind)
     o.subject_norm, o.attribute_norm = "server-a", "python_version"
     o.value_norm = normalize_value(value, "python_version") if value else ""
     o.trust = trust
@@ -93,12 +93,33 @@ def test_weak_source_claiming_change_is_disputed():
     assert d.action == Action.DISPUTE
 
 
-def test_freshness_window_turns_old_contradiction_into_change():
+def test_old_undated_contradiction_asks_whether_it_changed():
     cfg = EngineConfig(freshness_days=14)
     d = decide(obs("3.12", trust=0.7, learned="2026-09-01T00:00:00"), [belief("3.10", conf=0.7)], cfg)
+    assert d.action == Action.DISPUTE and "changed or was wrong" in d.reason
+    # A much more trusted source is taken at its word that the old value changed.
+    d2 = decide(obs("3.12", trust=0.95, learned="2026-09-01T00:00:00"), [belief("3.10", conf=0.6)], cfg)
+    assert d2.action == Action.REPLACE and d2.changes[0].status == Status.HISTORICAL
+
+
+def test_stated_change_replaces_and_keeps_history():
+    d = decide(obs("3.12", trust=0.7, kind="change"), [belief("3.10", conf=0.7)])
     assert d.action == Action.REPLACE
-    d2 = decide(obs("3.12", trust=0.7, learned="2026-06-05T00:00:00"), [belief("3.10", conf=0.7)], cfg)
+    assert d.changes[0].status == Status.HISTORICAL and "says the value changed" in d.reason
+    # A much weaker source saying so still only opens a question.
+    d2 = decide(obs("3.12", trust=0.3, kind="change"), [belief("3.10", conf=0.9)])
     assert d2.action == Action.DISPUTE
+
+
+def test_stated_correction_is_decided_by_trust_even_when_old():
+    old = "2026-09-01T00:00:00"
+    d = decide(obs("3.12", trust=0.95, learned=old, kind="correction"), [belief("3.10", conf=0.6)])
+    assert d.action == Action.REPLACE and d.changes[0].status == Status.REJECTED
+    d2 = decide(obs("3.12", trust=0.7, learned=old, kind="correction"), [belief("3.10", conf=0.7)])
+    assert d2.action == Action.DISPUTE
+    d3 = decide(obs("3.12", trust=0.7, kind="correction"),
+                [belief("3.10", conf=0.7, status=Status.STALE)])
+    assert d3.action == Action.DISPUTE
 
 
 def test_more_specific_value_modifies_same_belief():

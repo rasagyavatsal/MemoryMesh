@@ -23,18 +23,6 @@
       ]
     },
     {
-      "id": "L04", "category": "change-vs-correction", "name": "Undated contradiction after the freshness window is assumed to be a change instead of asked about",
-      "sources": {"alice": 0.7, "bob": 0.7},
-      "observations": [
-        {"subject": "payments-db", "attribute": "port", "value": "5432", "source": "alice", "learned_at": "2026-06-01"},
-        {"subject": "payments-db", "attribute": "port", "value": "5433", "source": "bob", "learned_at": "2026-07-01",
-         "quote": "payments-db listens on 5433"}
-      ],
-      "queries": [
-        {"type": "current", "subject": "payments-db", "attribute": "port", "expect": {"status": "disputed", "values": ["5432", "5433"]}}
-      ]
-    },
-    {
       "id": "L05", "category": "multi-valued", "name": "Two values of a multi-valued attribute are seen as a conflict",
       "observations": [
         {"subject": "server-a", "attribute": "runs", "value": "nginx", "source": "standup", "learned_at": "2026-06-01"},

@@ -42,6 +42,7 @@ class ExtractedFact(BaseModel):
     valid_to: Optional[str]
     certainty: float
     op: Literal["assert", "retract"]
+    kind: Literal["change", "correction", "unknown"]
     quote: str
     depends_on: list[ExtractedDependency]
 
@@ -69,6 +70,9 @@ For each fact, output one entry:
 - certainty: 1.0 for plain statements; lower for hedged ones ("I think" ~0.6, "maybe" ~0.4).
 - op: "retract" when the text withdraws or corrects an earlier claim ("ignore what I said about X",
   "that was wrong"); otherwise "assert".
+- kind: "change" when the text says the value changed ("we upgraded to", "is now", "moved to"),
+  "correction" when it says an earlier value was wrong ("actually", "that was a typo", "has always
+  been"), "unknown" when it says neither. Do not guess; "unknown" makes the memory ask.
 - quote: the shortest span of the text that supports the fact.
 - depends_on: other facts this one is only true because of (e.g. "billing-worker is compatible"
   depends on server-a's python_version). Empty list if none.

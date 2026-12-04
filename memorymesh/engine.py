@@ -16,13 +16,18 @@ Rules, in the order they are checked
 6. a more specific form of a live value      -> MODIFY
 7. live beliefs are already disputed         -> join the DISPUTE / REJECT / settle by authority
 8. a different value. Is it a *change* or a *contradiction*?
-   change if: the source states a later valid_from, or the existing belief is
-   STALE, or the existing belief has not been confirmed for ``freshness_days``
+   change if: the source states a later valid_from, or says the value changed
+   (``kind="change"``), or the existing belief is STALE
        -> REPLACE (old -> historical)  unless the new source is much weaker -> DISPUTE
-   otherwise both describe the same time, so trust decides:
+   correction if the source says the old value was wrong (``kind="correction"``),
+   and otherwise both describe the same time, so trust decides:
        new much stronger -> REPLACE as correction (old -> rejected, it was never true)
        new much weaker   -> REJECT
        close             -> DISPUTE and open a question
+   When the source says neither and the existing belief has not been confirmed
+   for ``freshness_days``, it may have changed or been wrong all along. A much
+   stronger source replaces it as a change; a close one opens a question that
+   asks which it was, rather than assuming.
 
 "Much stronger/weaker" means a confidence gap of at least ``trust_margin``.
 Confidence = source trust x the source's own certainty; repeated independent
@@ -280,11 +285,28 @@ def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfi
 
 
 def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
-    stated_change = bool(obs.valid_from_explicit and obs.valid_from and top.valid_from
-                         and obs.valid_from > top.valid_from)
+    if obs.kind == "correction":
+        return _same_time_conflict(obs, top, cfg, stated=True)
+    dated_change = bool(obs.valid_from_explicit and obs.valid_from and top.valid_from
+                        and obs.valid_from > top.valid_from)
+    stated_change = dated_change or obs.kind == "change"
     gap_days = days_between(top.last_confirmed, obs.learned_at)
     inferred_change = gap_days > cfg.freshness_days
     stale = top.status == Status.STALE
+
+    if inferred_change and not (stated_change or stale):
+        # Old and unconfirmed, but nobody said whether the value changed or was
+        # wrong. Only a much more trusted source is taken at its word.
+        if obs.confidence - top.confidence < cfg.trust_margin:
+            if top.confidence - obs.confidence >= cfg.trust_margin:
+                return _dispute(obs, [top],
+                                f"{obs.source} (conf {obs.confidence:.2f}) contradicts {_label(top)}, "
+                                f"but it is much less trusted; asking instead of applying it.")
+            return _dispute(obs, [top],
+                            f"'{obs.value}' from {obs.source} (conf {obs.confidence:.2f}) contradicts "
+                            f"{_label(top)}, last confirmed {gap_days:.0f} days earlier. The source does "
+                            f"not say whether the value changed or was wrong, and neither is clearly "
+                            f"more trusted, so the memory asks which it was.")
 
     if stated_change or inferred_change or stale:
         if not stale and top.confidence - obs.confidence >= cfg.trust_margin:
@@ -293,14 +315,17 @@ def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
             return _dispute(obs, [top],
                             f"{obs.source} (conf {obs.confidence:.2f}) claims a change from {_label(top)}, "
                             f"but it is much less trusted; asking instead of applying it.")
-        if stated_change:
+        if dated_change:
             why = f"{obs.source} states the value changed on {obs.valid_from}"
+        elif obs.kind == "change":
+            why = f"{obs.source} says the value changed"
         elif stale:
             why = f"existing value was stale (a dependency changed)"
         else:
             why = (f"existing value was last confirmed {gap_days:.0f} days earlier "
-                   f"(> {cfg.freshness_days:g}-day freshness window), so this is treated as a change "
-                   f"that happened between {top.last_confirmed[:10]} and {obs.learned_at[:10]}")
+                   f"(> {cfg.freshness_days:g}-day freshness window) and {obs.source} is much "
+                   f"more trusted, so this is treated as a change that happened between "
+                   f"{top.last_confirmed[:10]} and {obs.learned_at[:10]}")
         return Decision(
             Action.REPLACE,
             f"Replaces {_label(top)} with '{obs.value}': {why}. The old value is kept as historical.",
@@ -314,10 +339,14 @@ def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
 
 
 def _same_time_conflict(obs: Observation, existing: Belief, cfg: EngineConfig,
-                        about_past: bool = False) -> Decision:
-    """Both claims describe the same time, so they cannot both be true. Trust decides."""
+                        about_past: bool = False, stated: bool = False) -> Decision:
+    """Both claims describe the same time, so they cannot both be true. Trust decides.
+
+    ``stated`` means the source itself said the existing value was wrong, rather
+    than the memory concluding that both claims describe the same time.
+    """
     gap = obs.confidence - existing.confidence
-    period = "the same period" if about_past else "the same time"
+    period = "the same period" if about_past else ("what was always true" if stated else "the same time")
     if gap >= cfg.trust_margin:
         return Decision(
             Action.REPLACE,

@@ -85,6 +85,8 @@ class ObservationIn(BaseModel):
     certainty: float = 1.0
     op: str = "assert"
     quote: str = ""
+    kind: str = Field("unknown", description="'change', 'correction' or 'unknown': what the source "
+                                             "says about a value it contradicts")
     depends_on: list[DependencyIn] = []
 
 

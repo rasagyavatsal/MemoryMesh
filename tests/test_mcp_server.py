@@ -82,13 +82,14 @@ def test_remember_suggests_an_alias_for_a_new_attribute_name():
     run(call(server, "remember", subject="server-a", attribute="python_version", value="3.10",
              source="cmdb", learned_at="2026-06-01"))
     new = run(call(server, "remember", subject="server-a", attribute="interpreter",
-                   value="Python 3.12", source="deploy-log", learned_at="2026-07-14"))
+                   value="Python 3.12", source="deploy-log", learned_at="2026-07-14",
+                   kind="change"))
     out = new.structured_content
     assert out["similar_attributes"][0]["attribute"] == "python_version"
     assert "add_alias" in out["hint"] and "interpreter" in out["hint"]
 
     # Once the user confirms, the alias brings both facts into one slot and the rules
-    # decide between them: unconfirmed for over 14 days, 3.10 is taken to have changed.
+    # decide between them: the deploy log said the value changed, so 3.10 becomes history.
     merged = run(call(server, "add_alias", kind="attribute", alias="interpreter",
                       canonical="python_version"))
     assert merged.structured_content["decisions"][0]["action"] == "replace"

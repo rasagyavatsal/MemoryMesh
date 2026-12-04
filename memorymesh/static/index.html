@@ -208,6 +208,10 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
             <div><label for="o-from">True since (if stated)</label><input type="date" id="o-from"></div>
             <div><label for="o-cert">Certainty</label><input type="text" id="o-cert" value="1.0"></div>
           </div>
+          <label for="o-kind">If it contradicts what is known, the source says</label>
+          <select id="o-kind"><option value="unknown">nothing either way (ask)</option>
+            <option value="change">the value changed</option>
+            <option value="correction">the old value was wrong</option></select>
           <label for="o-deps">Depends on (subject.attribute, comma separated)</label>
           <input type="text" id="o-deps" placeholder="server-a.python_version">
           <div class="row" style="margin-top:8px"><button class="btn primary" id="btn-add">Add to memory</button></div>
@@ -676,6 +680,7 @@ $("btn-add").addEventListener("click", async () => {
   const body = {subject: $("o-subject").value.trim(), attribute: $("o-attr").value.trim(),
     value: $("o-value").value.trim() || null, context: $("o-context").value.trim(), source: $("o-source").value,
     op: $("o-op").value, certainty: parseFloat($("o-cert").value) || 1.0, depends_on: deps,
+    kind: $("o-kind").value,
     valid_from: $("o-from").value || null};
   try {
     const r = await post("/api/observations", body);

@@ -198,10 +198,11 @@
       ]
     },
     {
-      "id": "S18", "category": "temporal", "name": "Unconfirmed old value is assumed to have changed (freshness window)",
+      "id": "S18", "category": "temporal", "name": "A source saying the value changed replaces it and keeps the old one as history",
       "observations": [
         {"subject": "ci", "attribute": "runner_count", "value": "4", "source": "standup", "learned_at": "2026-06-01"},
-        {"subject": "ci", "attribute": "runner_count", "value": "8", "source": "standup", "learned_at": "2026-09-01"}
+        {"subject": "ci", "attribute": "runner_count", "value": "8", "source": "standup", "learned_at": "2026-09-01",
+         "kind": "change", "quote": "CI is at 8 runners now."}
       ],
       "queries": [
         {"type": "current", "subject": "ci", "attribute": "runner_count", "expect": {"value": "8"}},
@@ -317,6 +318,30 @@
         {"type": "as_of", "subject": "payments-db", "attribute": "postgres_version", "when": "2026-07-15", "expect": {"value": "15"}},
         {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-07-03", "expect": {"value": "15", "scheduled": ["16"]}},
         {"type": "believed_at", "subject": "payments-db", "attribute": "postgres_version", "at": "2026-08-02", "expect": {"value": "16"}}
+      ]
+    },
+    {
+      "id": "S29", "category": "change-vs-correction", "name": "Undated contradiction of an old fact asks whether it changed or was wrong",
+      "sources": {"alice": 0.7, "bob": 0.7},
+      "observations": [
+        {"subject": "payments-db", "attribute": "port", "value": "5432", "source": "alice", "learned_at": "2026-06-01"},
+        {"subject": "payments-db", "attribute": "port", "value": "5433", "source": "bob", "learned_at": "2026-07-01",
+         "quote": "payments-db listens on 5433"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "port", "expect": {"status": "disputed", "values": ["5432", "5433"]}}
+      ]
+    },
+    {
+      "id": "S30", "category": "change-vs-correction", "name": "A stated correction of an old fact rewrites the past instead of keeping it as history",
+      "observations": [
+        {"subject": "payments-db", "attribute": "port", "value": "5432", "source": "standup", "learned_at": "2026-06-01"},
+        {"subject": "payments-db", "attribute": "port", "value": "5433", "source": "cmdb", "learned_at": "2026-07-01",
+         "kind": "correction", "quote": "payments-db has always listened on 5433; 5432 in the notes was a typo"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "port", "expect": {"value": "5433"}},
+        {"type": "as_of", "subject": "payments-db", "attribute": "port", "when": "2026-06-15", "expect": {"value": "5433"}}
       ]
     }
   ]

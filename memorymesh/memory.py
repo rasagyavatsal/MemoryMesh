@@ -198,13 +198,14 @@ class MemoryMesh:
         """Restate a stored belief as a claim, carrying the evidence it was stored with."""
         payloads = self.store.observation_payloads(src.get("observation_id") for src in b.sources)
         dated = [p["valid_from"] for p in payloads if p.get("valid_from")]
+        kinds = [p["kind"] for p in payloads if p.get("kind")]
         names = list(dict.fromkeys(src["source"] for src in b.sources)) or ["merge"]
         return Observation(
             subject=s, attribute=a, value=b.value, source=", ".join(names),
             learned_at=b.last_confirmed, valid_from=b.valid_from, valid_to=b.valid_to,
             context=b.context, subject_norm=s, attribute_norm=a, value_norm=b.value_norm,
             # valid_from was already placed within its day when the belief was stored.
-            trust=b.confidence, valid_from_explicit=bool(dated))
+            trust=b.confidence, valid_from_explicit=bool(dated), kind=kinds[-1] if kinds else "")
 
     def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
         s = normalize_subject(subject, self.store.aliases("subject"))
@@ -245,6 +246,9 @@ class MemoryMesh:
             raise ValueError("op must be 'assert' or 'retract'")
         if obs.op == "assert" and (obs.value is None or str(obs.value).strip() == ""):
             raise ValueError("an assert needs a value")
+        obs.kind = "" if obs.kind in (None, "unknown") else obs.kind
+        if obs.kind not in ("", "change", "correction"):
+            raise ValueError("kind must be 'change', 'correction' or 'unknown'")
 
         obs.learned_at = learned_at
         obs.subject_norm, obs.attribute_norm = self._norm_slot(obs.subject, obs.attribute)
@@ -264,7 +268,7 @@ class MemoryMesh:
             "context": obs.context, "source": obs.source, "learned_at": learned_at,
             "valid_from": obs.valid_from if obs.valid_from_explicit else None,
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
-            "quote": obs.quote,
+            "quote": obs.quote, "kind": obs.kind,
             "depends_on": [vars(d) for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
