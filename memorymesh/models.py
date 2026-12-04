@@ -10,6 +10,11 @@ Vocabulary used throughout the code:
   edited in place: a change retires the current row and writes a new version.
 * **Slot** - (subject, attribute, context). Conflicts are only possible
   between beliefs in the same slot. Dependencies point at slots.
+* **Project** - one memory spans all of a person's projects. A fact about a
+  project is stored under the subject name ``project/subject``
+  (``normalize.scoped``), so its slot includes the project: "api" in two
+  projects is two slots and never conflicts. Facts about the person (their
+  preferences, their machine) have no project and are global.
 
 Two timelines per belief (this is what "bitemporal" means):
 
@@ -110,6 +115,7 @@ class SlotRef:
     subject: str
     attribute: str
     context: str = ""
+    project: Optional[str] = None  # None: the dependent's project if the slot is there, else global
 
 
 @dataclass
@@ -123,6 +129,7 @@ class Observation:
     valid_from: Optional[str] = None        # when it became true, if the source said so
     valid_to: Optional[str] = None          # when it stopped being true, if known
     context: str = ""                       # e.g. "staging"; "" means global
+    project: str = ""                       # project the fact belongs to; "" for facts about the person
     certainty: float = 1.0                  # the source's own hedging ("I think..." -> 0.6)
     op: str = "assert"                      # "assert" or "retract"
     quote: str = ""                         # original text, for provenance
@@ -157,6 +164,7 @@ class Observation:
             valid_from=d.get("valid_from"),
             valid_to=d.get("valid_to"),
             context=d.get("context", "") or "",
+            project=d.get("project", "") or "",
             certainty=float(d.get("certainty", 1.0)),
             op=d.get("op", "assert"),
             quote=d.get("quote", ""),
@@ -192,6 +200,10 @@ class Belief:
     observation_id: Optional[int]
 
     @property
+    def project(self) -> str:
+        return self.subject_norm.rpartition("/")[0]
+
+    @property
     def last_confirmed(self) -> str:
         """Latest time any source asserted this belief (used for freshness)."""
         times = [s["learned_at"] for s in self.sources if s.get("learned_at")]
@@ -215,7 +227,7 @@ class Belief:
         return {
             "row_id": self.row_id, "belief_id": self.belief_id, "version": self.version,
             "subject": self.subject, "attribute": self.attribute, "value": self.value,
-            "subject_norm": self.subject_norm, "attribute_norm": self.attribute_norm,
+            "project": self.project, "subject_norm": self.subject_norm, "attribute_norm": self.attribute_norm,
             "context": self.context, "valid_from": self.valid_from, "valid_to": self.valid_to,
             "recorded_at": self.recorded_at, "retired_at": self.retired_at,
             "status": self.status.value, "confidence": self.confidence,

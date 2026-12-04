@@ -262,18 +262,30 @@ class Store:
         return [Belief.from_row(r) for r in rows]
 
     def active_rows_named(self, kind: str, name_norm: str) -> list[Belief]:
-        """Active rows whose subject (kind='subject') or attribute (kind='attribute') is ``name_norm``."""
-        column = {"subject": "subject_norm", "attribute": "attribute_norm"}[kind]
-        rows = self.conn.execute(
-            f"SELECT * FROM beliefs WHERE {column} = ? AND retired_at IS NULL ORDER BY row_id", (name_norm,))
+        """Active rows whose subject (kind='subject') or attribute (kind='attribute') is ``name_norm``.
+
+        A subject matches in every project too ('client-api/api' for 'api').
+        """
+        if kind == "subject":
+            rows = self.conn.execute(
+                "SELECT * FROM beliefs WHERE (subject_norm = ? OR subject_norm LIKE ?) "
+                "AND retired_at IS NULL ORDER BY row_id", (name_norm, "%/" + name_norm))
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM beliefs WHERE attribute_norm = ? AND retired_at IS NULL ORDER BY row_id",
+                (name_norm,))
         return [Belief.from_row(r) for r in rows]
 
     def rename_references(self, kind: str, old_norm: str, new_norm: str) -> None:
         """Point dependencies and questions that name ``old_norm`` at ``new_norm``."""
         dep_col = {"subject": "on_subject_norm", "attribute": "on_attribute_norm"}[kind]
         q_col = {"subject": "subject_norm", "attribute": "attribute_norm"}[kind]
-        self.conn.execute(f"UPDATE dependencies SET {dep_col} = ? WHERE {dep_col} = ?", (new_norm, old_norm))
-        self.conn.execute(f"UPDATE questions SET {q_col} = ? WHERE {q_col} = ?", (new_norm, old_norm))
+        for table, col in (("dependencies", dep_col), ("questions", q_col)):
+            self.conn.execute(f"UPDATE {table} SET {col} = ? WHERE {col} = ?", (new_norm, old_norm))
+            if kind == "subject":  # the same subject inside projects: 'proj/old' -> 'proj/new'
+                self.conn.execute(
+                    f"UPDATE {table} SET {col} = substr({col}, 1, length({col}) - ?) || ? "
+                    f"WHERE {col} LIKE ?", (len(old_norm), new_norm, "%/" + old_norm))
 
     def active_row(self, belief_id: str) -> Optional[Belief]:
         r = self.conn.execute(
@@ -285,6 +297,10 @@ class Store:
             "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY row_id",
             (subject_norm, attribute_norm))
         return [Belief.from_row(r) for r in rows]
+
+    def rows_for_subject_any(self, subject_norm: str) -> list:
+        return self.conn.execute("SELECT row_id FROM beliefs WHERE subject_norm = ? LIMIT 1",
+                                 (subject_norm,)).fetchall()
 
     def versions(self, belief_id: str) -> list[Belief]:
         rows = self.conn.execute(

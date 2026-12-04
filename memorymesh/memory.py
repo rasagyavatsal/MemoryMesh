@@ -12,6 +12,10 @@ and answers questions against the two timelines:
     believed_at(...)  what the agent believed at a past moment (transaction time replay)
     recall(...)       keyword search over the memory, context-aware
 
+One memory spans all of a person's projects. Reads take an optional
+``project`` and look at that project's facts first, then at global facts
+(about the person: their preferences, their machine).
+
 Every write happens inside one SQLite transaction per observation, so a
 decision and its side effects (links, questions, stale cascade) land together
 or not at all.
@@ -33,8 +37,9 @@ from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confid
                      source_entry)
 from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
                      now_ts, to_ts)
-from .normalize import (normalize_attribute, normalize_context, normalize_subject,
-                        normalize_value, similar_attributes)
+from .normalize import (normalize_attribute, normalize_context, normalize_project,
+                        normalize_subject, normalize_value, scoped, similar_attributes,
+                        split_scope)
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -143,7 +148,7 @@ class MemoryMesh:
         T = max(now_ts(), self.store.get_meta("clock") or "")
         slots: set[tuple[str, str]] = set()
         for r in rows:
-            s = new if kind == "subject" else r.subject_norm
+            s = scoped(new, r.project) if kind == "subject" else r.subject_norm
             a = new if kind == "attribute" else r.attribute_norm
             # Values are normalised per attribute ("Python 3.12" -> "3 12" for python_version).
             vn = normalize_value(r.value, a) if kind == "attribute" else r.value_norm
@@ -243,10 +248,55 @@ class MemoryMesh:
         return {"attribute": a, "multi_valued": multi_valued, "settled": settled,
                 "closed_questions": closed}
 
-    def _norm_slot(self, subject: str, attribute: Optional[str]) -> tuple[str, Optional[str]]:
-        s = normalize_subject(subject, self.store.aliases("subject"))
+    def _norm_slot(self, subject: str, attribute: Optional[str],
+                   project: str = "") -> tuple[str, Optional[str]]:
+        s = scoped(normalize_subject(subject, self.store.aliases("subject")), normalize_project(project))
         a = normalize_attribute(attribute, self.store.aliases("attribute")) if attribute else None
         return s, a
+
+    def _has_slot(self, s: str, a: Optional[str]) -> bool:
+        if a is None:
+            return bool(self.store.rows_for_subject_any(s))
+        return bool(self.store.rows_for_slot_all_versions(s, a))
+
+    def _resolve(self, subject: str, attribute: Optional[str],
+                 project: Optional[str]) -> tuple[str, Optional[str], str]:
+        """Find the slot a read means: the project's own first, then the global one.
+
+        Without a project, a name only known inside one project is found there;
+        known in several, the answer notes which, so the caller can say.
+        Returns (subject_norm, attribute_norm, note).
+        """
+        g, a = self._norm_slot(subject, attribute)
+        p = normalize_project(project)
+        if p:
+            s = scoped(g, p)
+            return (s if self._has_slot(s, a) else g), a, ""
+        if self._has_slot(g, a):
+            return g, a, ""
+        found = [x for x in self.store.subjects() if split_scope(x)[1] == g and x != g
+                 and self._has_slot(x, a)]
+        if len(found) == 1:
+            return found[0], a, ""
+        if found:
+            names = ", ".join(split_scope(x)[0] for x in found)
+            return g, a, f"'{subject}' is known in several projects ({names}); pass a project."
+        return g, a, ""
+
+    def _dependency_slot(self, dep, project: str) -> tuple[str, str]:
+        """A dependency names a slot in the dependent's project if it exists there, else globally."""
+        if dep.project is not None:
+            return self._norm_slot(dep.subject, dep.attribute, dep.project)
+        g, a = self._norm_slot(dep.subject, dep.attribute)
+        if project:
+            s = scoped(g, project)
+            if self._has_slot(s, a):
+                return s, a
+        return g, a
+
+    def projects(self) -> list[str]:
+        """Projects the memory holds facts about."""
+        return sorted({split_scope(s)[0] for s in self.store.subjects()} - {""})
 
     # ----------------------------------------------------------------- ingest
     def ingest(self, item: Union[dict, Observation]) -> dict:
@@ -287,7 +337,8 @@ class MemoryMesh:
             raise ValueError("kind must be 'change', 'correction' or 'unknown'")
 
         obs.learned_at = learned_at
-        obs.subject_norm, obs.attribute_norm = self._norm_slot(obs.subject, obs.attribute)
+        obs.project = normalize_project(obs.project)
+        obs.subject_norm, obs.attribute_norm = self._norm_slot(obs.subject, obs.attribute, obs.project)
         obs.context = normalize_context(obs.context)
         obs.value_norm = normalize_value(obs.value, obs.attribute_norm) if obs.value is not None else ""
         obs.valid_from_explicit = bool(obs.valid_from)
@@ -307,12 +358,14 @@ class MemoryMesh:
 
         payload = {k: v for k, v in {
             "subject": obs.subject, "attribute": obs.attribute, "value": obs.value,
-            "context": obs.context, "source": obs.source, "learned_at": learned_at,
+            "context": obs.context, "project": obs.project, "source": obs.source,
+            "learned_at": learned_at,
             "valid_from": obs.valid_from if obs.valid_from_explicit else None,
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
             "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
             "multi_valued": asked_multi or None,
-            "depends_on": [vars(d) for d in obs.depends_on],
+            "depends_on": [{k: v for k, v in vars(d).items() if v is not None}
+                           for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
 
@@ -394,8 +447,9 @@ class MemoryMesh:
         # The belief this observation ended up supporting gets its dependencies.
         home = new_id or (d.target if d.action in (Action.REINFORCE, Action.MODIFY, Action.RESOLVE) else None)
         if home and obs.depends_on:
+            project = split_scope(obs.subject_norm)[0]
             for dep in obs.depends_on:
-                ds, da = self._norm_slot(dep.subject, dep.attribute)
+                ds, da = self._dependency_slot(dep, project)
                 self.store.add_dependency(home, ds, da, normalize_context(dep.context),
                                           dep.subject, dep.attribute, T)
 
@@ -488,11 +542,29 @@ class MemoryMesh:
 
     # -------------------------------------------------------------- disputes
     @_locked
-    def questions(self, status: Optional[str] = None) -> list[dict]:
+    def questions(self, status: Optional[str] = None, project: Optional[str] = None) -> list[dict]:
+        """Questions, each with its options. With a project: that project's first, then
+        global ones; other projects' questions are left out."""
         out = self.store.list_questions(status)
         for q in out:
+            q["project"], q["subject"] = split_scope(q["subject_norm"])
             q["options"] = [r.to_dict() for r in (self.store.active_row(b) for b in q["belief_ids"]) if r]
+        if project is not None:
+            p = normalize_project(project)
+            out = sorted((q for q in out if q["project"] in (p, "")), key=lambda q: q["project"] != p)
         return out
+
+    @_locked
+    def attention(self, project: Optional[str] = None) -> dict:
+        """What needs a person before the memory can be relied on: open questions and
+        stale facts, for one project (and global facts) or everywhere."""
+        p = normalize_project(project) if project is not None else None
+        stale = [{"subject": r.subject, "attribute": r.attribute, "value": r.value,
+                  "context": r.context, "project": r.project, "reason": r.reason}
+                 for r in self.store.rows_at(None) if r.status == Status.STALE
+                 and (p is None or r.project in (p, ""))]
+        stale.sort(key=lambda x: x["project"] != p)
+        return {"project": p, "questions": self.questions("open", project), "stale": stale}
 
     def resolve_question(self, qid: int, belief_id: str, mode: str = "correct",
                          at: Optional[str] = None, note: str = "") -> dict:
@@ -579,17 +651,18 @@ class MemoryMesh:
         return [], "", rows  # value depends on context; caller reports alternatives
 
     def _answer(self, subject: str, attribute: str, rows: list[Belief], context: Optional[str],
-                mode: str, extra: Optional[dict] = None,
-                scheduled: Optional[list[Belief]] = None) -> dict:
-        chosen, note, others = self._pick_context(rows, context)
-        s_norm, a_norm = self._norm_slot(subject, attribute)
+                mode: str, s_norm: str, a_norm: str, extra: Optional[dict] = None,
+                scheduled: Optional[list[Belief]] = None, note: str = "") -> dict:
+        chosen, ctx_note, others = self._pick_context(rows, context)
+        note = " ".join(x for x in (note, ctx_note) if x)
         upcoming = sorted(self._pick_context(scheduled or [], context)[0], key=lambda b: b.valid_from)
         if upcoming:
             when = "; ".join(f"to '{b.value}' on {b.valid_from[:10]} ({', '.join(x['source'] for x in b.sources)})"
                              for b in upcoming)
             note = (note + " " if note else "") + f"Scheduled to change {when}."
-        ans = {"subject": subject, "attribute": attribute, "subject_norm": s_norm,
-               "attribute_norm": a_norm, "context": context, "mode": mode, "note": note,
+        ans = {"subject": subject, "attribute": attribute, "project": split_scope(s_norm)[0],
+               "subject_norm": s_norm, "attribute_norm": a_norm, "context": context, "mode": mode,
+               "note": note,
                "scheduled": [{"belief_id": b.belief_id, "value": b.value, "valid_from": b.valid_from,
                               "confidence": b.confidence, "sources": [x["source"] for x in b.sources]}
                              for b in upcoming]}
@@ -629,35 +702,47 @@ class MemoryMesh:
         return ans
 
     @_locked
-    def current(self, subject: str, attribute: str, context: Optional[str] = None) -> dict:
-        s, a = self._norm_slot(subject, attribute)
+    def current(self, subject: str, attribute: str, context: Optional[str] = None,
+                project: Optional[str] = None) -> dict:
+        """What is true now. With a project, its own value first, else the global one."""
+        s, a, note = self._resolve(subject, attribute, project)
+        return self._current_at(s, a, subject, attribute, context, note)
+
+    def _current_at(self, s: str, a: str, subject: str, attribute: str, context: Optional[str],
+                    note: str = "") -> dict:
         held = self.store.rows_at(None, s, a)
         # Never earlier than the last observation, so data dated ahead of the
         # wall clock (demos, tests) does not all look scheduled.
         now = max(now_ts(), self.store.get_meta("clock") or "")
         rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, now)
-        ans = self._answer(subject, attribute, rows, context, "current", scheduled=scheduled)
+        ans = self._answer(subject, attribute, rows, context, "current", s, a,
+                           scheduled=scheduled, note=note)
         ans["history"] = self._slot_history(s, a)
         return ans
 
     @_locked
-    def as_of(self, subject: str, attribute: str, when: str, context: Optional[str] = None) -> dict:
+    def as_of(self, subject: str, attribute: str, when: str, context: Optional[str] = None,
+              project: Optional[str] = None) -> dict:
         """Valid time: what was true on ``when``, according to everything known now."""
-        s, a = self._norm_slot(subject, attribute)
+        s, a, note = self._resolve(subject, attribute, project)
         w = to_ts(when)
         rows = [r for r in self.store.rows_at(None, s, a)
                 if r.status != Status.REJECTED and _contains(r, w)]
-        return self._answer(subject, attribute, rows, context, "as_of", {"as_of": w})
+        return self._answer(subject, attribute, rows, context, "as_of", s, a, {"as_of": w}, note=note)
 
     @_locked
     def believed_at(self, subject: str, attribute: str, at: str, context: Optional[str] = None,
-                    valid_at: Optional[str] = None) -> dict:
+                    valid_at: Optional[str] = None, project: Optional[str] = None) -> dict:
         """Transaction time: what the memory would have answered at moment ``at``.
 
         With ``valid_at`` it is fully bitemporal: "on ``at``, what did we think
         was true on ``valid_at``?"
         """
-        s, a = self._norm_slot(subject, attribute)
+        s, a, note = self._resolve(subject, attribute, project)
+        return self._believed_at(s, a, subject, attribute, at, context, valid_at, note)
+
+    def _believed_at(self, s: str, a: str, subject: str, attribute: str, at: str,
+                     context: Optional[str], valid_at: Optional[str] = None, note: str = "") -> dict:
         t = to_ts(at)
         held = self.store.rows_at(t, s, a)
         scheduled: list[Belief] = []
@@ -666,33 +751,43 @@ class MemoryMesh:
             rows = [r for r in held if r.status != Status.REJECTED and _contains(r, v)]
         else:
             rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, t)
-        return self._answer(subject, attribute, rows, context, "believed_at",
-                            {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled)
+        return self._answer(subject, attribute, rows, context, "believed_at", s, a,
+                            {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled, note=note)
 
     @_locked
-    def subject(self, subject: str, context: Optional[str] = None) -> list[dict]:
-        """Everything currently known about a subject, one answer per attribute."""
-        s, _ = self._norm_slot(subject, None)
-        attrs = {}
-        for r in self.store.rows_at(None, s):
-            attrs.setdefault(r.attribute_norm, r.attribute)
-        return [self.current(subject, attr, context) for attr in attrs.values()]
+    def subject(self, subject: str, context: Optional[str] = None,
+                project: Optional[str] = None) -> list[dict]:
+        """Everything currently known about a subject, one answer per attribute.
+
+        With a project, its own facts come first and global facts fill in the rest.
+        """
+        g, _ = self._norm_slot(subject, None)
+        p = normalize_project(project)
+        s, _, _ = self._resolve(subject, None, project)
+        slots = [scoped(g, p), g] if p else [s]
+        attrs: dict[str, tuple[str, str]] = {}
+        for slot in dict.fromkeys(slots):
+            for r in self.store.rows_at(None, slot):
+                attrs.setdefault(r.attribute_norm, (slot, r.attribute))
+        return [self._current_at(slot, a, subject, attr, context) for a, (slot, attr) in attrs.items()]
 
     @_locked
     def recall(self, query: str, context: Optional[str] = None, at: Optional[str] = None,
-               limit: int = 5) -> list[dict]:
+               limit: int = 5, project: Optional[str] = None) -> list[dict]:
         """Context-aware retrieval: keyword search, plus search by meaning with an embedder.
 
         Scores each live slot by token overlap with the query (subject words count
-        most) and boosts slots in the requested context. With an embedder, slots
-        are also ranked by how similar their description is to the query, and the
-        two rankings are merged. The top slots are answered with current(), or
-        believed_at() when replaying a past moment.
+        most) and boosts slots in the requested context. With a project, its
+        facts rank first, global facts next and other projects' facts last. With
+        an embedder, slots are also ranked by how similar their description is to
+        the query, and the two rankings are merged. The top slots are answered
+        with current(), or believed_at() when replaying a past moment.
         """
         stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
                 "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
         q = {t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in stop}
         ctx = normalize_context(context) if context else None
+        here = normalize_project(project) if project else None
         slots: dict[tuple, float] = {}
         names: dict[tuple, tuple] = {}
         values: dict[tuple, list[str]] = defaultdict(list)
@@ -703,14 +798,18 @@ class MemoryMesh:
             names.setdefault(key, (r.subject, r.attribute))
             if r.value not in values[key]:
                 values[key].append(r.value)
-            subj = set(r.subject_norm.split("-"))
+            proj, bare = split_scope(r.subject_norm)
+            subj = set(bare.split("-"))
             attr = set(r.attribute_norm.split("_"))
             val = set(r.value_norm.split())
-            score = 2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
+            score = (2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
+                     + 1.0 * len(q & set(proj.split("-")) - {""}))
             if score == 0:
                 continue
             if ctx is not None:
                 score += 1.0 if r.context == ctx else (-0.5 if r.context else 0.0)
+            if here is not None:
+                score += 1.5 if proj == here else (0.0 if not proj else -1.5)
             if score > slots.get(key, 0):
                 slots[key] = score
                 names[key] = (r.subject, r.attribute)
@@ -722,7 +821,9 @@ class MemoryMesh:
         out = []
         for key in ranked[:limit]:
             subj, attr = names[key]
-            ans = self.believed_at(subj, attr, at, context) if at else self.current(subj, attr, context)
+            s_norm, a_norm = key
+            ans = (self._believed_at(s_norm, a_norm, subj, attr, at, context) if at
+                   else self._current_at(s_norm, a_norm, subj, attr, context))
             ans["score"] = slots.get(key, 0.0)
             if similarity:
                 ans["similarity"] = round(similarity.get(key, 0.0), 4)
@@ -766,12 +867,13 @@ class MemoryMesh:
                  "reason": b.reason} for b in latest.values()]
 
     @_locked
-    def slot_versions(self, subject: str, attribute: str) -> dict:
+    def slot_versions(self, subject: str, attribute: str, project: Optional[str] = None) -> dict:
         """Every version of every belief in a slot - the data for the bitemporal timeline."""
-        s, a = self._norm_slot(subject, attribute)
+        s, a, _ = self._resolve(subject, attribute, project)
         rows = self.store.rows_for_slot_all_versions(s, a)
         ids = {r.belief_id for r in rows}
-        return {"subject": subject, "attribute": attribute, "subject_norm": s, "attribute_norm": a,
+        return {"subject": subject, "attribute": attribute, "project": split_scope(s)[0],
+                "subject_norm": s, "attribute_norm": a,
                 "versions": [r.to_dict() for r in rows],
                 "links": self.store.links_for(ids),
                 "questions": [q for q in self.store.list_questions() if q["subject_norm"] == s
@@ -803,11 +905,13 @@ class MemoryMesh:
             by_slot[(r.subject_norm, r.attribute_norm, r.context)].append(r)
             if r.subject_norm not in seen_subjects:
                 seen_subjects.add(r.subject_norm)
-                nodes.append({"id": "s:" + r.subject_norm, "type": "subject", "label": r.subject})
+                label = f"{r.subject} ({r.project})" if r.project else r.subject
+                nodes.append({"id": "s:" + r.subject_norm, "type": "subject", "label": label,
+                              "project": r.project})
             nodes.append({"id": r.belief_id, "type": "belief", "parent": "s:" + r.subject_norm,
                           "label": f"{r.attribute}{'@' + r.context if r.context else ''}: {r.value}",
                           "subject": r.subject, "attribute": r.attribute, "value": r.value,
-                          "context": r.context, "status": r.status.value, "confidence": r.confidence,
+                          "project": r.project, "context": r.context, "status": r.status.value, "confidence": r.confidence,
                           "version": r.version, "valid_from": r.valid_from, "valid_to": r.valid_to,
                           "recorded_at": r.recorded_at, "reason": r.reason,
                           "sources": [x["source"] for x in r.sources]})
@@ -829,10 +933,11 @@ class MemoryMesh:
         questions = [q for q in self.store.list_questions()
                      if t is None or q["created_at"] <= t]
         for q in questions:  # show the question state as of `at`
+            q["project"], q["subject"] = split_scope(q["subject_norm"])
             if t is not None and q["resolved_at"] and q["resolved_at"] > t:
                 q["status"] = "open"
         return {"at": t, "nodes": nodes, "edges": edges, "counts": dict(counts),
-                "questions": questions}
+                "questions": questions, "projects": sorted({r.project for r in rows} - {""})}
 
     @_locked
     def log(self, limit: int = 500) -> list[dict]:

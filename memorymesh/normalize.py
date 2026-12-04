@@ -59,6 +59,25 @@ def normalize_subject(subject: str, aliases: dict[str, str] | None = None) -> st
     return (aliases or {}).get(s, s)
 
 
+def normalize_project(project: str | None) -> str:
+    return slug(project or "")
+
+
+def scoped(subject_norm: str, project_norm: str) -> str:
+    """The slot name of a subject in a project: 'client-api/api'; global subjects stay as they are.
+
+    Slugs never contain '/', so a scoped name can't collide with a subject
+    someone typed, and the same name in two projects is two slots.
+    """
+    return f"{project_norm}/{subject_norm}" if project_norm else subject_norm
+
+
+def split_scope(subject_norm: str) -> tuple[str, str]:
+    """'client-api/api' -> ('client-api', 'api'); 'laptop' -> ('', 'laptop')."""
+    project, _, subject = subject_norm.rpartition("/")
+    return project, subject
+
+
 def normalize_attribute(attribute: str, aliases: dict[str, str] | None = None) -> str:
     a = slug(attribute).replace("-", "_")
     a = (aliases or {}).get(a, a)
