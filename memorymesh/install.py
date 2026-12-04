@@ -6,8 +6,10 @@ place, so running it twice changes nothing the second time:
 * registers the ``memorymesh`` MCP server at user scope with
   ``claude mcp add --scope user``, so every project sees the same memory;
 * adds a short marked section to the user-level ``~/.claude/CLAUDE.md``;
-* adds a SessionStart hook to ``~/.claude/settings.json`` that shows Claude the
-  open questions and stale facts for the project a session starts in;
+* adds three hooks to ``~/.claude/settings.json`` so the memory works without
+  being asked: at session start Claude sees the project's open questions and
+  stale facts, on every message it sees the facts the message mentions, and at
+  the end of a turn it is asked to store what it learned;
 * installs the ``/remember`` skill in ``~/.claude/skills/remember``;
 * with ``--desktop``, adds the server to Claude Desktop's config.
 
@@ -32,7 +34,15 @@ from . import paths
 
 SERVER = "memorymesh"
 MARK_START, MARK_END = "<!-- memorymesh:start -->", "<!-- memorymesh:end -->"
-HOOK_TAG = "memorymesh hook session-start"
+# Claude Code hook event -> (`memorymesh hook` name, what install says it does)
+HOOKS = {
+    "SessionStart": ("session-start",
+                     "A SessionStart hook that shows Claude this project's open questions and stale facts"),
+    "UserPromptSubmit": ("prompt",
+                         "A UserPromptSubmit hook that shows Claude the remembered facts each message mentions"),
+    "Stop": ("stop",
+             "A Stop hook that asks Claude to store the lasting facts a turn brought, if it hasn't"),
+}
 SKILL_TAG = "installed by `memorymesh install`"
 
 CLAUDE_MD = f"""{MARK_START}
@@ -133,9 +143,8 @@ class Installer:
     def server_args(self) -> list[str]:
         return ["-m", "memorymesh", "mcp"]
 
-    @property
-    def hook_command(self) -> str:
-        return f"{shlex.quote(self.python)} -m {HOOK_TAG}"
+    def hook_command_for(self, name: str) -> str:
+        return f"{shlex.quote(self.python)} -m memorymesh hook {name}"
 
     def _registered(self) -> Optional[dict]:
         return (_read_json(self.claude_json).get("mcpServers") or {}).get(SERVER)
@@ -201,24 +210,25 @@ class Installer:
             path.write_text(new)
         return Step(what, str(path), "update" if has else "add", apply)
 
-    def hook_step(self, remove: bool = False) -> Step:
+    def hook_step(self, event: str = "SessionStart", remove: bool = False) -> Step:
+        name, what = HOOKS[event]
+        tag = f"memorymesh hook {name}"
         path = self.claude_dir / "settings.json"
-        what = "A SessionStart hook that shows Claude this project's open questions and stale facts"
         settings = _read_json(path)
-        groups = (settings.get("hooks") or {}).get("SessionStart") or []
-        ours = [g for g in groups if any(HOOK_TAG in (h.get("command") or "") for h in g.get("hooks", []))]
-        entry = {"hooks": [{"type": "command", "command": self.hook_command, "timeout": 10}]}
+        groups = (settings.get("hooks") or {}).get(event) or []
+        ours = [g for g in groups if any((h.get("command") or "").endswith(tag) for h in g.get("hooks", []))]
+        entry = {"hooks": [{"type": "command", "command": self.hook_command_for(name), "timeout": 10}]}
         if remove:
             if not ours:
                 return Step(what, str(path), "absent")
 
             def drop():
                 s = _read_json(path)
-                kept = [g for g in s["hooks"]["SessionStart"] if g not in ours]
+                kept = [g for g in s["hooks"][event] if g not in ours]
                 if kept:
-                    s["hooks"]["SessionStart"] = kept
+                    s["hooks"][event] = kept
                 else:
-                    del s["hooks"]["SessionStart"]
+                    del s["hooks"][event]
                     if not s["hooks"]:
                         del s["hooks"]
                 _write_json(path, s)
@@ -229,7 +239,7 @@ class Installer:
         def apply():
             s = _read_json(path)
             hooks = s.setdefault("hooks", {})
-            hooks["SessionStart"] = [g for g in hooks.get("SessionStart") or [] if g not in ours] + [entry]
+            hooks[event] = [g for g in hooks.get(event) or [] if g not in ours] + [entry]
             _write_json(path, s)
         return Step(what, str(path), "update" if ours else "add", apply)
 
@@ -292,8 +302,8 @@ class Installer:
 
     # ---------------------------------------------------------------- plans
     def plan(self, remove: bool = False) -> list[Step]:
-        steps = [self.mcp_step(remove), self.claude_md_step(remove), self.hook_step(remove),
-                 self.skill_step(remove)]
+        steps = [self.mcp_step(remove), self.claude_md_step(remove),
+                 *(self.hook_step(event, remove) for event in HOOKS), self.skill_step(remove)]
         if self.desktop or (remove and self.desktop_config().exists()):
             steps.append(self.desktop_step(remove))
         return steps

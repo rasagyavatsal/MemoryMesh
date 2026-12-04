@@ -81,7 +81,11 @@ def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
     starts = settings["hooks"]["SessionStart"]
     assert starts[0]["hooks"][0]["command"] == "echo hi"
     assert "memorymesh hook session-start" in starts[1]["hooks"][0]["command"]
-    assert settings["model"] == "opus" and settings["hooks"]["Stop"]
+    assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].endswith("memorymesh hook prompt")
+    stops = settings["hooks"]["Stop"]
+    assert stops[0]["hooks"][0]["command"] == "say done"
+    assert stops[1]["hooks"][0]["command"].endswith("memorymesh hook stop")
+    assert settings["model"] == "opus"
     skill = (home / ".claude" / "skills" / "remember" / "SKILL.md").read_text()
     assert "name: remember" in skill and "$ARGUMENTS" in skill and "derived_from" in skill
 
@@ -185,3 +189,16 @@ def test_cli_install_dry_run_touches_nothing(home, claude, monkeypatch, capsys):
     assert "Already set up" in capsys.readouterr().out
     assert cli.main(["uninstall", "--yes"]) == 0
     assert os.path.exists(home / ".claude.json")
+
+
+def test_an_earlier_install_gets_the_new_hooks(home, claude):
+    run(home, claude)
+    path = home / ".claude" / "settings.json"
+    s = json.loads(path.read_text())
+    del s["hooks"]["UserPromptSubmit"]
+    s["hooks"]["Stop"] = s["hooks"]["Stop"][:1]  # as installed before these hooks existed
+    path.write_text(json.dumps(s))
+    code, out = run(home, claude)
+    assert code == 0 and out.count("[will add]") == 2 and out.count("[already set up]") == 4
+    hooks = json.loads(path.read_text())["hooks"]
+    assert hooks["UserPromptSubmit"] and len(hooks["Stop"]) == 2 and len(hooks["SessionStart"]) == 2
