@@ -95,17 +95,17 @@ def prompt_text(memory: MemoryMesh, project: str, prompt: str) -> str:
     if not words:
         return ""
     slots: dict[tuple, float] = {}
-    for r in memory.store.rows_at(None):
-        if r.status not in LIVE_STATUSES:
-            continue
-        proj, bare = split_scope(r.subject_norm)
+    # The full-text index hands back only facts that share a word with the message.
+    for r in memory.store.search(words):
+        proj, bare = split_scope(r["subject_norm"])
         if proj and proj != project:
             continue  # another project's facts are never shown here
+        ctx = r["context"] or ""
         score = (2.0 * len(words & set(bare.split("-")))
-                 + 1.5 * len(words & set(r.attribute_norm.split("_")))
-                 + 1.0 * len(words & set(re.findall(r"[a-z0-9]+", (r.context or "").lower())))
-                 + 1.0 * len(words & set(r.value_norm.split())))
-        key = (proj, bare, r.attribute_norm, r.context or "")
+                 + 1.5 * len(words & set(r["attribute_norm"].split("_")))
+                 + 1.0 * len(words & set(re.findall(r"[a-z0-9]+", ctx.lower())))
+                 + 1.0 * len(words & set(r["value_norm"].split())))
+        key = (proj, bare, r["attribute_norm"], ctx)
         if score > slots.get(key, 0):
             slots[key] = score
     # A clear match brings along the subject's other facts that the message touches,
