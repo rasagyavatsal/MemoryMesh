@@ -356,7 +356,8 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     def describe_subject(subject: Subject, context: Context = None,
                          project: Project = None) -> dict[str, Any]:
         """Everything currently known about one subject, one answer per attribute:
-        the project's own facts, then global ones."""
+        the project's own facts, then global ones, each with the facts that depend
+        on it under `dependents`."""
         return {"subject": subject, "facts": _call(memory.subject, subject, context, here(project))}
 
     @server.tool(annotations=READ_ONLY)

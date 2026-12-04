@@ -1,4 +1,4 @@
-"""Recall lists the facts that depend on each fact it returns."""
+"""Recall and describe_subject list the facts that depend on each fact they return."""
 
 from memorymesh import MemoryMesh
 from memorymesh.demo import load_demo
@@ -68,3 +68,9 @@ def test_a_dependent_no_longer_in_force_is_left_out():
     [fact] = m.recall("server-a python", limit=1)
     assert "dependents" not in fact
 
+
+def test_describe_subject_lists_dependents_from_other_subjects_only():
+    m = MemoryMesh(":memory:")
+    load_demo(m)
+    facts = {f["attribute"]: f for f in m.subject("laptop")}
+    assert facts["python_version"]["dependents"] == [{**TESTS, "status": "stale"}]

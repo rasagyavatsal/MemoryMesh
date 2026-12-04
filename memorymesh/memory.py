@@ -1132,6 +1132,8 @@ class MemoryMesh:
         """Everything currently known about a subject, one answer per attribute.
 
         With a project, its own facts come first and global facts fill in the rest.
+        A fact that others depend on lists them under ``dependents``, as recall
+        does, leaving out the subject's own facts, which are answered here already.
         """
         g, _ = self._norm_slot(subject, None)
         p = normalize_project(project)
@@ -1141,7 +1143,15 @@ class MemoryMesh:
         for slot in dict.fromkeys(slots):
             for r in self.store.rows_at(None, slot):
                 attrs.setdefault(r.attribute_norm, (slot, r.attribute))
-        return [self._current_at(slot, a, subject, attr, context) for a, (slot, attr) in attrs.items()]
+        own = {(slot, a) for a, (slot, _) in attrs.items()}
+        out = []
+        for a, (slot, attr) in attrs.items():
+            ans = self._current_at(slot, a, subject, attr, context)
+            dependents = self._dependents(ans, None, skip=own)
+            if dependents:
+                ans["dependents"] = dependents
+            out.append(ans)
+        return out
 
     @_locked
     def recall(self, query: str, context: Optional[str] = None, at: Optional[str] = None,
