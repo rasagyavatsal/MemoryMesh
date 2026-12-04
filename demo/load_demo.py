@@ -2,7 +2,7 @@
 
     python demo/load_demo.py                    # in-memory, prints the story
     python demo/load_demo.py --db demo.db       # persist to a demo database
-    python demo/load_demo.py --claude           # extract facts from note text with Claude
+    python demo/load_demo.py --claude           # read the note text with your signed-in Claude Code
 
 To explore the story as a web page, run ``memorymesh demo`` instead.
 """
@@ -33,7 +33,7 @@ def show(label: str, ans: dict) -> None:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=":memory:")
-    p.add_argument("--claude", action="store_true", help="extract facts from text with Claude")
+    p.add_argument("--claude", action="store_true", help="read the note text with your signed-in Claude Code")
     args = p.parse_args()
 
     if args.db != ":memory:" and Path(args.db).exists():

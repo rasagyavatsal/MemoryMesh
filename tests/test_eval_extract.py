@@ -1,6 +1,6 @@
-"""Eval regression, the demo's guard, and extraction with a fake Claude client (no network)."""
+"""Eval regression, the demo's guard, and extraction with a fake claude command (no network)."""
 
-from types import SimpleNamespace
+import json
 
 import pytest
 
@@ -26,37 +26,41 @@ def test_eval_memorymesh_beats_baselines():
     assert mm > res["totals"]["Append-only"]["accuracy"]
 
 
-class FakeClient:
-    """Stands in for anthropic.Anthropic(); records the request it was given."""
+class FakeClaude:
+    """Stands in for the claude command; records the arguments and prompt it was given."""
 
-    def __init__(self, response):
-        self.response, self.kwargs = response, None
-        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self._parse))
+    def __init__(self, reply: dict):
+        self.reply, self.args, self.prompt = reply, None, None
 
-    def _parse(self, **kwargs):
-        self.kwargs = kwargs
-        return self.response
+    def __call__(self, args, prompt):
+        self.args, self.prompt = args, prompt
+        return json.dumps(self.reply)
 
 
 def test_extract_facts_uses_structured_output():
-    parsed = Extraction(facts=[ExtractedFact(
+    fact = ExtractedFact(
         subject="server-a", attribute="python_version", value="3.13", context="", valid_from="2026-11-24",
         valid_to=None, certainty=1.0, op="assert", kind="change", derived_from=None, multi_valued=False,
-        quote="moved to 3.13",
-        depends_on=[])])
-    fake = FakeClient(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+        quote="moved to 3.13", depends_on=[])
+    fake = FakeClaude({"is_error": False, "structured_output": Extraction(facts=[fact]).model_dump()})
     facts = extract_facts("Ops: server-a moved to 3.13 last Tuesday.", "2026-12-01",
-                          {"subjects": ["server-a"], "attributes": ["python_version"]}, client=fake)
+                          {"subjects": ["server-a"], "attributes": ["python_version"]}, runner=fake)
     assert facts[0]["value"] == "3.13" and facts[0]["depends_on"] == []
-    assert fake.kwargs["model"] == "claude-opus-5-5"
-    assert fake.kwargs["output_format"] is Extraction
-    assert "server-a" in fake.kwargs["messages"][0]["content"]
+    assert fake.args[:2] == ["claude", "-p"]
+    # No tools and no settings, so the user's hooks don't fire and nothing reaches their memory.
+    assert fake.args[fake.args.index("--tools") + 1] == ""
+    assert fake.args[fake.args.index("--setting-sources") + 1] == ""
+    assert json.loads(fake.args[fake.args.index("--json-schema") + 1]) == Extraction.model_json_schema()
+    assert "server-a" in fake.prompt
 
 
-def test_extract_facts_handles_refusal():
-    fake = FakeClient(SimpleNamespace(stop_reason="refusal", parsed_output=None))
+def test_extract_facts_reports_errors():
     with pytest.raises(ExtractionError):
-        extract_facts("text", client=fake)
+        extract_facts("text", runner=FakeClaude({"is_error": True, "result": "not signed in"}))
+    with pytest.raises(ExtractionError):
+        extract_facts("text", runner=FakeClaude({"is_error": False, "stop_reason": "refusal"}))
+    with pytest.raises(ExtractionError):
+        extract_facts("text", runner=FakeClaude({"is_error": False, "structured_output": {"facts": [{}]}}))
 
 
 def test_concurrent_reads_are_safe():

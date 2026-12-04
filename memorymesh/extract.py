@@ -1,31 +1,32 @@
 """Optional: turn free text into structured observations with Claude.
 
-The core of MemoryMesh never needs an API key: observations can be supplied
-as structured JSON. This module is the "front door" for unstructured notes
-(stand-up minutes, Slack messages, incident write-ups).
+The core of MemoryMesh never needs a model: observations can be supplied as
+structured JSON, and in normal use the agent writing to memory is itself the
+model that reads the text. This module is for reading notes without an agent
+in the loop, which only the demo's ``--claude`` option does.
 
 Design decisions
 ----------------
+* **No API key.** The note goes to the model of the Claude Code the user is
+  signed in to, through ``agent_model.ask``.
 * **Extraction only, no judging.** Claude turns text into candidate facts;
-  the deterministic conflict engine decides what they do to memory. The LLM
+  the deterministic conflict engine decides what they do to memory. The model
   never sees or edits stored beliefs, so its mistakes cannot silently
   overwrite good data, and decisions stay reproducible and explainable.
-* **Structured output.** ``client.beta.messages.parse`` with a Pydantic schema
-  guarantees JSON matching ``Extraction``; no regex-parsing of model prose.
+* **Structured output.** The answer is checked against the ``Extraction``
+  schema, so there is no parsing of model prose.
 * **Shared vocabulary.** Existing subject/attribute names are passed in, so
   the model reuses ``server-a`` / ``python_version`` instead of inventing a
   new spelling that would dodge conflict detection.
-* **Refusal fallback.** Server-side ``fallbacks="default"`` re-runs a declined
-  request on a fallback model inside the same call.
 """
 
 from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
-MODEL = "claude-opus-5-5"
+from .agent_model import AgentModelError, Runner, ask
 
 
 class ExtractedDependency(BaseModel):
@@ -88,15 +89,8 @@ Extract only facts about the state of systems, people and processes. Skip opinio
 
 
 def extract_facts(text: str, note_date: Optional[str] = None,
-                  vocabulary: Optional[dict] = None, client=None) -> list[dict]:
+                  vocabulary: Optional[dict] = None, runner: Optional[Runner] = None) -> list[dict]:
     """Return a list of observation dicts (without source/learned_at) extracted from ``text``."""
-    try:
-        import anthropic
-    except ImportError as e:  # pragma: no cover - an optional extra
-        raise ExtractionError("reading notes with Claude needs the 'anthropic' package: "
-                              "install memorymesh-agent[claude]") from e
-
-    client = client or anthropic.Anthropic()
     vocab = vocabulary or {}
     user = (
         f"Note date: {note_date or 'unknown'}\n"
@@ -105,30 +99,12 @@ def extract_facts(text: str, note_date: Optional[str] = None,
         f"<note>\n{text}\n</note>"
     )
     try:
-        response = client.beta.messages.parse(
-            model=MODEL,
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user}],
-            output_format=Extraction,
-        )
-    except anthropic.AuthenticationError as e:
-        raise ExtractionError("No valid Anthropic credentials. Set ANTHROPIC_API_KEY to enable "
-                              "free-text extraction; structured ingest works without it.") from e
-    except anthropic.RateLimitError as e:
-        raise ExtractionError("Anthropic API rate limit hit; try again shortly.") from e
-    except anthropic.APIStatusError as e:
-        raise ExtractionError(f"Anthropic API error {e.status_code}: {e.message}") from e
-    except anthropic.APIConnectionError as e:
-        raise ExtractionError("Could not reach the Anthropic API.") from e
-
-    if response.stop_reason == "refusal":
-        raise ExtractionError("The model declined to process this text.")
-    parsed = response.parsed_output
-    if parsed is None:
-        raise ExtractionError(f"No structured output returned (stop_reason={response.stop_reason}).")
+        answer = ask(SYSTEM_PROMPT, user, Extraction.model_json_schema(), runner=runner)
+        parsed = Extraction.model_validate(answer.output)
+    except AgentModelError as e:
+        raise ExtractionError(str(e)) from e
+    except ValidationError as e:
+        raise ExtractionError(f"Claude's answer did not match the schema: {e}") from e
     out = []
     for f in parsed.facts:
         d = f.model_dump()

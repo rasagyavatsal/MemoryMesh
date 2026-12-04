@@ -27,9 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Only the demo script's --claude option reads notes with Claude.
-claude = ["anthropic>=2.0"]
-dev = ["pytest>=8", "anthropic>=2.0"]
+dev = ["pytest>=8"]
 
 [project.urls]
 Homepage = "https://github.com/rasagyavatsal/MemoryMesh"
