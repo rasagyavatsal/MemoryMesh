@@ -7,6 +7,7 @@ Environment:
     MEMORYMESH_DB        SQLite file (default: memorymesh.db)
     MEMORYMESH_DEMO      "1" (default) loads the demo notes when the database is empty
     ANTHROPIC_API_KEY    optional; enables free-text extraction with Claude
+    MEMORYMESH_EMBEDDINGS  optional; "voyage" or "local" adds recall by meaning
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import embeddings
 from .demo import load_demo
 from .evaluation import run as run_eval
 from .memory import MemoryMesh
@@ -34,7 +36,7 @@ class _State:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.memory = MemoryMesh(DB_PATH)
+        self.memory = MemoryMesh(DB_PATH, embedder=embeddings.from_env())
         if os.environ.get("MEMORYMESH_DEMO", "1") == "1" and not self.memory.store.subjects():
             load_demo(self.memory)
 
@@ -44,7 +46,7 @@ class _State:
             if DB_PATH != ":memory:":
                 for suffix in ("", "-wal", "-shm"):
                     Path(DB_PATH + suffix).unlink(missing_ok=True)
-            self.memory = MemoryMesh(DB_PATH)
+            self.memory = MemoryMesh(DB_PATH, embedder=self.memory.embedder)
             if with_demo:
                 load_demo(self.memory)
 

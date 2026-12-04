@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS attributes (
     multi_valued    INTEGER NOT NULL DEFAULT 0
 );
 
+-- Cached embeddings of fact descriptions, for optional recall by meaning.
+CREATE TABLE IF NOT EXISTS embeddings (
+    model   TEXT NOT NULL,
+    text    TEXT NOT NULL,
+    vector  TEXT NOT NULL,              -- JSON list of floats
+    PRIMARY KEY (model, text)
+);
+
 -- Every claim the memory was ever told, and what it decided (provenance log).
 CREATE TABLE IF NOT EXISTS observations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -198,6 +206,22 @@ class Store:
             "SELECT 1 FROM attributes WHERE attribute_norm = ? UNION ALL "
             "SELECT 1 FROM beliefs WHERE attribute_norm = ? LIMIT 1",
             (attribute_norm, attribute_norm)).fetchone() is not None
+
+    def embeddings(self, model: str, texts: Iterable[str]) -> dict[str, list[float]]:
+        texts = list(dict.fromkeys(texts))
+        out: dict[str, list[float]] = {}
+        for i in range(0, len(texts), 500):
+            chunk = texts[i:i + 500]
+            rows = self.conn.execute(
+                f"SELECT text, vector FROM embeddings WHERE model = ? AND text IN "
+                f"({','.join('?' * len(chunk))})", (model, *chunk))
+            out.update({r["text"]: json.loads(r["vector"]) for r in rows})
+        return out
+
+    def put_embeddings(self, model: str, vectors: dict[str, list[float]]) -> None:
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO embeddings (model, text, vector) VALUES (?, ?, ?)",
+            [(model, t, json.dumps(v)) for t, v in vectors.items()])
 
     # -- observations --------------------------------------------------------
     def insert_observation(self, payload: dict, source: str, learned_at: str) -> int:

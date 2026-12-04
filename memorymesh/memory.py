@@ -22,11 +22,13 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
+import logging
 import re
 import threading
 from collections import defaultdict
 from typing import Iterable, Optional, Union
 
+from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
 from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
@@ -34,6 +36,8 @@ from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Statu
 from .normalize import (normalize_attribute, normalize_context, normalize_subject,
                         normalize_value, similar_attributes)
 from .store import Store
+
+log = logging.getLogger(__name__)
 
 DEFAULT_TRUST = 0.5
 
@@ -82,9 +86,10 @@ def _locked(fn):
 
 class MemoryMesh:
     def __init__(self, path: str = ":memory:", config: Optional[EngineConfig] = None,
-                 adjust_trust_on_resolution: bool = True):
+                 adjust_trust_on_resolution: bool = True, embedder: Optional[Embedder] = None):
         self.store = Store(path)
         self.config = config or EngineConfig()
+        self.embedder = embedder  # optional: recall by meaning as well as by keyword
         self.adjust_trust_on_resolution = adjust_trust_on_resolution
         self._lock = threading.RLock()
 
@@ -676,23 +681,28 @@ class MemoryMesh:
     @_locked
     def recall(self, query: str, context: Optional[str] = None, at: Optional[str] = None,
                limit: int = 5) -> list[dict]:
-        """Context-aware keyword retrieval. No embeddings, so it runs offline.
+        """Context-aware retrieval: keyword search, plus search by meaning with an embedder.
 
         Scores each live slot by token overlap with the query (subject words count
-        most), boosts slots in the requested context, then answers the top slots
-        with current() - or believed_at() when replaying a past moment.
+        most) and boosts slots in the requested context. With an embedder, slots
+        are also ranked by how similar their description is to the query, and the
+        two rankings are merged. The top slots are answered with current(), or
+        believed_at() when replaying a past moment.
         """
         stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
                 "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
         q = {t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in stop}
-        if not q:
-            return []
         ctx = normalize_context(context) if context else None
         slots: dict[tuple, float] = {}
         names: dict[tuple, tuple] = {}
+        values: dict[tuple, list[str]] = defaultdict(list)
         for r in self.store.rows_at(to_ts(at) if at else None):
             if r.status not in LIVE_STATUSES:
                 continue
+            key = (r.subject_norm, r.attribute_norm)
+            names.setdefault(key, (r.subject, r.attribute))
+            if r.value not in values[key]:
+                values[key].append(r.value)
             subj = set(r.subject_norm.split("-"))
             attr = set(r.attribute_norm.split("_"))
             val = set(r.value_norm.split())
@@ -701,19 +711,48 @@ class MemoryMesh:
                 continue
             if ctx is not None:
                 score += 1.0 if r.context == ctx else (-0.5 if r.context else 0.0)
-            key = (r.subject_norm, r.attribute_norm)
             if score > slots.get(key, 0):
                 slots[key] = score
                 names[key] = (r.subject, r.attribute)
-        ranked = sorted(slots, key=lambda k: -slots[k])[:limit]
+        ranked = sorted(slots, key=lambda k: -slots[k])
+        similarity = self._similarity(query, names, values) if self.embedder else {}
+        if similarity:
+            by_meaning = sorted(similarity, key=lambda k: -similarity[k])[:max(limit * 2, 10)]
+            ranked = fuse(ranked, by_meaning)
         out = []
-        for key in ranked:
+        for key in ranked[:limit]:
             subj, attr = names[key]
             ans = self.believed_at(subj, attr, at, context) if at else self.current(subj, attr, context)
-            ans["score"] = slots[key]
+            ans["score"] = slots.get(key, 0.0)
+            if similarity:
+                ans["similarity"] = round(similarity.get(key, 0.0), 4)
             ans.pop("history", None)
             out.append(ans)
         return out
+
+    def _similarity(self, query: str, names: dict, values: dict) -> dict[tuple, float]:
+        """Cosine similarity of the query to each slot's description, or {} if embedding fails.
+
+        A slot is described as "server-a python version: 3.12". Descriptions are
+        embedded once per model and cached, so a fact is only embedded again
+        when its value changes.
+        """
+        model = self.embedder.name
+        text = {k: f"{s} {a.replace('_', ' ')}: {', '.join(values[k])}" for k, (s, a) in names.items()}
+        try:
+            cached = self.store.embeddings(model, text.values())
+            missing = [t for t in dict.fromkeys(text.values()) if t not in cached]
+            if missing:
+                fresh = dict(zip(missing, self.embedder.embed(missing, "document")))
+                self.store.put_embeddings(model, fresh)
+                self.store.commit()
+                cached.update(fresh)
+            qv = self.embedder.embed([query], "query")[0]
+        except Exception as e:  # a provider outage must not break recall
+            log.warning("embedding failed, using keyword recall only: %s", e)
+            self.store.rollback()
+            return {}
+        return {k: cosine(qv, cached[t]) for k, t in text.items()}
 
     # ------------------------------------------------------ history & graph
     def _slot_history(self, s: str, a: str) -> list[dict]:

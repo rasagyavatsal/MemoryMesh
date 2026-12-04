@@ -31,7 +31,7 @@ python eval/run_eval.py                  # compare against two simpler memories
 pytest -q                                # run the tests
 ```
 
-None of this needs an API key. To turn free-text notes into facts with Claude, set `ANTHROPIC_API_KEY` before starting the server. On first start the server creates `memorymesh.db` and loads the demo notes, and the Reset demo button reloads them.
+None of this needs an API key. To turn free-text notes into facts with Claude, set `ANTHROPIC_API_KEY` before starting the server. To let recall find facts by meaning as well as by keyword, set `MEMORYMESH_EMBEDDINGS` to `voyage` (with `VOYAGE_API_KEY`) or to `local` (with sentence-transformers installed); `memorymesh/embeddings.py` explains the options. On first start the server creates `memorymesh.db` and loads the demo notes, and the Reset demo button reloads them.
 
 ## How it decides
 
@@ -90,11 +90,11 @@ The agent's facts go through the same rules as everything else. The agent's own 
 
 ## Scaling
 
-Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is enough for one agent or team, and the storage layer is plain SQL that could move to Postgres for heavier use. Recall is keyword search with no embeddings, and the UI loads the whole graph at once, which works for thousands of facts but would need paging beyond that.
+Adding a fact only reads the existing facts in the same group, through an index, so it doesn't slow down as memory grows. Memory grows by one row per version, and no model is called when deciding conflicts. SQLite is enough for one agent or team, and the storage layer is plain SQL that could move to Postgres for heavier use. Recall is keyword search by default. With embeddings turned on it also ranks facts by meaning, embedding each fact's description once and caching it, but it compares the query with every fact, and the UI loads the whole graph at once. Both work for thousands of facts but would need an index and paging beyond that.
 
 ## Third-party tools and AI use
 
-MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Claude never decides conflicts, and everything except free-text extraction runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
+MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
 The code was written with help from Claude Code. The demo notes and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 

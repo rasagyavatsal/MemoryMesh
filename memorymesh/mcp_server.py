@@ -5,6 +5,7 @@
 Environment (same as the web API, so both can share one database):
     MEMORYMESH_DB        SQLite file (default: memorymesh.db)
     MEMORYMESH_DEMO      "1" (default) loads the demo notes when the database is empty
+    MEMORYMESH_EMBEDDINGS  optional: "voyage" or "local" adds recall by meaning (see embeddings.py)
 
 Each tool is a thin wrapper over a ``MemoryMesh`` method. The conflict rules
 are unchanged: the agent proposes facts, the engine decides what they do to
@@ -24,6 +25,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
+from . import embeddings
 from .demo import load_demo
 from .memory import MemoryMesh
 
@@ -71,7 +73,7 @@ class Dependency(BaseModel):
 
 
 def open_memory() -> MemoryMesh:
-    memory = MemoryMesh(os.environ.get("MEMORYMESH_DB", "memorymesh.db"))
+    memory = MemoryMesh(os.environ.get("MEMORYMESH_DB", "memorymesh.db"), embedder=embeddings.from_env())
     if os.environ.get("MEMORYMESH_DEMO", "1") == "1" and not memory.store.subjects():
         load_demo(memory)
     return memory
@@ -208,13 +210,14 @@ def build_server(memory: MemoryMesh) -> MCPServer:
     # ----------------------------------------------------------------- reads
     @server.tool(annotations=READ_ONLY)
     def recall(
-        query: Annotated[str, Field(description="Keywords, e.g. 'server-a python'.")],
+        query: Annotated[str, Field(description="Keywords or a question, e.g. 'server-a python'.")],
         context: Context = None,
         at: Annotated[Optional[str], Field(
             description="Answer as the memory would have at this past moment.")] = None,
         limit: Annotated[int, Field(ge=1, le=50)] = 5,
     ) -> dict[str, Any]:
-        """Keyword search over memory. Returns the best-matching facts with their status."""
+        """Search memory by keyword, and by meaning when embeddings are configured.
+        Returns the best-matching facts with their status."""
         return {"results": _call(memory.recall, query, context, at, limit)}
 
     @server.tool(annotations=READ_ONLY)
