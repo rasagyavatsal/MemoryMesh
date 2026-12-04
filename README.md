@@ -21,7 +21,7 @@ The upgrade also marks "recipes-app tests pass on my laptop" as stale, because t
 
 ## Running it
 
-You need Python 3.11 or newer, and Claude Code if you want an agent to use the memory. Nothing needs an API key or a server.
+You need Python 3.11 or newer, and Claude Code if you want an agent to use the memory. Nothing needs an API key, and nothing is hosted or deployed: it all runs on your own machine.
 
 ```bash
 git clone https://github.com/rasagyavatsal/MemoryMesh.git && cd MemoryMesh
@@ -29,11 +29,11 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 ```
 
-To see what it does before connecting anything, run `memorymesh demo`. It opens the web UI at http://127.0.0.1:8766 on a fictional summer in the life of Maya, a freelance developer, kept in a demo database of its own (`~/.memorymesh/demo.db`) so it never mixes with your memory. The walkthrough is below under "The demo".
+To see what it does before connecting anything, run `memorymesh demo`. It starts a small web viewer at http://127.0.0.1:8766, reachable only from your machine and only while the command runs, showing a fictional summer in the life of Maya, a freelance developer, kept in a demo database of its own (`~/.memorymesh/demo.db`) so it never mixes with your memory. The walkthrough is below under "The demo".
 
 To connect Claude Code, run `memorymesh install`. It lists every change it will make and asks before making them: it registers the `memorymesh` MCP server for all your projects with `claude mcp add --scope user`, adds a short MemoryMesh section to your user-level `~/.claude/CLAUDE.md`, adds a SessionStart hook that shows Claude the open questions and stale facts for the project you start in, and installs a `/remember` skill. Add `--desktop` to set up Claude Desktop too, or `--dry-run` to only see the list. Running it again changes nothing, and `memorymesh uninstall` removes exactly what it added while keeping your memory.
 
-Then use Claude Code as usual, in any project. Claude looks things up before relying on earlier work and stores durable facts as it learns them. To hand it a note yourself, paste it after `/remember`, for example `/remember Elena says the shop database moved to eu-central-1 on 1 August`. Your own Claude session reads the note and fills in who said it, when it became true and whether it reports a change or a correction, so there is no extra model or key. Run `memorymesh ui` to browse your memory at http://127.0.0.1:8765. It lives in `~/.memorymesh/memory.db`; set `MEMORYMESH_DB` to keep it elsewhere.
+Then use Claude Code as usual, in any project. Claude looks things up before relying on earlier work and stores durable facts as it learns them. To hand it a note yourself, paste it after `/remember`, for example `/remember Elena says the shop database moved to eu-central-1 on 1 August`. Your own Claude session reads the note and fills in who said it, when it became true and whether it reports a change or a correction, so there is no extra model or key. To look through your memory, run `memorymesh ui`, which opens the same local viewer at http://127.0.0.1:8765 until you stop it. It lives in `~/.memorymesh/memory.db`; set `MEMORYMESH_DB` to keep it elsewhere.
 
 For development, `pytest -q` runs the tests and `python eval/run_eval.py` the evaluation. `pip install -r requirements.txt` still installs everything without the `memorymesh` command. Two optional extras need keys: setting `ANTHROPIC_API_KEY` lets the web UI turn free text into facts with Claude, and setting `MEMORYMESH_EMBEDDINGS` to `voyage` or `local` lets recall find facts by meaning as well as by keyword, as `memorymesh/embeddings.py` explains.
 
@@ -75,7 +75,7 @@ Run `memorymesh demo`, press Replay and watch the graph fill in. Click the lapto
 
 ## Using it from code
 
-The HTTP API is documented at `/docs` when the server is running. From Python:
+The viewer's HTTP API is documented at `/docs` while `memorymesh ui` is running. From Python:
 
 ```python
 from memorymesh import MemoryMesh
@@ -105,7 +105,7 @@ Adding a fact only reads the existing facts in the same group, through an index,
 
 ## Third-party tools and AI use
 
-MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The service is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
+MemoryMesh uses Claude Opus 5.5 through the Anthropic API for one thing: turning free-text notes into structured facts in `extract.py`. Recall by meaning can optionally use Voyage AI embeddings or a local sentence-transformers model. Neither model decides conflicts, and everything except these two optional steps runs without an API key. The local viewer is built on FastAPI, Uvicorn and Pydantic, the agent interface on the MCP Python SDK, stores data in SQLite, and draws the graph in the UI with Cytoscape.js. Tests use pytest and httpx.
 
 The code was written with help from Claude Code. The demo story and eval scenarios were written for this project, and every name, system and event in them is fictional. No other datasets are used.
 
