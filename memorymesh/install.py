@@ -6,10 +6,11 @@ place, so running it twice changes nothing the second time:
 * registers the ``memorymesh`` MCP server at user scope with
   ``claude mcp add --scope user``, so every project sees the same memory;
 * adds a short marked section to the user-level ``~/.claude/CLAUDE.md``;
-* adds two hooks to ``~/.claude/settings.json`` so the memory works without
+* adds three hooks to ``~/.claude/settings.json`` so the memory works without
   being asked: at session start Claude sees the project's open questions and
-  stale facts, and on every message it sees the facts the message mentions and
-  a reminder to store new ones;
+  stale facts, on every message it sees the facts the message mentions and a
+  reminder to store new ones, and after a Bash command whose output states a
+  lasting fact (``python --version``) it sees a suggestion to store it;
 * installs the ``/remember`` skill in ``~/.claude/skills/remember``;
 * with ``--desktop``, adds the server to Claude Desktop's config.
 
@@ -36,12 +37,14 @@ from . import paths
 SERVER = "memorymesh"
 SOURCE = "git+https://github.com/rasagyavatsal/MemoryMesh"  # what to install it from
 MARK_START, MARK_END = "<!-- memorymesh:start -->", "<!-- memorymesh:end -->"
-# Claude Code hook event -> (`memorymesh hook` name, what install says it does)
+# Claude Code hook event -> (`memorymesh hook` name, what install says it does, tool matcher)
 HOOKS = {
     "SessionStart": ("session-start",
-                     "A SessionStart hook that shows Claude this project's open questions and stale facts"),
+                     "A SessionStart hook that shows Claude this project's open questions and stale facts", ""),
     "UserPromptSubmit": ("prompt", "A UserPromptSubmit hook that shows Claude the remembered facts "
-                                   "each message mentions and reminds it to store new ones"),
+                                   "each message mentions and reminds it to store new ones", ""),
+    "PostToolUse": ("tool-output", "A PostToolUse hook that suggests storing the lasting facts a Bash "
+                                   "command's output states, such as python --version", "Bash"),
 }
 SKILL_TAG = "installed by `memorymesh install`"
 
@@ -216,13 +219,15 @@ class Installer:
         return Step(what, str(path), "update" if has else "add", apply)
 
     def hook_step(self, event: str = "SessionStart", remove: bool = False) -> Step:
-        name, what = HOOKS[event]
+        name, what, matcher = HOOKS[event]
         tag = f"memorymesh hook {name}"
         path = self.claude_dir / "settings.json"
         settings = _read_json(path)
         groups = (settings.get("hooks") or {}).get(event) or []
         ours = [g for g in groups if any((h.get("command") or "").endswith(tag) for h in g.get("hooks", []))]
         entry = {"hooks": [{"type": "command", "command": self.hook_command_for(name), "timeout": 10}]}
+        if matcher:
+            entry = {"matcher": matcher, **entry}
         if remove:
             if not ours:
                 return Step(what, str(path), "absent")

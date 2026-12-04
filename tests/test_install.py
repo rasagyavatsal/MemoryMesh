@@ -82,6 +82,9 @@ def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
     assert starts[0]["hooks"][0]["command"] == "echo hi"
     assert "memorymesh hook session-start" in starts[1]["hooks"][0]["command"]
     assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].endswith("memorymesh hook prompt")
+    after_bash = settings["hooks"]["PostToolUse"]
+    assert after_bash[0]["matcher"] == "Bash"
+    assert after_bash[0]["hooks"][0]["command"].endswith("memorymesh hook tool-output")
     assert settings["model"] == "opus" and settings["hooks"]["Stop"] == [
         {"hooks": [{"type": "command", "command": "say done"}]}]
     skill = (home / ".claude" / "skills" / "remember" / "SKILL.md").read_text()
@@ -194,11 +197,25 @@ def test_an_earlier_install_gets_the_new_hook(home, claude):
     path = home / ".claude" / "settings.json"
     s = json.loads(path.read_text())
     del s["hooks"]["UserPromptSubmit"]  # as installed before the prompt hook existed
+    del s["hooks"]["PostToolUse"]       # and before the tool-output one
     path.write_text(json.dumps(s))
     code, out = run(home, claude)
-    assert code == 0 and out.count("[will add]") == 1 and out.count("[already set up]") == 4
+    assert code == 0 and out.count("[will add]") == 2 and out.count("[already set up]") == 4
     hooks = json.loads(path.read_text())["hooks"]
-    assert hooks["UserPromptSubmit"] and len(hooks["SessionStart"]) == 2
+    assert hooks["UserPromptSubmit"] and hooks["PostToolUse"] and len(hooks["SessionStart"]) == 2
+
+
+def test_a_users_own_bash_hooks_are_kept(home, claude):
+    path = home / ".claude" / "settings.json"
+    s = json.loads(path.read_text())
+    theirs = {"matcher": "Bash", "hooks": [{"type": "command", "command": "log-bash"}]}
+    s["hooks"]["PostToolUse"] = [theirs]
+    path.write_text(json.dumps(s))
+    run(home, claude)
+    after = json.loads(path.read_text())["hooks"]["PostToolUse"]
+    assert after[0] == theirs and after[1]["hooks"][0]["command"].endswith("memorymesh hook tool-output")
+    run(home, claude, remove=True)
+    assert json.loads(path.read_text())["hooks"]["PostToolUse"] == [theirs]
 
 
 def test_install_refuses_a_python_that_uvx_or_pipx_may_delete(home, claude):

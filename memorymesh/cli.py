@@ -95,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     install = sub.add_parser(
         "install", help="set up Claude Code to use your personal memory in every project",
         description="Registers the MCP server at user scope, adds a short note to your user-level "
-                    "CLAUDE.md, a SessionStart hook and the /remember skill. It shows what it will "
+                    "CLAUDE.md, three hooks and the /remember skill. It shows what it will "
                     "change and asks first. Safe to run again.")
     install.add_argument("--desktop", action="store_true", help="also add it to Claude Desktop")
     install.set_defaults(func=cmd_install)
