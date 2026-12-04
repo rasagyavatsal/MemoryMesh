@@ -486,9 +486,13 @@ function showBelief(id) {
   const ans = at ? believedAt(key, at) : D.current[key];
   const shown = at ? b.versions.filter((v) => v.recorded_at <= at) : b.versions;
   const cur = shown[shown.length - 1] || last;
+  // The bar is the trust the source had when it was told; a source whose learned
+  // trust has since drifted far from where it was set or started says so.
+  const drifted = Object.fromEntries((D.sources || []).filter((x) => x.drifted).map((x) => [x.name, x.drifted]));
   const sources = cur.sources.map((s) => `
     <div class="src"><div><b>${esc(s.source)}</b> <span class="hint">${esc(day(s.learned_at))}${s.origin ? ` · ${esc((D.origins || {})[s.origin] || s.origin)}` : ""} · certainty ${s.certainty}</span></div>
-      <div class="bar" title="trust ${s.trust}"><div style="width:${s.trust * 100}%"></div></div>
+      <div class="bar" title="trust ${s.trust} when told"><div style="width:${s.trust * 100}%"></div></div>
+      ${drifted[s.source] ? `<div class="hint">${esc(drifted[s.source])}</div>` : ""}
       ${s.quote ? `<div class="quote">“${esc(s.quote)}”</div>` : ""}</div>`).join("");
   const versions = shown.slice().reverse().map((v) => `
     <div class="ver" style="--c:var(--${v.status})">
