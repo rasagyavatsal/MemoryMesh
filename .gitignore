@@ -10,3 +10,4 @@ memorymesh.db*
 .claude/settings.local.json
 CLAUDE.md
 .DS_Store
+.memorymesh-dev/

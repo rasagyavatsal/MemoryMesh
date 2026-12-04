@@ -3,9 +3,17 @@
   "configurations": [
     {
       "name": "memorymesh",
-      "runtimeExecutable": ".venv/bin/uvicorn",
-      "runtimeArgs": ["memorymesh.api:app", "--port", "8765"],
-      "port": 8765
+      "runtimeExecutable": ".venv/bin/memorymesh",
+      "runtimeArgs": ["ui", "--port", "8765"],
+      "port": 8765,
+      "env": {"MEMORYMESH_HOME": ".memorymesh-dev"}
+    },
+    {
+      "name": "memorymesh-demo",
+      "runtimeExecutable": ".venv/bin/memorymesh",
+      "runtimeArgs": ["demo", "--port", "8766"],
+      "port": 8766,
+      "env": {"MEMORYMESH_HOME": ".memorymesh-dev"}
     }
   ]
 }
