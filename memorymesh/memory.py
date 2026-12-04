@@ -12,6 +12,7 @@ and answers questions against the two timelines:
     believed_at(...)  what the agent believed at a past moment (transaction time replay)
     recall(...)       keyword search over the memory, context-aware
     profile(...)      the few facts most likely to matter when work starts
+    review(...)       housekeeping waiting for a person, gathered into one list
 
 One memory spans all of a person's projects. Reads take an optional
 ``project`` and look at that project's facts first, then at global facts
@@ -38,7 +39,7 @@ from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
 from .models import (LIVE_STATUSES, ORIGINS, Action, Belief, LinkKind, Observation, Status,
-                     is_day_only, now_ts, to_ts)
+                     days_between, is_day_only, now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_project,
                         normalize_subject, normalize_value, scoped, similar_attributes,
                         split_scope)
@@ -56,6 +57,14 @@ STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
 
 # Facts in the profile handed to a session when it starts: a handful, so it stays a glance.
 PROFILE_SIZE = 6
+
+# A current fact nobody has confirmed for this long comes up in a review. Far longer than
+# the engine's 14-day freshness window, which only decides how to read a conflict: here a
+# person is asked to look, so it should come up rarely enough to answer in one sitting.
+REVIEW_AFTER_DAYS = 90
+
+# Attribute names that read as a collection ("services", "members") may hold several values.
+_PLURAL = re.compile(r"[a-z]{2,}[^su]s$")
 
 # When several beliefs answer a query, prefer them in this order, then by confidence.
 _STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3,
@@ -669,6 +678,112 @@ class MemoryMesh:
                  and (p is None or r.project in (p, ""))]
         stale.sort(key=lambda x: x["project"] != p)
         return {"project": p, "questions": self.questions("open", project), "stale": stale}
+
+    @_locked
+    def review(self, project: Optional[str] = None,
+               unconfirmed_days: float = REVIEW_AFTER_DAYS) -> dict:
+        """Housekeeping waiting for a person, gathered so it can be gone through in a sitting.
+
+        It only reads. Each item is answered with the operations an agent uses, and
+        only with the person's answer: ``add_alias`` for attributes that look like
+        two names for one thing, ``set_multi_valued`` for attributes whose disputes
+        look like several values holding at once, ``resolve_question`` for open
+        questions (oldest first), and storing a fact again or retracting it for
+        stale facts and for current facts nobody has confirmed in
+        ``unconfirmed_days``. A fact read from a file that hasn't changed counts as
+        confirmed, since the file still says what it said. Suggestions the person
+        turned down (``decline_review``) aren't raised again. With a project, its
+        own items and global ones; without, everything.
+        """
+        p = normalize_project(project) if project is not None else None
+        rows = [r for r in self.store.rows_at(None) if p is None or r.project in (p, "")]
+        declined = set(json.loads(self.store.get_meta("review_declined") or "[]"))
+        questions = sorted(self.questions("open", project), key=lambda q: (q["created_at"], q["id"]))
+        now = max(now_ts(), self.store.get_meta("clock") or "")
+        hashes: dict[str, Optional[str]] = {}
+
+        def unchanged_file(r: Belief) -> bool:
+            reads = files.latest_reads(r.sources)
+            for path in reads:
+                if path not in hashes:
+                    hashes[path] = files.fingerprint(path)
+            return bool(reads) and all(hashes[path] == h for path, h in reads.items())
+
+        stale = [self._review_fact(r) for r in rows if r.status == Status.STALE]
+        old = [self._review_fact(r) for r in rows if r.status == Status.CURRENT
+               and days_between(r.last_confirmed, now) > unconfirmed_days and not unchanged_file(r)]
+        for facts in (stale, old):
+            facts.sort(key=lambda f: f["last_confirmed"])
+        return {"project": p,
+                "aliases": self._alias_suggestions(rows, declined),
+                "multi_valued": self._multi_valued_suggestions(questions, declined),
+                "questions": questions, "stale": stale, "unconfirmed": old,
+                "unconfirmed_days": unconfirmed_days}
+
+    def decline_review(self, key: str) -> None:
+        """The person turned down a review suggestion (by its ``key``); don't raise it again."""
+        with self._lock:
+            declined = json.loads(self.store.get_meta("review_declined") or "[]")
+            if key not in declined:
+                self.store.set_meta("review_declined", json.dumps(declined + [key]))
+                self.store.commit()
+
+    @staticmethod
+    def _review_fact(r: Belief) -> dict:
+        sources = list(dict.fromkeys((x["source"], x.get("origin", "")) for x in r.sources))
+        return {"belief_id": r.belief_id, "subject": split_scope(r.subject_norm)[1],
+                "attribute": r.attribute_norm, "value": r.value, "context": r.context,
+                "project": r.project, "reason": r.reason, "last_confirmed": r.last_confirmed,
+                "sources": [{"source": s, "origin": o} for s, o in sources],
+                "files": list(files.latest_reads(r.sources))}
+
+    def _alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
+        """Pairs of a subject's attributes that look like two names for one thing.
+
+        The same likeness as when a fact opens a new attribute (``similar_attributes``),
+        checked across everything already stored. The name first used is the
+        canonical one, so the later name becomes its alias.
+        """
+        live: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        first: dict[tuple[str, str], str] = {}
+        for r in rows:
+            told = min((x["learned_at"] for x in r.sources if x.get("learned_at")), default=r.recorded_at)
+            key = (r.subject_norm, r.attribute_norm)
+            first[key] = min(first.get(key, told), told)
+            if r.status in LIVE_STATUSES and r.value not in live[r.subject_norm][r.attribute_norm]:
+                live[r.subject_norm][r.attribute_norm].append(r.value)
+        out: dict[tuple[str, str], dict] = {}
+        for s, attrs in sorted(live.items()):
+            pairs = {tuple(sorted((a, b), key=lambda x: (first[(s, x)], x)))
+                     for a, values in attrs.items() for v in values
+                     for b in similar_attributes(a, v, attrs)}
+            for canonical, alias in sorted(pairs):
+                key = f"alias:{alias}:{canonical}"
+                if key in declined or f"alias:{canonical}:{alias}" in declined:
+                    continue
+                if (canonical, alias) in out:
+                    canonical, alias = alias, canonical  # met the other way round before
+                item = out.setdefault((alias, canonical), {
+                    "key": key, "alias": alias, "canonical": canonical, "subjects": []})
+                project, subject = split_scope(s)
+                item["subjects"].append({"subject": subject, "project": project,
+                                         "alias_values": attrs[alias],
+                                         "canonical_values": attrs[canonical]})
+        return list(out.values())
+
+    def _multi_valued_suggestions(self, questions: list[dict], declined: set[str]) -> list[dict]:
+        """Attributes in open disputes whose name reads as a list of things ("services",
+        "members"), so the disputed values may all hold at once."""
+        out: dict[str, dict] = {}
+        for q in questions:
+            a = q["attribute_norm"]
+            if (self.store.is_multi_valued(a) or f"multi_valued:{a}" in declined
+                    or not _PLURAL.search(a.rsplit("_", 1)[-1])):
+                continue
+            item = out.setdefault(a, {"key": f"multi_valued:{a}", "attribute": a, "questions": []})
+            item["questions"].append({"id": q["id"], "subject": q["subject"], "project": q["project"],
+                                      "values": [o["value"] for o in q["options"]]})
+        return list(out.values())
 
     def resolve_question(self, qid: int, belief_id: str, mode: str = "correct",
                          at: Optional[str] = None, note: str = "") -> dict:
