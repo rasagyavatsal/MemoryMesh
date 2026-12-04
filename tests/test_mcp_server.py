@@ -31,7 +31,7 @@ def test_lists_tools_with_read_only_hints():
     tools = {t.name: t for t in run(go())}
     assert {"remember", "retract", "recall", "current_value", "value_on", "believed_at",
             "describe_subject", "open_questions", "resolve_question", "list_sources",
-            "set_trust", "add_alias", "set_multi_valued", "review", "decline_suggestion"} <= set(tools)
+            "set_trust", "add_alias", "set_multi_valued", "set_freshness", "review", "decline_suggestion"} <= set(tools)
     assert tools["recall"].annotations.read_only_hint is True
     assert tools["remember"].annotations.read_only_hint is False
 
@@ -166,3 +166,14 @@ def test_open_questions_shows_the_projects_questions_and_stale_facts():
     assert [s["attribute"] for s in seen["stale"]] == ["pass"]
     elsewhere = run(call(build_server(memory, project="recipes-app"), "open_questions"))
     assert elsewhere.structured_content["questions"] == []
+
+
+def test_set_freshness_over_mcp():
+    server = build_server(MemoryMesh(":memory:"))
+    out = run(call(server, "set_freshness", attribute="python_version", days=5))
+    assert not out.is_error
+    assert out.structured_content == {"attribute": "python_version", "freshness_days": 5.0,
+                                      "default": False}
+    assert run(call(server, "set_freshness", attribute="python_version", days=0)).is_error
+    back = run(call(server, "set_freshness", attribute="python_version"))
+    assert back.structured_content["default"] is True

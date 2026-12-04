@@ -47,10 +47,12 @@ CREATE TABLE IF NOT EXISTS aliases (
     PRIMARY KEY (kind, alias)
 );
 
--- Attributes that hold several values at once ("runs": nginx and redis).
+-- Attributes that hold several values at once ("runs": nginx and redis), and
+-- attributes with their own freshness window (NULL: the engine's default).
 CREATE TABLE IF NOT EXISTS attributes (
     attribute_norm  TEXT PRIMARY KEY,
-    multi_valued    INTEGER NOT NULL DEFAULT 0
+    multi_valued    INTEGER NOT NULL DEFAULT 0,
+    freshness_days  REAL
 );
 
 -- Cached embeddings of fact descriptions, for optional recall by meaning.
@@ -187,7 +189,15 @@ class Store:
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
+        self._add_missing_columns()
         self.fts = self._open_fts()
+
+    def _add_missing_columns(self) -> None:
+        """Bring a database written by an older MemoryMesh up to the current tables."""
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(attributes)")}
+        if "freshness_days" not in cols:
+            self.conn.execute("ALTER TABLE attributes ADD COLUMN freshness_days REAL")
+            self.conn.commit()
 
     # -- full-text index -----------------------------------------------------
     def _open_fts(self) -> bool:
@@ -310,10 +320,33 @@ class Store:
                                 (attribute_norm,)).fetchone()
         return bool(row and row["multi_valued"])
 
+    def set_freshness(self, attribute_norm: str, days: Optional[float]) -> None:
+        """Give an attribute its own freshness window; None returns it to the default."""
+        self.conn.execute(
+            "INSERT INTO attributes (attribute_norm, freshness_days) VALUES (?, ?) "
+            "ON CONFLICT(attribute_norm) DO UPDATE SET freshness_days = excluded.freshness_days",
+            (attribute_norm, days))
+
+    def freshness_days(self, attribute_norm: str) -> Optional[float]:
+        row = self.conn.execute("SELECT freshness_days FROM attributes WHERE attribute_norm = ?",
+                                (attribute_norm,)).fetchone()
+        return row["freshness_days"] if row else None
+
+    def freshness_windows(self) -> dict[str, float]:
+        """Every attribute that has its own freshness window."""
+        rows = self.conn.execute("SELECT attribute_norm, freshness_days FROM attributes "
+                                 "WHERE freshness_days IS NOT NULL ORDER BY attribute_norm")
+        return {r["attribute_norm"]: r["freshness_days"] for r in rows}
+
     def attribute_known(self, attribute_norm: str) -> bool:
-        """Has the attribute been marked, or used by any belief?"""
+        """Has the attribute been marked as holding one or several values, or used by any belief?
+
+        A freshness window alone doesn't count: it says nothing about how many values
+        the attribute holds, so the first claim can still declare it multi-valued.
+        """
         return self.conn.execute(
-            "SELECT 1 FROM attributes WHERE attribute_norm = ? UNION ALL "
+            "SELECT 1 FROM attributes WHERE attribute_norm = ? "
+            "AND (multi_valued = 1 OR freshness_days IS NULL) UNION ALL "
             "SELECT 1 FROM beliefs WHERE attribute_norm = ? LIMIT 1",
             (attribute_norm, attribute_norm)).fetchone() is not None
 

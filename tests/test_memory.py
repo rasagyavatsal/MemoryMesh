@@ -320,6 +320,55 @@ def test_multi_valued_attribute_keeps_several_values(m):
     assert m.current("server-a", "runs")["values"] == ["nginx"]
 
 
+def test_an_attribute_can_have_its_own_freshness_window(m):
+    m.ingest({"subject": "laptop", "attribute": "node_version", "value": "20.11",
+              "source": "slack", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "laptop", "attribute": "region", "value": "eu-west-1",
+              "source": "slack", "learned_at": "2026-06-01"})
+    out = m.set_freshness("Node version", 3)
+    assert out == {"attribute": "node_version", "freshness_days": 3.0, "default": False}
+    assert m.freshness_windows() == {"default": 14, "attributes": {"node_version": 3.0}}
+    # Seven days on, an undated claim from a much more trusted source: past node_version's
+    # 3-day window it is a change, so the old value stays as history...
+    node = m.ingest({"subject": "laptop", "attribute": "node_version", "value": "22.3",
+                     "source": "deploy-log", "learned_at": "2026-06-08"})
+    assert node["action"] == "replace" and "3-day freshness window" in node["reason"]
+    assert m.as_of("laptop", "node_version", "2026-06-03")["value"] == "20.11"
+    # ...while region keeps the default 14 days, so the same claim corrects it.
+    region = m.ingest({"subject": "laptop", "attribute": "region", "value": "us-east-1",
+                       "source": "deploy-log", "learned_at": "2026-06-08"})
+    assert region["action"] == "replace"
+    assert m.as_of("laptop", "region", "2026-06-03")["value"] == "us-east-1"
+    # None returns the attribute to the default.
+    assert m.set_freshness("node_version", None)["freshness_days"] == 14
+    assert m.freshness_windows()["attributes"] == {}
+    with pytest.raises(ValueError):
+        m.set_freshness("node_version", 0)
+
+
+def test_a_freshness_window_still_lets_the_first_claim_declare_multi_valued(m):
+    m.set_freshness("runs", 30)
+    m.ingest({"subject": "server-a", "attribute": "runs", "value": "nginx",
+              "source": "standup", "learned_at": "2026-06-01", "multi_valued": True})
+    assert m.current("server-a", "runs")["multi_valued"] is True
+    assert m.freshness_windows()["attributes"] == {"runs": 30.0}
+
+
+def test_a_database_from_before_freshness_windows_opens(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE attributes (attribute_norm TEXT PRIMARY KEY, "
+                 "multi_valued INTEGER NOT NULL DEFAULT 0)")
+    conn.execute("INSERT INTO attributes VALUES ('runs', 1)")
+    conn.commit()
+    conn.close()
+    mem = MemoryMesh(str(db))
+    assert mem.store.is_multi_valued("runs")
+    mem.set_freshness("runs", 7)
+    assert mem.freshness_windows()["attributes"] == {"runs": 7.0}
+
+
 def test_marking_an_attribute_multi_valued_settles_its_disputes(m):
     m.ingest({"subject": "server-a", "attribute": "runs", "value": "nginx",
               "source": "standup", "learned_at": "2026-06-01"})

@@ -76,12 +76,16 @@ yes, call `add_alias` with the new name as the alias.
 - When you first store an attribute that holds several values at once (services a server \
 runs, members of a team), pass `multi_valued`. If a dispute shows that an existing attribute is \
 like that, ask the user and call `set_multi_valued` if they agree.
+- A value unconfirmed for its attribute's freshness window (14 days unless set) may have \
+changed. If the user says an attribute changes much more or much less often than that (a tool \
+version updated weekly, a region that never moves), call `set_freshness` with the window they \
+want.
 - Answers have a `status`. Treat "disputed" and "stale" values as uncertain and say so.
 - When the user asks to review or tidy up their memory, call `review` and go through its items \
 with them one at a time, acting on each only with their answer.
 - Only call `resolve_question` with the user's own answer, only call `set_trust` when the user \
 asks for it, only call `add_alias` when the user asks for it or confirms a suggested match, and only \
-call `set_multi_valued` when the user asks for it or confirms.
+call `set_multi_valued` or `set_freshness` when the user asks for it or confirms.
 - Only call `purge` when the user explicitly asks for a value to be purged or wiped from \
 memory, never on your own initiative, not even for a secret you notice: tell the user and let \
 them decide. It removes the value from history for good. For an ordinary correction, use \
@@ -287,6 +291,19 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         """Say whether an attribute holds several values at once. Marking it settles the
         disputes its different values opened. Only call it when the user asks or confirms."""
         return _call(memory.set_multi_valued, attribute, multi_valued)
+
+    @server.tool(annotations=WRITE)
+    def set_freshness(
+        attribute: Attribute,
+        days: Annotated[Optional[float], Field(
+            gt=0, description="Days a value may go unconfirmed before a contradiction may be a "
+                              "change rather than a mistake. Omit to return to the default.")] = None,
+    ) -> dict[str, Any]:
+        """Set how long an attribute's values stay fresh (default 14 days): shorter for one
+        that changes often, longer for one that rarely does. After the window, a contradiction
+        that doesn't say whether the value changed is read as a possible change. Only affects
+        claims from now on. Only call it when the user asks or confirms."""
+        return _call(memory.set_freshness, attribute, days)
 
     @server.tool(annotations=WRITE)
     def add_alias(

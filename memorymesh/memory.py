@@ -62,8 +62,10 @@ STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
 PROFILE_SIZE = 6
 
 # A current fact nobody has confirmed for this long comes up in a review. Far longer than
-# the engine's 14-day freshness window, which only decides how to read a conflict: here a
-# person is asked to look, so it should come up rarely enough to answer in one sitting.
+# the engine's freshness window (14 days unless the attribute sets its own), which only
+# decides how to read a conflict: here a person is asked to look, so it should come up
+# rarely enough to answer in one sitting. It stays one number for every attribute, so a
+# short window for a fast-moving attribute doesn't fill the review with its facts.
 REVIEW_AFTER_DAYS = 90
 
 # What a purged value reads as, in every version, log entry and quote it was in.
@@ -276,7 +278,7 @@ class MemoryMesh:
             context=b.context, subject_norm=s, attribute_norm=a, value_norm=b.value_norm,
             # valid_from was already placed within its day when the belief was stored.
             trust=b.confidence, valid_from_explicit=bool(dated), kind=kinds[-1] if kinds else "",
-            multi_valued=self.store.is_multi_valued(a))
+            multi_valued=self.store.is_multi_valued(a), freshness_days=self.store.freshness_days(a))
 
     def set_multi_valued(self, attribute: str, multi_valued: bool = True,
                          at: Optional[str] = None) -> dict:
@@ -315,6 +317,28 @@ class MemoryMesh:
                 raise
         return {"attribute": a, "multi_valued": multi_valued, "settled": settled,
                 "closed_questions": closed}
+
+    def set_freshness(self, attribute: str, days: Optional[float]) -> dict:
+        """Give an attribute its own freshness window, in days; None returns it to the default.
+
+        The window is how long a value may go unconfirmed before a contradiction that
+        says neither "changed" nor "was wrong" may be a change rather than a mistake.
+        A fast-moving attribute wants a shorter one, a stable one a longer one. It only
+        affects claims from now on; nothing stored changes.
+        """
+        if days is not None and not (0 < float(days) < float("inf")):
+            raise ValueError("days must be a positive number of days, or None for the default")
+        a = normalize_attribute(attribute, self.store.aliases("attribute"))
+        with self._lock:
+            self.store.set_freshness(a, None if days is None else float(days))
+            self.store.commit()
+        return {"attribute": a, "freshness_days": self.config.freshness_days if days is None else float(days),
+                "default": days is None}
+
+    def freshness_windows(self) -> dict:
+        """The default freshness window and every attribute that has its own."""
+        with self._lock:
+            return {"default": self.config.freshness_days, "attributes": self.store.freshness_windows()}
 
     def _norm_slot(self, subject: str, attribute: Optional[str],
                    project: str = "") -> tuple[str, Optional[str]]:
@@ -430,6 +454,7 @@ class MemoryMesh:
         if asked_multi and not self.store.attribute_known(obs.attribute_norm):
             self.store.set_multi_valued(obs.attribute_norm, True)
         obs.multi_valued = self.store.is_multi_valued(obs.attribute_norm)
+        obs.freshness_days = self.store.freshness_days(obs.attribute_norm)
         if obs.from_file:
             obs.from_file = files.resolve(obs.from_file)
             obs.file_sha256 = files.fingerprint(obs.from_file) or ""
