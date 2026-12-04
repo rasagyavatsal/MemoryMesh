@@ -1,4 +1,9 @@
-"""Load the demo scenario (engineering team notes) into a memory."""
+"""Load the demo story into a memory of its own.
+
+The demo is replayed into a database marked as a demo database. It is never
+loaded into a memory that already holds other facts, so it cannot fill a
+real memory, and only a marked database may be wiped and replayed.
+"""
 
 from __future__ import annotations
 
@@ -11,12 +16,26 @@ from .memory import MemoryMesh
 DEMO_FILE = Path(__file__).resolve().parent.parent / "demo" / "team_notes.json"
 
 
+def is_demo(memory: MemoryMesh) -> bool:
+    return memory.store.get_meta("demo") == "1"
+
+
+def can_hold_demo(memory: MemoryMesh) -> bool:
+    """A demo may go into an empty memory or one that already holds the demo."""
+    return is_demo(memory) or not (memory.store.subjects() or memory.log(1))
+
+
 def load_demo(memory: MemoryMesh, use_claude: bool = False, path: Optional[Path] = None) -> list[dict]:
     """Feed every note to ``memory`` in date order. Returns one log entry per fact.
 
     With ``use_claude=True`` the facts are re-extracted from each note's text
     with Claude instead of using the pre-structured facts in the file.
     """
+    if not can_hold_demo(memory):
+        raise ValueError("this memory already holds facts that are not the demo; "
+                         "load the demo into a database of its own")
+    memory.store.set_meta("demo", "1")
+    memory.store.commit()
     data = json.loads(Path(path or DEMO_FILE).read_text())
     for name, s in data["sources"].items():
         memory.set_trust(name, s["trust"], s.get("description", ""))

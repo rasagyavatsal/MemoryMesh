@@ -1,11 +1,14 @@
 """FastAPI service and web UI for MemoryMesh.
 
-    uvicorn memorymesh.api:app --reload
-    open http://127.0.0.1:8000
+    memorymesh ui                     # the personal memory
+    memorymesh demo                   # the demo story, in a database of its own
+    uvicorn memorymesh.api:app        # configured from the environment
 
-Environment:
-    MEMORYMESH_DB        SQLite file (default: memorymesh.db)
-    MEMORYMESH_DEMO      "1" (default) loads the demo notes when the database is empty
+Environment (for ``memorymesh.api:app``):
+    MEMORYMESH_DB        SQLite file (default: the personal memory, ~/.memorymesh/memory.db;
+                         with MEMORYMESH_DEMO=1, the demo database ~/.memorymesh/demo.db)
+    MEMORYMESH_DEMO      "1" serves the demo: the story is loaded into an empty database and
+                         Reset is allowed. The demo is never loaded into a memory with other facts.
     ANTHROPIC_API_KEY    optional; enables free-text extraction with Claude
     MEMORYMESH_EMBEDDINGS  optional; "voyage" or "local" adds recall by meaning
 """
@@ -17,48 +20,58 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import embeddings
-from .demo import load_demo
+from . import embeddings, paths
+from .demo import can_hold_demo, load_demo
 from .evaluation import run as run_eval
 from .memory import MemoryMesh
 
 STATIC = Path(__file__).resolve().parent / "static"
-DB_PATH = os.environ.get("MEMORYMESH_DB", "memorymesh.db")
 
 
 class _State:
-    """Holds the live memory; reset swaps in a fresh database."""
+    """Holds the live memory. In demo mode, reset swaps in a fresh demo database."""
 
-    def __init__(self):
+    def __init__(self, db_path: str, demo: bool):
         self.lock = threading.Lock()
-        self.memory = MemoryMesh(DB_PATH, embedder=embeddings.from_env())
-        if os.environ.get("MEMORYMESH_DEMO", "1") == "1" and not self.memory.store.subjects():
+        self.db_path, self.demo = db_path, demo
+        if demo and paths.is_personal(db_path):
+            raise ValueError(f"{db_path} is the personal memory; the demo needs a database of its own")
+        self.memory = MemoryMesh(db_path, embedder=embeddings.from_env())
+        if demo and can_hold_demo(self.memory) and not self.memory.store.subjects():
             load_demo(self.memory)
+
+    def can_reset(self) -> bool:
+        """Only a demo database is ever wiped: never the personal memory, and never a
+        memory that holds facts other than the demo."""
+        return (self.demo and can_hold_demo(self.memory)
+                and not paths.is_personal(self.db_path))
 
     def reset(self, with_demo: bool) -> None:
         with self.lock:
+            if not self.can_reset():
+                raise HTTPException(status_code=403, detail="Reset only works on the demo database.")
             self.memory.store.conn.close()
-            if DB_PATH != ":memory:":
+            if self.db_path != ":memory:":
                 for suffix in ("", "-wal", "-shm"):
-                    Path(DB_PATH + suffix).unlink(missing_ok=True)
-            self.memory = MemoryMesh(DB_PATH, embedder=self.memory.embedder)
+                    Path(self.db_path + suffix).unlink(missing_ok=True)
+            self.memory = MemoryMesh(self.db_path, embedder=self.memory.embedder)
+            self.memory.store.set_meta("demo", "1")
+            self.memory.store.commit()
             if with_demo:
                 load_demo(self.memory)
 
 
-state = _State()
-app = FastAPI(title="MemoryMesh", version="0.1.0",
-              description="Conflict-aware, bitemporal long-term memory for AI agents.")
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+def state(request: Request) -> _State:
+    return request.app.state.memory
 
 
-def mem() -> MemoryMesh:
-    return state.memory
+def mem(request: Request) -> MemoryMesh:
+    return request.app.state.memory.memory
 
 
 def _guard(fn, *args, **kwargs):
@@ -115,34 +128,38 @@ class SourceIn(BaseModel):
 
 
 # ---------------------------------------------------------------- routes
-@app.get("/", include_in_schema=False)
+router = APIRouter()
+Mem = Depends(mem)
+
+
+@router.get("/", include_in_schema=False)
 def index():
     return FileResponse(STATIC / "index.html")
 
 
-@app.get("/api/status")
-def status():
-    m = mem()
+@router.get("/api/status")
+def status(st: _State = Depends(state)):
+    m = st.memory
     from .extract import MODEL
     return {"claude_available": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
-            "model": MODEL, "db": DB_PATH, "clock": m.store.get_meta("clock"),
+            "model": MODEL, "db": st.db_path, "mode": "demo" if st.demo else "personal",
+            "can_reset": st.can_reset(), "clock": m.store.get_meta("clock"),
             "subjects": len(m.store.subjects()), "observations": len(m.log())}
 
 
-@app.post("/api/observations")
-def ingest(obs: ObservationIn):
-    return _guard(mem().ingest, obs.model_dump())
+@router.post("/api/observations")
+def ingest(obs: ObservationIn, m: MemoryMesh = Mem):
+    return _guard(m.ingest, obs.model_dump())
 
 
-@app.post("/api/observations/batch")
-def ingest_batch(items: list[ObservationIn]):
-    return [_guard(mem().ingest, o.model_dump()) for o in items]
+@router.post("/api/observations/batch")
+def ingest_batch(items: list[ObservationIn], m: MemoryMesh = Mem):
+    return [_guard(m.ingest, o.model_dump()) for o in items]
 
 
-@app.post("/api/extract")
-def extract(body: ExtractIn):
+@router.post("/api/extract")
+def extract(body: ExtractIn, m: MemoryMesh = Mem):
     from .extract import ExtractionError, extract_facts
-    m = mem()
     vocab = {"subjects": m.store.subjects(),
              "attributes": sorted({r.attribute_norm for r in m.store.rows_at(None)})}
     try:
@@ -157,91 +174,117 @@ def extract(body: ExtractIn):
     return {"facts": facts, "results": results}
 
 
-@app.get("/api/current")
-def current(subject: str, attribute: str, context: Optional[str] = None):
-    return _guard(mem().current, subject, attribute, context)
+@router.get("/api/current")
+def current(subject: str, attribute: str, context: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.current, subject, attribute, context)
 
 
-@app.get("/api/as_of")
-def as_of(subject: str, attribute: str, when: str, context: Optional[str] = None):
-    return _guard(mem().as_of, subject, attribute, when, context)
+@router.get("/api/as_of")
+def as_of(subject: str, attribute: str, when: str, context: Optional[str] = None,
+          m: MemoryMesh = Mem):
+    return _guard(m.as_of, subject, attribute, when, context)
 
 
-@app.get("/api/believed_at")
+@router.get("/api/believed_at")
 def believed_at(subject: str, attribute: str, at: str, context: Optional[str] = None,
-                valid_at: Optional[str] = None):
-    return _guard(mem().believed_at, subject, attribute, at, context, valid_at)
+                valid_at: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.believed_at, subject, attribute, at, context, valid_at)
 
 
-@app.get("/api/subject/{subject}")
-def subject(subject: str, context: Optional[str] = None):
-    return _guard(mem().subject, subject, context)
+@router.get("/api/subject/{subject}")
+def subject(subject: str, context: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.subject, subject, context)
 
 
-@app.get("/api/recall")
-def recall(q: str, context: Optional[str] = None, at: Optional[str] = None, limit: int = 5):
-    return _guard(mem().recall, q, context, at, limit)
+@router.get("/api/recall")
+def recall(q: str, context: Optional[str] = None, at: Optional[str] = None, limit: int = 5,
+           m: MemoryMesh = Mem):
+    return _guard(m.recall, q, context, at, limit)
 
 
-@app.get("/api/graph")
-def graph(at: Optional[str] = None):
-    return _guard(mem().snapshot, at)
+@router.get("/api/graph")
+def graph(at: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.snapshot, at)
 
 
-@app.get("/api/slot")
-def slot(subject: str, attribute: str):
-    return _guard(mem().slot_versions, subject, attribute)
+@router.get("/api/slot")
+def slot(subject: str, attribute: str, m: MemoryMesh = Mem):
+    return _guard(m.slot_versions, subject, attribute)
 
 
-@app.get("/api/beliefs/{belief_id}")
-def belief(belief_id: str):
-    return _guard(mem().belief, belief_id)
+@router.get("/api/beliefs/{belief_id}")
+def belief(belief_id: str, m: MemoryMesh = Mem):
+    return _guard(m.belief, belief_id)
 
 
-@app.get("/api/log")
-def log(limit: int = 500):
-    return mem().log(limit)
+@router.get("/api/log")
+def log(limit: int = 500, m: MemoryMesh = Mem):
+    return m.log(limit)
 
 
-@app.get("/api/timeline")
-def timeline():
-    return mem().timeline()
+@router.get("/api/timeline")
+def timeline(m: MemoryMesh = Mem):
+    return m.timeline()
 
 
-@app.get("/api/questions")
-def questions(status: Optional[str] = None):
-    return mem().questions(status)
+@router.get("/api/questions")
+def questions(status: Optional[str] = None, m: MemoryMesh = Mem):
+    return m.questions(status)
 
 
-@app.post("/api/questions/{qid}/resolve")
-def resolve(qid: int, body: ResolveIn):
-    return _guard(mem().resolve_question, qid, body.belief_id, body.mode, None, body.note)
+@router.post("/api/questions/{qid}/resolve")
+def resolve(qid: int, body: ResolveIn, m: MemoryMesh = Mem):
+    return _guard(m.resolve_question, qid, body.belief_id, body.mode, None, body.note)
 
 
-@app.put("/api/attributes/{attribute}")
-def set_attribute(attribute: str, multi_valued: bool = True):
-    return _guard(mem().set_multi_valued, attribute, multi_valued)
+@router.put("/api/attributes/{attribute}")
+def set_attribute(attribute: str, multi_valued: bool = True, m: MemoryMesh = Mem):
+    return _guard(m.set_multi_valued, attribute, multi_valued)
 
 
-@app.get("/api/sources")
-def sources():
-    return mem().sources()
+@router.get("/api/sources")
+def sources(m: MemoryMesh = Mem):
+    return m.sources()
 
 
-@app.put("/api/sources")
-def set_source(body: SourceIn):
-    _guard(mem().set_trust, body.name, body.trust, body.description)
-    return mem().sources()
+@router.put("/api/sources")
+def set_source(body: SourceIn, m: MemoryMesh = Mem):
+    _guard(m.set_trust, body.name, body.trust, body.description)
+    return m.sources()
 
 
-@app.post("/api/reset")
-def reset(demo: bool = True):
-    state.reset(with_demo=demo)
-    return status()
+@router.post("/api/reset")
+def reset(demo: bool = True, st: _State = Depends(state)):
+    st.reset(with_demo=demo)
+    return status(st)
 
 
-@app.get("/api/eval")
+@router.get("/api/eval")
 def evaluation():
     res = run_eval()
     res.pop("details", None)
     return res
+
+
+def create_app(db_path: Optional[str] = None, demo: bool = False) -> FastAPI:
+    """The web UI and HTTP API over one memory: the personal one, or the demo with ``demo``."""
+    db = db_path or (paths.demo_db() if demo else paths.personal_db())
+    application = FastAPI(title="MemoryMesh", version="0.1.0",
+                          description="Conflict-aware, bitemporal long-term memory for AI agents.")
+    application.state.memory = _State(db, demo)
+    application.mount("/static", StaticFiles(directory=STATIC), name="static")
+    application.include_router(router)
+    return application
+
+
+def _from_env() -> FastAPI:
+    return create_app(os.environ.get("MEMORYMESH_DB"), demo=os.environ.get("MEMORYMESH_DEMO") == "1")
+
+
+def __getattr__(name: str):
+    # ``uvicorn memorymesh.api:app`` builds the app on first use, so importing
+    # this module (as the CLI and tests do) opens no database.
+    if name == "app":
+        globals()["app"] = application = _from_env()
+        return application
+    raise AttributeError(name)

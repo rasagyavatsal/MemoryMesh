@@ -1,18 +1,16 @@
 """API smoke tests, eval regression, and extraction with a fake Claude client (no network)."""
 
-import os
 from types import SimpleNamespace
-
-os.environ["MEMORYMESH_DB"] = ":memory:"  # must be set before the API module is imported
 
 import pytest
 from fastapi.testclient import TestClient
 
-from memorymesh.api import app
+from memorymesh import MemoryMesh
+from memorymesh.api import create_app
 from memorymesh.evaluation import run
 from memorymesh.extract import Extraction, ExtractedFact, ExtractionError, extract_facts
 
-client = TestClient(app)
+client = TestClient(create_app(":memory:", demo=True))
 
 
 def test_api_end_to_end():
@@ -51,6 +49,27 @@ def test_api_marks_an_attribute_multi_valued():
     assert len(r["settled"]) == 2
     now = client.get("/api/current", params={"subject": "server-a", "attribute": "runs"}).json()
     assert now["status"] == "current" and sorted(now["values"]) == ["nginx", "redis"]
+
+
+def test_reset_only_ever_wipes_the_demo(tmp_path):
+    personal = TestClient(create_app(str(tmp_path / "memory.db")))
+    personal.post("/api/observations", json={"subject": "laptop", "attribute": "os", "value": "macOS"})
+    assert personal.get("/api/status").json()["mode"] == "personal"
+    assert personal.post("/api/reset?demo=true").status_code == 403
+    assert personal.get("/api/current", params={"subject": "laptop", "attribute": "os"}).json()["value"] == "macOS"
+
+    # Pointing demo mode at a database with real facts neither loads the demo nor allows a reset.
+    real = TestClient(create_app(str(tmp_path / "memory.db"), demo=True))
+    assert real.get("/api/status").json()["can_reset"] is False
+    assert real.post("/api/reset?demo=true").status_code == 403
+
+
+def test_the_demo_never_goes_into_a_memory_with_other_facts():
+    from memorymesh.demo import load_demo
+    m = MemoryMesh()
+    m.ingest({"subject": "laptop", "attribute": "os", "value": "macOS"})
+    with pytest.raises(ValueError, match="database of its own"):
+        load_demo(m)
 
 
 def test_eval_memorymesh_beats_baselines():

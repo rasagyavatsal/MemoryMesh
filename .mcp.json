@@ -3,9 +3,13 @@
     "memorymesh": {
       "type": "stdio",
       "command": ".venv/bin/python",
-      "args": ["-m", "memorymesh.mcp_server"],
+      "args": [
+        "-m",
+        "memorymesh.mcp_server"
+      ],
       "env": {
-        "MEMORYMESH_DB": "memorymesh.db"
+        "MEMORYMESH_DB": "memorymesh.db",
+        "MEMORYMESH_DEMO": "1"
       }
     }
   }

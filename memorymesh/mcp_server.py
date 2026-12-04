@@ -1,10 +1,12 @@
 """MCP server: lets any MCP client (Claude Code, Claude Desktop, other agents) use MemoryMesh.
 
-    python -m memorymesh.mcp_server        # stdio transport
+    memorymesh mcp                         # stdio transport
+    python -m memorymesh.mcp_server        # the same
 
 Environment (same as the web API, so both can share one database):
-    MEMORYMESH_DB        SQLite file (default: memorymesh.db)
-    MEMORYMESH_DEMO      "1" (default) loads the demo notes when the database is empty
+    MEMORYMESH_DB        SQLite file (default: the personal memory, ~/.memorymesh/memory.db)
+    MEMORYMESH_DEMO      "1" loads the demo story when the database is empty and is not the
+                         personal memory (this repository's .mcp.json uses it)
     MEMORYMESH_EMBEDDINGS  optional: "voyage" or "local" adds recall by meaning (see embeddings.py)
 
 Each tool is a thin wrapper over a ``MemoryMesh`` method. The conflict rules
@@ -25,7 +27,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import embeddings
+from . import embeddings, paths
 from .demo import load_demo
 from .memory import MemoryMesh
 
@@ -73,8 +75,10 @@ class Dependency(BaseModel):
 
 
 def open_memory() -> MemoryMesh:
-    memory = MemoryMesh(os.environ.get("MEMORYMESH_DB", "memorymesh.db"), embedder=embeddings.from_env())
-    if os.environ.get("MEMORYMESH_DEMO", "1") == "1" and not memory.store.subjects():
+    db = paths.personal_db()
+    memory = MemoryMesh(db, embedder=embeddings.from_env())
+    demo_wanted = os.environ.get("MEMORYMESH_DEMO") == "1"
+    if demo_wanted and not paths.is_personal(db) and not memory.store.subjects() and not memory.log(1):
         load_demo(memory)
     return memory
 
