@@ -418,6 +418,29 @@
       "queries": [
         {"type": "current", "subject": "server-a", "attribute": "memory", "expect": {"value": "16GB"}}
       ]
+    },
+    {
+      "id": "S37", "category": "change-vs-correction", "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "observations": [
+        {"set_freshness": {"attribute": "node_version", "days": 3}},
+        {"subject": "laptop", "attribute": "node_version", "value": "20.11", "source": "slack", "learned_at": "2026-06-01"},
+        {"subject": "laptop", "attribute": "node_version", "value": "22.3", "source": "deploy-log", "learned_at": "2026-06-08", "quote": "laptop runs Node 22.3"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "laptop", "attribute": "node_version", "expect": {"value": "22.3", "status": "current"}},
+        {"type": "as_of", "subject": "laptop", "attribute": "node_version", "when": "2026-06-03", "expect": {"value": "20.11", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S38", "category": "change-vs-correction", "name": "A stable attribute's long freshness window rejects a weak contradiction months later",
+      "observations": [
+        {"set_freshness": {"attribute": "region", "days": 180}},
+        {"subject": "shop-db", "attribute": "region", "value": "eu-west-1", "source": "cmdb", "learned_at": "2026-03-01"},
+        {"subject": "shop-db", "attribute": "region", "value": "us-east-1", "source": "slack", "learned_at": "2026-06-01", "quote": "shop-db is in us-east-1 I think"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "shop-db", "attribute": "region", "expect": {"value": "eu-west-1", "status": "current"}}
+      ]
     }
   ]
 }

@@ -22,6 +22,10 @@ names mean the same. It only takes effect if the system asked, that is if an
 earlier fact's answer listed ``canonical`` among its ``similar_attributes``, so
 a system that never notices a second name is never told about it.
 
+A step can also be ``{"set_freshness": {"attribute": ..., "days": ...}}``: a
+person giving an attribute its own freshness window. Systems with no notion
+of one ignore it.
+
 ``judge_comparison`` adds a fourth system: MemoryMesh with Claude deciding each
 conflict in place of the rules (``judge.py``). It runs the scenarios several
 times, because a model can decide the same case differently on two runs, and
@@ -111,6 +115,10 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
                 pair = (normalize_attribute(c["alias"]), normalize_attribute(c["canonical"]))
                 if pair in suggested:
                     system.add_alias("attribute", c["alias"], c["canonical"])
+                continue
+            if "set_freshness" in obs:
+                if hasattr(system, "set_freshness"):
+                    system.set_freshness(obs["set_freshness"]["attribute"], obs["set_freshness"]["days"])
                 continue
             result = system.ingest(dict(obs))
             if isinstance(result, dict):  # the baselines answer nothing, so suggest nothing

@@ -4,27 +4,27 @@
     "Latest-write-wins",
     "Append-only"
   ],
-  "n_scenarios": 36,
-  "n_queries": 57,
+  "n_scenarios": 38,
+  "n_queries": 60,
   "totals": {
     "MemoryMesh": {
-      "correct": 57,
-      "total": 57,
+      "correct": 60,
+      "total": 60,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 27,
-      "total": 57,
-      "accuracy": 0.474
+      "correct": 28,
+      "total": 60,
+      "accuracy": 0.467
     },
     "Append-only": {
       "correct": 11,
-      "total": 57,
-      "accuracy": 0.193
+      "total": 60,
+      "accuracy": 0.183
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 36,
+    "MemoryMesh": 38,
     "Latest-write-wins": 11,
     "Append-only": 5
   },
@@ -157,16 +157,16 @@
     },
     "change-vs-correction": {
       "MemoryMesh": {
-        "correct": 3,
-        "total": 3
+        "correct": 6,
+        "total": 6
       },
       "Latest-write-wins": {
-        "correct": 2,
-        "total": 3
+        "correct": 3,
+        "total": 6
       },
       "Append-only": {
         "correct": 0,
-        "total": 3
+        "total": 6
       }
     },
     "independence": {
@@ -2998,6 +2998,153 @@
         "current",
         [
           "16 gb"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "22 3"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "20 11"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "22 3"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '20.11', got '22.3' (values ['22.3'])",
+      "answer": [
+        "current",
+        [
+          "22 3"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '22.3', got None (values ['20.11', '22.3'])",
+      "answer": [
+        "current",
+        [
+          "20 11",
+          "22 3"
+        ]
+      ]
+    },
+    {
+      "scenario": "S37",
+      "name": "A fast-moving attribute's short freshness window reads an undated contradiction as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '20.11', got None (values ['20.11', '22.3'])",
+      "answer": [
+        "current",
+        [
+          "20 11",
+          "22 3"
+        ]
+      ]
+    },
+    {
+      "scenario": "S38",
+      "name": "A stable attribute's long freshness window rejects a weak contradiction months later",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ]
+    },
+    {
+      "scenario": "S38",
+      "name": "A stable attribute's long freshness window rejects a weak contradiction months later",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'eu-west-1', got 'us-east-1' (values ['us-east-1'])",
+      "answer": [
+        "current",
+        [
+          "us east 1"
+        ]
+      ]
+    },
+    {
+      "scenario": "S38",
+      "name": "A stable attribute's long freshness window rejects a weak contradiction months later",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'eu-west-1', got None (values ['eu-west-1', 'us-east-1'])",
+      "answer": [
+        "current",
+        [
+          "eu west 1",
+          "us east 1"
         ]
       ]
     }
