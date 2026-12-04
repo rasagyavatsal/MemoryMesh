@@ -15,14 +15,21 @@ every key in the expectation:
 
 Baselines get the same normalisation (aliases, "Python 3.12" == "3.12"), so
 the comparison isolates conflict handling.
+
+``judge_comparison`` adds a fourth system: MemoryMesh with Claude deciding each
+conflict in place of the rules (``judge.py``). It runs the scenarios several
+times, because a model can decide the same case differently on two runs, and
+reports how often its answers changed between runs as well as how often they
+were right.
 """
 
 from __future__ import annotations
 
 import json
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 from .baselines import AppendOnlyMemory, LatestWriteWinsMemory
 from .memory import MemoryMesh
@@ -31,8 +38,8 @@ from .normalize import normalize_attribute, normalize_value
 DEFAULT_SCENARIOS = Path(__file__).resolve().parent.parent / "eval" / "scenarios.json"
 
 
-def _mm_factory(sources: dict) -> MemoryMesh:
-    m = MemoryMesh()
+def _mm_factory(sources: dict, decider=None) -> MemoryMesh:
+    m = MemoryMesh(decider=decider)
     for name, trust in sources.items():
         m.set_trust(name, trust)
     return m
@@ -80,43 +87,166 @@ def _ask(system, q: dict) -> dict:
     raise ValueError(f"unknown query type {q['type']}")
 
 
-def run(path: Path | str = DEFAULT_SCENARIOS) -> dict:
+def _signature(answer: dict, attribute: str) -> list:
+    """What an answer says, normalised, so answers from different runs can be compared."""
+    a_norm = normalize_attribute(attribute)
+    vals = sorted({normalize_value(str(v), a_norm) for v in answer.get("values") or []})
+    return [answer.get("status"), vals]
+
+
+def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
+    system = factory({**sources, **sc.get("sources", {})})
+    error = None
+    try:
+        for obs in sc["observations"]:
+            system.ingest(dict(obs))
+    except Exception as e:  # a model judge can fail; its answers then count as wrong
+        if name == "MemoryMesh":
+            raise
+        error = f"{type(e).__name__}: {e}"
+    out = []
+    for i, q in enumerate(sc["queries"]):
+        if error:
+            ok, why, sig = False, f"could not finish the scenario ({error})", None
+        else:
+            answer = _ask(system, q)
+            ok, why = check(answer, q["expect"], q["attribute"])
+            sig = _signature(answer, q["attribute"])
+        out.append({"scenario": sc["id"], "name": sc["name"], "category": sc["category"],
+                    "query": i, "type": q["type"], "system": name, "ok": ok, "why": why,
+                    "answer": sig})
+    return out
+
+
+def run(path: Path | str = DEFAULT_SCENARIOS, systems: Optional[dict] = None, workers: int = 1) -> dict:
+    """Run every scenario against every system. Scenarios are independent, so they can run in parallel."""
+    systems = systems or SYSTEMS
     data = json.loads(Path(path).read_text())
     sources = data.get("sources", {})
-    details = []
-    totals = {name: [0, 0] for name in SYSTEMS}
-    by_cat: dict[str, dict[str, list[int]]] = defaultdict(lambda: {n: [0, 0] for n in SYSTEMS})
-    by_scenario = {name: 0 for name in SYSTEMS}
+    jobs = [(sc, name, factory) for sc in data["scenarios"] for name, factory in systems.items()]
+    with ThreadPoolExecutor(max(1, workers)) as ex:
+        results = list(ex.map(lambda j: _run_scenario(j[0], j[1], j[2], sources), jobs))
 
-    for sc in data["scenarios"]:
-        for name, factory in SYSTEMS.items():
-            system = factory({**sources, **sc.get("sources", {})})
-            for obs in sc["observations"]:
-                system.ingest(dict(obs))
-            all_ok = True
-            for i, q in enumerate(sc["queries"]):
-                ok, why = check(_ask(system, q), q["expect"], q["attribute"])
-                all_ok &= ok
-                totals[name][0] += ok
-                totals[name][1] += 1
-                by_cat[sc["category"]][name][0] += ok
-                by_cat[sc["category"]][name][1] += 1
-                details.append({"scenario": sc["id"], "name": sc["name"], "category": sc["category"],
-                                "query": i, "type": q["type"], "system": name, "ok": ok, "why": why})
-            by_scenario[name] += all_ok
+    details = [d for r in results for d in r]
+    totals = {name: [0, 0] for name in systems}
+    by_cat: dict[str, dict[str, list[int]]] = defaultdict(lambda: {n: [0, 0] for n in systems})
+    by_scenario = {name: 0 for name in systems}
+    for r in results:
+        name = r[0]["system"] if r else None
+        if not r:
+            continue
+        by_scenario[name] += all(d["ok"] for d in r)
+        for d in r:
+            totals[name][0] += d["ok"]
+            totals[name][1] += 1
+            by_cat[d["category"]][name][0] += d["ok"]
+            by_cat[d["category"]][name][1] += 1
 
+    first = next(iter(systems))
     return {
+        "systems": list(systems),
         "n_scenarios": len(data["scenarios"]),
-        "n_queries": totals["MemoryMesh"][1],
-        "totals": {k: {"correct": v[0], "total": v[1], "accuracy": round(v[0] / v[1], 3)} for k, v in totals.items()},
+        "n_queries": totals[first][1],
+        "totals": {k: {"correct": v[0], "total": v[1], "accuracy": round(v[0] / v[1], 3) if v[1] else 0.0}
+                   for k, v in totals.items()},
         "scenarios_fully_correct": by_scenario,
         "by_category": {c: {k: {"correct": v[0], "total": v[1]} for k, v in d.items()} for c, d in by_cat.items()},
         "details": details,
     }
 
 
+def judge_comparison(paths: dict[str, Path], judge_factory: Callable[[], object], runs: int = 3,
+                     workers: int = 6) -> dict:
+    """Run the rules once and the Claude judge ``runs`` times on each scenario file.
+
+    ``judge_factory`` returns a fresh judge per run, so cost is counted per run.
+    For each file the result gives accuracy per run, and how many queries got
+    the same answer on every run (consistency), which only matters for the judge:
+    the rules give the same answer every time.
+    """
+    out: dict = {"runs": runs, "files": {}, "cost_usd": 0.0, "calls": 0, "models": set()}
+    for label, path in paths.items():
+        rules = run(path, {"MemoryMesh (rules)": _mm_factory})
+        judged = []
+        for _ in range(runs):
+            judge = judge_factory()
+            res = run(path, {"MemoryMesh (Claude judge)": lambda src, j=judge: _mm_factory(src, j)},
+                      workers=workers)
+            judged.append(res)
+            out["cost_usd"] += getattr(judge, "cost_usd", 0.0)
+            out["calls"] += getattr(judge, "calls", 0)
+            out["models"] |= getattr(judge, "models_used", set())
+        answers = defaultdict(list)
+        for res in judged:
+            for d in res["details"]:
+                answers[(d["scenario"], d["query"])].append((d["answer"], d["ok"], d["why"]))
+        changed = [{"scenario": k[0], "query": k[1], "answers": [a[0] for a in v],
+                    "correct": [a[1] for a in v]}
+                   for k, v in answers.items() if len({json.dumps(a[0]) for a in v}) > 1]
+        names = {d["scenario"]: d["name"] for d in rules["details"]}
+        for c in changed:
+            c["name"] = names[c["scenario"]]
+        n = rules["n_queries"]
+        out["files"][label] = {
+            "n_scenarios": rules["n_scenarios"], "n_queries": n,
+            "rules_correct": rules["totals"]["MemoryMesh (rules)"]["correct"],
+            "judge_correct": [r["totals"]["MemoryMesh (Claude judge)"]["correct"] for r in judged],
+            "same_answer_every_run": n - len(changed),
+            "changed_between_runs": changed,
+            "by_category": {cat: {"rules": rules["by_category"][cat]["MemoryMesh (rules)"]["correct"],
+                                  "judge": [r["by_category"][cat]["MemoryMesh (Claude judge)"]["correct"]
+                                            for r in judged],
+                                  "total": rules["by_category"][cat]["MemoryMesh (rules)"]["total"]}
+                            for cat in sorted(rules["by_category"])},
+            "judge_failures": [[d for d in r["details"] if not d["ok"]] for r in judged],
+        }
+    out["models"] = sorted(out["models"])
+    out["cost_usd"] = round(out["cost_usd"], 2)
+    return out
+
+
+def format_judge_markdown(res: dict) -> str:
+    runs = res["runs"]
+    lines = ["# Rules vs. a Claude judge", "",
+             f"Generated by `python eval/run_eval.py --judge {runs}`. The same memory, store and queries "
+             f"were used both ways; only the decision about each new fact changed hands. The judge was "
+             f"given the same policy the rules implement, thresholds included, and ran {runs} times "
+             f"through the signed-in Claude Code ({', '.join(res['models']) or 'model not reported'}). "
+             f"{res['calls']} decisions cost ${res['cost_usd']:.2f} at list price.", ""]
+    for label, f in res["files"].items():
+        n = f["n_queries"]
+        acc = ", ".join(f"{c}/{n}" for c in f["judge_correct"])
+        lines += [f"## {label}", "",
+                  f"{f['n_scenarios']} scenarios, {n} queries. The rules answered {f['rules_correct']}/{n} "
+                  f"correctly on every run. The Claude judge answered {acc} correctly across its {runs} "
+                  f"runs, and gave the same answer on every run for {f['same_answer_every_run']}/{n} "
+                  f"queries.", "",
+                  "| Category | Rules | Claude judge, per run |", "|---|---:|---:|"]
+        for cat, c in f["by_category"].items():
+            lines.append(f"| {cat} | {c['rules']}/{c['total']} | "
+                         + ", ".join(f"{x}/{c['total']}" for x in c["judge"]) + " |")
+        lines.append("")
+        if f["changed_between_runs"]:
+            lines += ["Queries whose answer changed between runs:", ""]
+            for c in f["changed_between_runs"]:
+                marks = ", ".join(("right" if ok else "wrong") for ok in c["correct"])
+                lines.append(f"- {c['scenario']} ({c['name']}), query {c['query']}: {marks}")
+            lines.append("")
+        seen = set()
+        fails = []
+        for r, run_fails in enumerate(f["judge_failures"], 1):
+            for d in run_fails:
+                key = (d["scenario"], d["query"], d["why"])
+                if key not in seen:
+                    seen.add(key)
+                    fails.append(f"- run {r}, {d['scenario']} ({d['name']}), {d['type']} query: {d['why']}")
+        if fails:
+            lines += ["Judge failures:", ""] + fails + [""]
+    return "\n".join(lines)
+
+
 def format_table(res: dict) -> str:
-    names = list(SYSTEMS)
+    names = res.get("systems") or list(SYSTEMS)
     w = max(len(c) for c in res["by_category"]) + 2
     lines = [f"MemoryMesh eval: {res['n_scenarios']} scenarios, {res['n_queries']} queries", ""]
     header = "Category".ljust(w) + "".join(n.rjust(20) for n in names)
@@ -133,7 +263,7 @@ def format_table(res: dict) -> str:
 
 
 def format_markdown(res: dict) -> str:
-    names = list(SYSTEMS)
+    names = res.get("systems") or list(SYSTEMS)
     out = [f"# Eval results\n\n{res['n_scenarios']} scenarios, {res['n_queries']} queries. "
            f"Generated by `python eval/run_eval.py`.\n",
            "| Category | " + " | ".join(names) + " |", "|---|" + "---:|" * len(names)]

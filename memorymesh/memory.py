@@ -30,7 +30,7 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from typing import Iterable, Optional, Union
+from typing import Callable, Iterable, Optional, Union
 
 from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
@@ -91,9 +91,13 @@ def _locked(fn):
 
 class MemoryMesh:
     def __init__(self, path: str = ":memory:", config: Optional[EngineConfig] = None,
-                 adjust_trust_on_resolution: bool = True, embedder: Optional[Embedder] = None):
+                 adjust_trust_on_resolution: bool = True, embedder: Optional[Embedder] = None,
+                 decider: Optional[Callable[[Observation, list[Belief], EngineConfig], Decision]] = None):
         self.store = Store(path)
         self.config = config or EngineConfig()
+        # What decides each conflict: the rules in engine.py, unless the eval swaps
+        # in another judge (judge.py) to compare against them on equal terms.
+        self.decide = decider or decide
         self.embedder = embedder  # optional: recall by meaning as well as by keyword
         self.adjust_trust_on_resolution = adjust_trust_on_resolution
         self._lock = threading.RLock()
@@ -188,7 +192,7 @@ class MemoryMesh:
                 newest = max(current, key=lambda r: (r.last_confirmed, r.belief_id in moved))
                 obs = self._observation_from_belief(newest, s, a, T)
                 candidates = [r for r in rows if r.belief_id != newest.belief_id]
-                d = decide(obs, candidates, self.config)
+                d = self.decide(obs, candidates, self.config)
                 d.reason = f"Merged under {s}.{a}: {d.reason}"
                 result = self._apply(obs, d, candidates, merged=newest, at=T)
                 out.append({"action": result["action"], "reason": result["reason"],
@@ -371,7 +375,7 @@ class MemoryMesh:
 
         candidates = self.store.active_rows_for_slot(obs.subject_norm, obs.attribute_norm)
         similar = self._similar_attributes(obs) if obs.op == "assert" and not candidates else []
-        decision = decide(obs, candidates, self.config)
+        decision = self.decide(obs, candidates, self.config)
         result = self._apply(obs, decision, candidates)
         if similar:
             result["similar_attributes"] = similar
