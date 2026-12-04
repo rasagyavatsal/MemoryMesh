@@ -14,11 +14,13 @@ context, so a session starts out knowing the basics without being asked.
 
 ``memorymesh hook prompt`` runs on every message the user sends. It looks up
 facts whose names, contexts or values the message mentions, in the current
-project and among global facts, and prints them for Claude's context with a
-one-line reminder to store any lasting facts the message brings. It reads
-with plain keyword matching: no model, no network. A reminder costs no extra
-step and adds no reply, unlike asking Claude again when it ends a turn, which
-added a line to every answer that had nothing to store.
+project and among global facts, and prints them for Claude's context. When the
+message looks like it states something lasting (a value, a name, "my" or "our"
+things, "is", "runs on", "moved to"), it adds a one-line reminder to store new
+facts; a plain request such as "run the tests" gets none. It reads with plain
+keyword matching: no model, no network. A reminder costs no extra step and
+adds no reply, unlike asking Claude again when it ends a turn, which added a
+line to every answer that had nothing to store.
 
 ``memorymesh hook tool-output`` runs after each Bash command. When the command
 is one that states a lasting fact, such as ``python --version`` or ``brew info
@@ -184,8 +186,46 @@ def session_start(stdin: str = "", db: Optional[str] = None) -> str:
         memory.store.conn.close()
 
 
+# What a message that states a lasting fact tends to contain. Bare verbs such as "run" and
+# "use" are left out on purpose: they open requests ("run the tests"), while a statement
+# says "it runs", "we use" or "the api moved to".
+_STATING = re.compile(r"""\b(?:
+    is|are|was|were|isn't|aren't|wasn't|weren't|has|had|
+    uses|used|runs|ran|lives|sits|points|listens|belongs|owns|owned|prefers|preferred|likes|
+    moved|migrated|switched|changed|upgraded|downgraded|renamed|replaced|deployed|hosted|
+    installed|stored|kept|located|based|called|named|
+    always|never|usually|instead|default|anymore|
+    remember|note|fyi|from\ now\ on|going\ forward
+)\b""", re.IGNORECASE | re.VERBOSE)
+# The user or their team speaking for themselves: "my laptop", "our staging db", "we deploy".
+_SELF = re.compile(r"\b(?:i|i'm|i've|i'd|my|mine|we|we're|we've|our|ours)\b", re.IGNORECASE)
+# Values: a version, port or date (any digit), a path, a file name, a domain or an address.
+_VALUE = re.compile(r"\d|(?<!\w)[~.]*[/\\][\w.-]|\b[\w-]+\.[a-z]{2,5}\b|@\w", re.IGNORECASE)
+# A name: a capitalised word that doesn't start a sentence ("ask Maya", "we host on Fly").
+_NAME = re.compile(r"(?<![.!?:]\s)(?<=\s)[A-Z][\w-]+")
+
+
+def states_facts(text: str) -> bool:
+    """Whether a message may state a lasting fact, so it is worth the reminder to store it.
+
+    Plain cues, no model: a value, a name, the user speaking of their own things, or a
+    statement such as "is", "runs on" or "moved to". A request with none of these, such as
+    "run the tests", gets no reminder; when unsure the answer is yes, because a missed fact
+    costs more than a line of context.
+    """
+    if _VALUE.search(text):
+        return True
+    if len(text.split()) < 3:
+        return False  # "ok", "go ahead", "yes please"
+    return bool(_STATING.search(text) or _SELF.search(text) or _NAME.search(text))
+
+
 def prompt(stdin: str = "", db: Optional[str] = None) -> str:
-    """The facts a message mentions, then the reminder to store new ones; "" for slash commands."""
+    """The facts a message mentions, then the reminder to store new ones; "" for slash commands.
+
+    The reminder is left out when the message states nothing that could be stored
+    (``states_facts``); the facts the message mentions are shown either way.
+    """
     event = _event(stdin)
     text = event.get("prompt") or ""
     if not text.strip() or text.lstrip().startswith("/"):
@@ -197,7 +237,8 @@ def prompt(stdin: str = "", db: Optional[str] = None) -> str:
             facts = prompt_text(memory, paths.detect_project(event.get("cwd") or None), text)
         finally:
             memory.store.conn.close()
-    return f"{facts}\n{REMINDER}" if facts else REMINDER
+    reminder = REMINDER if states_facts(text) else ""
+    return "\n".join(part for part in (facts, reminder) if part)
 
 
 def _held(memory: MemoryMesh, project: str, fact: terminal.Fact) -> Optional[list[str]]:

@@ -56,17 +56,63 @@ def test_disputed_facts_are_flagged(db):
     assert "2026-09-01" in line and "2026-09-08" in line and "disputed" in line
 
 
-def test_every_message_gets_the_reminder_and_slash_commands_get_nothing(db, tmp_path):
+def test_a_message_that_states_a_fact_gets_the_reminder_and_slash_commands_get_nothing(db):
     path, repo = db
-    assert ask(path, repo, "rename the submit button") == hook.REMINDER
-    assert ask(path, repo, "staging database").endswith(hook.REMINDER)
+    assert ask(path, repo, "the submit button is called Send now") == hook.REMINDER
+    assert ask(path, repo, "the staging database moved to port 5434").endswith(hook.REMINDER)
     assert ask(path, repo, "/remember the shop database is on port 5433") == ""
     assert ask(path, repo, "   ") == ""
 
 
+@pytest.mark.parametrize("message", [
+    "the shop database is on port 5433",
+    "5433",
+    "Postgres 16",
+    "we moved staging to Fly",
+    "my laptop runs python 3.12",
+    "I prefer pnpm over npm",
+    "always use tabs in this repo",
+    "ask Maya about billing",
+    "the config lives in ~/.config/shop",
+    "FYI the api moved to api.shop.example",
+    "staging uses a separate bucket now",
+    "from now on, deploy with make release",
+    "what is the staging port?",  # unsure, so the reminder stays
+])
+def test_messages_that_may_state_a_fact_get_the_reminder(message):
+    assert hook.states_facts(message)
+
+
+@pytest.mark.parametrize("message", [
+    "run the tests",
+    "ok",
+    "go ahead",
+    "yes please",
+    "continue",
+    "rename the submit button",
+    "fix the failing test",
+    "Refactor this into two functions",
+    "can you explain this function",
+    "show me the diff",
+    "commit and push",
+    "and/or check the logs please",
+])
+def test_requests_that_state_nothing_get_no_reminder(message):
+    assert not hook.states_facts(message)
+
+
+def test_a_request_still_gets_the_facts_it_mentions_without_the_reminder(db):
+    path, repo = db
+    text = ask(path, repo, "connect to the staging database")
+    assert "shop-db.port (staging) = 5433" in text
+    assert hook.REMINDER not in text
+    assert ask(path, repo, "run the tests") == ""
+
+
 def test_with_no_memory_yet_only_the_reminder_is_shown(db, tmp_path):
     _, repo = db
-    assert ask(str(tmp_path / "missing.db"), repo, "staging database") == hook.REMINDER
+    assert ask(str(tmp_path / "missing.db"), repo, "the staging database is shop_staging") == hook.REMINDER
+    assert ask(str(tmp_path / "missing.db"), repo, "run the tests") == ""
     assert not (tmp_path / "missing.db").exists()
 
 
