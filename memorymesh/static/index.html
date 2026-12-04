@@ -139,11 +139,11 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
 <body>
 <header>
   <h1>MemoryMesh</h1>
-  <span class="tag">Conflict-aware, bitemporal memory: every fact knows when it was true and when it was believed.</span>
+  <span class="tag" id="mode-tag">Your personal memory: every fact knows when it was true, when it was believed, and which project it belongs to.</span>
   <span class="spacer"></span>
   <div class="chips" id="counts"></div>
   <button class="btn" id="btn-eval">Run eval</button>
-  <button class="btn" id="btn-reset" title="Wipe memory and replay the demo notes">Reset demo</button>
+  <button class="btn" id="btn-reset" title="Wipe the demo database and replay Maya's story" style="display:none">Reset demo</button>
 </header>
 
 <div class="replay">
@@ -165,8 +165,10 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
           <div><label for="q-subject">Subject</label><input type="text" id="q-subject" list="dl-subjects" placeholder="server-a"></div>
           <div><label for="q-attr">Attribute</label><input type="text" id="q-attr" list="dl-attrs" placeholder="python_version"></div>
         </div>
-        <label for="q-context">Context (optional)</label>
-        <input type="text" id="q-context" placeholder="e.g. staging">
+        <div class="row">
+          <div><label for="q-project">Project (optional)</label><input type="text" id="q-project" list="dl-projects" placeholder="e.g. client-shop"></div>
+          <div><label for="q-context">Context (optional)</label><input type="text" id="q-context" placeholder="e.g. staging"></div>
+        </div>
         <div class="seg" id="q-mode">
           <button data-mode="current" class="on">True now</button>
           <button data-mode="as_of">True on date</button>
@@ -197,8 +199,10 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
           </div>
           <div class="row">
             <div><label for="o-value">Value</label><input type="text" id="o-value"></div>
-            <div><label for="o-context">Context</label><input type="text" id="o-context" placeholder="global"></div>
+            <div><label for="o-context">Context</label><input type="text" id="o-context" placeholder="none"></div>
           </div>
+          <label for="o-project">Project (empty: a fact about you, seen by every project)</label>
+          <input type="text" id="o-project" list="dl-projects">
           <div class="row">
             <div><label for="o-source">Source</label><select id="o-source"></select></div>
             <div><label for="o-op">Operation</label>
@@ -266,6 +270,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
 
 <datalist id="dl-subjects"></datalist>
 <datalist id="dl-attrs"></datalist>
+<datalist id="dl-projects"></datalist>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box" id="modal-box"></div></div>
 
@@ -290,6 +295,9 @@ function toast(html, ms = 6000) {
 }
 const pill = (status) => `<span class="pill s-${esc(status)}">${esc(String(status).replace("_", " "))}</span>`;
 const actionPill = (a) => a ? `<span class="pill a-${esc(a)}">${esc(a)}</span>` : "";
+const projTag = (p) => p ? `<span class="hint">[${esc(p)}]</span> ` : "";
+const slotQuery = (subject, attribute, project, extra = {}) => new URLSearchParams(
+  Object.fromEntries(Object.entries({subject, attribute, project, ...extra}).filter(([, v]) => v)));
 
 const S = { times: [], at: null, cy: null, log: [], sources: [], status: {}, mode: "current",
             selected: null, playing: null };
@@ -299,6 +307,10 @@ async function refreshAll() {
   const [status, times, log, sources, full] = await Promise.all([
     api("/api/status"), api("/api/timeline"), api("/api/log"), api("/api/sources"), api("/api/graph")]);
   Object.assign(S, {status, times, log, sources});
+  $("btn-reset").style.display = status.can_reset ? "" : "none";
+  $("mode-tag").innerHTML = status.mode === "demo"
+    ? `<b>Demo:</b> Maya's story, in a database of its own (${esc(status.db)}). Your personal memory is untouched.`
+    : `<b>Your personal memory</b> (${esc(status.db)}): every fact knows when it was true, when it was believed, and which project it belongs to.`;
   buildSlider();
   buildGraph(full);
   fillForms(full);
@@ -391,8 +403,15 @@ function gridPositions(full) {
   return pos;
 }
 function buildGraph(full) {
+  if (!full.nodes.length) {
+    if (S.cy) { S.cy.destroy(); S.cy = null; }
+    $("graph").innerHTML = `<div class="empty">Nothing remembered yet. Facts appear here as Claude stores them with
+      <code>remember</code> or <code>/remember</code>. Run <code>memorymesh demo</code> to explore Maya's story.</div>`;
+    return;
+  }
   if (!window.cytoscape) { $("graph").innerHTML = `<div class="empty">Graph library failed to load (offline?). Everything else still works.</div>`; return; }
   if (S.cy) S.cy.destroy();
+  $("graph").innerHTML = "";
   S.cy = cytoscape({
     container: $("graph"),
     elements: elementsOf(full),
@@ -421,7 +440,7 @@ function buildGraph(full) {
   });
   S.cy.on("tap", "node", (e) => {
     const n = e.target;
-    select(n.data("type") === "subject" ? "subject" : "belief", n.data("type") === "subject" ? n.data("label") : n.id());
+    select(n.data("type") === "subject" ? "subject" : "belief", n.id());
   });
 }
 async function applyTime(at) {
@@ -459,7 +478,7 @@ async function renderQuestions(open, live) {
   if (!open.length) { $("questions").innerHTML = `<div class="empty">No open questions. Disputes appear here instead of being guessed.</div>`; return; }
   const full = live ? await api("/api/questions?status=open") : open;
   $("questions").innerHTML = full.map((q) => `
-    <div class="q">${esc(q.question)}
+    <div class="q">${projTag(q.project)}${esc(q.question)}
       ${live ? `<div class="opts">${(q.options || []).map((o) =>
         `<button class="btn small" data-q="${q.id}" data-b="${esc(o.belief_id)}">✓ ${esc(o.value)}</button>`).join("")}</div>
       <label style="margin-top:6px"><input type="checkbox" data-changed="${q.id}"> the other values were true earlier (it changed)</label>`
@@ -480,7 +499,8 @@ function claimText(p) {
   if (p.resolve_question) return `resolved question #${p.resolve_question}`;
   const ctx = p.context ? `@${p.context}` : "";
   const op = p.op === "retract" ? "retract " : "";
-  return `${op}${p.subject}.${p.attribute}${ctx} = ${p.value ?? "∅"}`;
+  const proj = p.project ? `${p.project}: ` : "";
+  return `${op}${proj}${p.subject}.${p.attribute}${ctx} = ${p.value ?? "∅"}`;
 }
 function renderLog(at) {
   $("log").innerHTML = S.log.slice().reverse().map((o) => `
@@ -503,7 +523,7 @@ function answerCard(a, title) {
     ? `<div class="conf" title="confidence ${a.confidence}"><div style="width:${a.confidence * 100}%"></div></div>` : "";
   const ctx = a.context ? ` · context ${esc(a.context)}` : "";
   return `<div class="answer">
-    <div class="slot">${esc(title || `${a.subject} · ${a.attribute}`)}${ctx}</div>
+    <div class="slot">${projTag(a.project)}${esc(title || `${a.subject} · ${a.attribute}`)}${ctx}</div>
     <div class="val">${esc(val)}</div>
     ${pill(a.status)} ${a.confidence != null && a.value != null ? `<span class="hint">confidence ${a.confidence.toFixed(2)}</span>` : ""}
     ${conf}
@@ -516,16 +536,20 @@ function answerCard(a, title) {
 
 async function select(kind, id) {
   S.selected = {kind, id};
-  if (S.cy) { S.cy.$(":selected").unselect(); S.cy.getElementById(kind === "subject" ? "" : id).select(); }
+  if (S.cy) { S.cy.$(":selected").unselect(); S.cy.getElementById(id).select(); }
   try {
     if (kind === "subject") return await showSubject(id);
     return await showBelief(id);
   } catch (err) { $("detail").innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
 }
 
-async function showSubject(name) {
-  const answers = await api(`/api/subject/${encodeURIComponent(name)}`);
-  $("detail").innerHTML = `<h3 style="margin:4px 0">${esc(name)}</h3>` +
+async function showSubject(nodeId) {
+  // Subject nodes are "s:<project>/<subject>", or "s:<subject>" for global ones.
+  const norm = nodeId.slice(2), cut = norm.lastIndexOf("/");
+  const project = cut < 0 ? "" : norm.slice(0, cut), name = norm.slice(cut + 1);
+  const q = project ? `?project=${encodeURIComponent(project)}` : "";
+  const answers = await api(`/api/subject/${encodeURIComponent(name)}${q}`);
+  $("detail").innerHTML = `<h3 style="margin:4px 0">${projTag(project)}${esc(name)}</h3>` +
     answers.map((a) => answerCard(a, a.attribute)).join("");
 }
 
@@ -534,9 +558,9 @@ async function showBelief(id) {
   const last = b.versions[b.versions.length - 1];
   const at = S.at;
   const [slot, ans] = await Promise.all([
-    api(`/api/slot?subject=${encodeURIComponent(last.subject)}&attribute=${encodeURIComponent(last.attribute)}`),
-    at ? api(`/api/believed_at?subject=${encodeURIComponent(last.subject)}&attribute=${encodeURIComponent(last.attribute)}&at=${encodeURIComponent(at)}&context=${encodeURIComponent(last.context)}`)
-       : api(`/api/current?subject=${encodeURIComponent(last.subject)}&attribute=${encodeURIComponent(last.attribute)}&context=${encodeURIComponent(last.context)}`)]);
+    api(`/api/slot?${slotQuery(last.subject, last.attribute, last.project)}`),
+    at ? api(`/api/believed_at?${slotQuery(last.subject, last.attribute, last.project, {at, context: last.context})}`)
+       : api(`/api/current?${slotQuery(last.subject, last.attribute, last.project, {context: last.context})}`)]);
   const shown = at ? b.versions.filter((v) => v.recorded_at <= at) : b.versions;
   const cur = shown[shown.length - 1] || last;
   const sources = cur.sources.map((s) => `
@@ -564,6 +588,7 @@ async function showBelief(id) {
       ${at ? "The dashed line is the replay moment: the boxes it crosses are what the agent believed then." : ""}</div>
     <h2 style="padding:14px 0 4px">This belief (${esc(id)})</h2>
     <dl class="kv"><dt>value</dt><dd>${esc(cur.value)}</dd><dt>status</dt><dd>${esc(cur.status)}</dd>
+      <dt>project</dt><dd>${esc(cur.project || "none (about you, seen everywhere)")}</dd>
       <dt>context</dt><dd>${esc(cur.context || "global")}</dd><dt>confidence</dt><dd>${cur.confidence.toFixed(2)}</dd>
       <dt>valid</dt><dd>${esc(day(cur.valid_from))} → ${esc(cur.valid_to ? day(cur.valid_to) : "now")}</dd></dl>
     <h2 style="padding:14px 0 4px">Provenance</h2>${sources || '<div class="hint">none</div>'}
@@ -629,12 +654,13 @@ $("q-mode").addEventListener("click", (e) => {
   $("q-date-label").textContent = S.mode === "as_of" ? "What was true on" : "What did the agent believe at";
 });
 $("btn-ask").addEventListener("click", ask);
-for (const id of ["q-subject", "q-attr", "q-context"]) $(id).addEventListener("keydown", (e) => e.key === "Enter" && ask());
+for (const id of ["q-subject", "q-attr", "q-context", "q-project"]) $(id).addEventListener("keydown", (e) => e.key === "Enter" && ask());
 async function ask() {
   const subject = $("q-subject").value.trim(), attribute = $("q-attr").value.trim();
   if (!subject || !attribute) { $("q-result").innerHTML = `<div class="hint">Enter a subject and attribute.</div>`; return; }
   const p = new URLSearchParams({subject, attribute});
   if ($("q-context").value.trim()) p.set("context", $("q-context").value.trim());
+  if ($("q-project").value.trim()) p.set("project", $("q-project").value.trim());
   let url = "/api/current";
   if (S.mode !== "current") {
     if (!$("q-date").value) { $("q-result").innerHTML = `<div class="hint">Pick a date.</div>`; return; }
@@ -652,6 +678,7 @@ $("q-recall").addEventListener("keydown", async (e) => {
   if (e.key !== "Enter") return;
   const p = new URLSearchParams({q: e.target.value});
   if ($("q-context").value.trim()) p.set("context", $("q-context").value.trim());
+  if ($("q-project").value.trim()) p.set("project", $("q-project").value.trim());
   if (S.at) p.set("at", S.at);
   const res = await api(`/api/recall?${p}`);
   $("q-result").innerHTML = res.length ? res.map((a) => answerCard(a)).join("") : `<div class="hint">No match.</div>`;
@@ -663,6 +690,7 @@ function fillForms(full) {
   const attrs = [...new Set(full.nodes.filter((n) => n.type === "belief").map((n) => n.attribute))].sort();
   $("dl-subjects").innerHTML = subjects.map((s) => `<option value="${esc(s)}">`).join("");
   $("dl-attrs").innerHTML = attrs.map((s) => `<option value="${esc(s)}">`).join("");
+  $("dl-projects").innerHTML = (full.projects || []).map((s) => `<option value="${esc(s)}">`).join("");
   const opts = S.sources.map((s) => `<option value="${esc(s.name)}">${esc(s.name)} (trust ${s.trust.toFixed(2)})</option>`).join("")
              + `<option value="user">user (new source)</option>`;
   $("o-source").innerHTML = opts; $("x-source").innerHTML = opts;
@@ -681,6 +709,7 @@ $("btn-add").addEventListener("click", async () => {
   });
   const body = {subject: $("o-subject").value.trim(), attribute: $("o-attr").value.trim(),
     value: $("o-value").value.trim() || null, context: $("o-context").value.trim(), source: $("o-source").value,
+    project: $("o-project").value.trim(),
     op: $("o-op").value, certainty: parseFloat($("o-cert").value) || 1.0, depends_on: deps,
     kind: $("o-kind").value, multi_valued: $("o-multi").checked,
     valid_from: $("o-from").value || null};
@@ -705,12 +734,12 @@ $("btn-extract").addEventListener("click", async () => {
 
 // ---------------------------------------------------------------- header buttons
 $("btn-reset").addEventListener("click", async () => {
-  if (!confirm("Wipe the memory and replay the demo notes?")) return;
+  if (!confirm("Wipe the demo database and replay Maya's story? Your personal memory is not touched.")) return;
   S.at = null; S.selected = null;
-  await post("/api/reset?demo=true", {});
-  $("detail").innerHTML = `<div class="empty">Memory reset. Select a fact to inspect it.</div>`;
+  try { await post("/api/reset?demo=true", {}); } catch (err) { toast(`Not reset: ${esc(err.message)}`); return; }
+  $("detail").innerHTML = `<div class="empty">Demo reset. Select a fact to inspect it.</div>`;
   await refreshAll();
-  toast("Memory reset and demo notes replayed.");
+  toast("Demo reset and Maya's story replayed.");
 });
 $("btn-eval").addEventListener("click", async () => {
   $("modal-box").innerHTML = "Running eval…"; $("modal").style.display = "flex";

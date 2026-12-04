@@ -86,6 +86,7 @@ class DependencyIn(BaseModel):
     subject: str
     attribute: str
     context: str = ""
+    project: Optional[str] = None
 
 
 class ObservationIn(BaseModel):
@@ -97,6 +98,8 @@ class ObservationIn(BaseModel):
     valid_from: Optional[str] = Field(None, description="When the fact became true, if stated")
     valid_to: Optional[str] = Field(None, description="When the fact stopped being true, if stated")
     context: str = ""
+    project: str = Field("", description="Project the fact belongs to; empty for a fact about "
+                                         "the person, seen by every project")
     certainty: float = 1.0
     op: str = "assert"
     quote: str = ""
@@ -111,6 +114,7 @@ class ObservationIn(BaseModel):
 class ExtractIn(BaseModel):
     text: str
     source: str = "user"
+    project: str = ""
     learned_at: Optional[str] = None
     ingest: bool = True
 
@@ -170,36 +174,39 @@ def extract(body: ExtractIn, m: MemoryMesh = Mem):
     if body.ingest:
         for f in facts:
             results.append(_guard(m.ingest, {**f, "source": body.source, "learned_at": body.learned_at,
+                                             "project": body.project,
                                              "quote": f.get("quote") or body.text}))
     return {"facts": facts, "results": results}
 
 
 @router.get("/api/current")
-def current(subject: str, attribute: str, context: Optional[str] = None, m: MemoryMesh = Mem):
-    return _guard(m.current, subject, attribute, context)
+def current(subject: str, attribute: str, context: Optional[str] = None,
+            project: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.current, subject, attribute, context, project)
 
 
 @router.get("/api/as_of")
 def as_of(subject: str, attribute: str, when: str, context: Optional[str] = None,
-          m: MemoryMesh = Mem):
-    return _guard(m.as_of, subject, attribute, when, context)
+          project: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.as_of, subject, attribute, when, context, project)
 
 
 @router.get("/api/believed_at")
 def believed_at(subject: str, attribute: str, at: str, context: Optional[str] = None,
-                valid_at: Optional[str] = None, m: MemoryMesh = Mem):
-    return _guard(m.believed_at, subject, attribute, at, context, valid_at)
+                valid_at: Optional[str] = None, project: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.believed_at, subject, attribute, at, context, valid_at, project)
 
 
 @router.get("/api/subject/{subject}")
-def subject(subject: str, context: Optional[str] = None, m: MemoryMesh = Mem):
-    return _guard(m.subject, subject, context)
+def subject(subject: str, context: Optional[str] = None, project: Optional[str] = None,
+            m: MemoryMesh = Mem):
+    return _guard(m.subject, subject, context, project)
 
 
 @router.get("/api/recall")
 def recall(q: str, context: Optional[str] = None, at: Optional[str] = None, limit: int = 5,
-           m: MemoryMesh = Mem):
-    return _guard(m.recall, q, context, at, limit)
+           project: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.recall, q, context, at, limit, project)
 
 
 @router.get("/api/graph")
@@ -208,8 +215,8 @@ def graph(at: Optional[str] = None, m: MemoryMesh = Mem):
 
 
 @router.get("/api/slot")
-def slot(subject: str, attribute: str, m: MemoryMesh = Mem):
-    return _guard(m.slot_versions, subject, attribute)
+def slot(subject: str, attribute: str, project: Optional[str] = None, m: MemoryMesh = Mem):
+    return _guard(m.slot_versions, subject, attribute, project)
 
 
 @router.get("/api/beliefs/{belief_id}")
@@ -228,8 +235,13 @@ def timeline(m: MemoryMesh = Mem):
 
 
 @router.get("/api/questions")
-def questions(status: Optional[str] = None, m: MemoryMesh = Mem):
-    return m.questions(status)
+def questions(status: Optional[str] = None, project: Optional[str] = None, m: MemoryMesh = Mem):
+    return m.questions(status, project)
+
+
+@router.get("/api/attention")
+def attention(project: Optional[str] = None, m: MemoryMesh = Mem):
+    return m.attention(project)
 
 
 @router.post("/api/questions/{qid}/resolve")
