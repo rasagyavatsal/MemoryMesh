@@ -17,10 +17,11 @@ facts whose names, contexts or values the message mentions, in the current
 project and among global facts, and prints them for Claude's context. When the
 message looks like it states something lasting (a value, a name, "my" or "our"
 things, "is", "runs on", "moved to"), it adds a one-line reminder to store new
-facts; a plain request such as "run the tests" gets none. It reads with plain
-keyword matching: no model, no network. A reminder costs no extra step and
-adds no reply, unlike asking Claude again when it ends a turn, which added a
-line to every answer that had nothing to store.
+facts; a plain request such as "run the tests" gets none, and a session gets
+at most ``MAX_REMINDERS`` in all. It reads with plain keyword matching: no
+model, no network. A reminder costs no extra step and adds no reply, unlike
+asking Claude again when it ends a turn, which added a line to every answer
+that had nothing to store.
 
 ``memorymesh hook tool-output`` runs after each Bash command. When the command
 is one that states a lasting fact, such as ``python --version`` or ``brew info
@@ -35,6 +36,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -46,6 +48,7 @@ from .normalize import normalize_attribute, normalize_value, split_scope
 MAX_ITEMS = 8
 MAX_FACTS = 6       # facts the prompt hook adds to one message
 MIN_SCORE = 2.0     # a subject word, or two other matching words
+MAX_REMINDERS = 20  # reminders one session gets; by then Claude has read it many times
 
 REMINDER = ("MemoryMesh: if this message or your work on it brings lasting facts that aren't stored "
             "yet (about this project, or the user's machines and preferences), store them with "
@@ -220,11 +223,43 @@ def states_facts(text: str) -> bool:
     return bool(_STATING.search(text) or _SELF.search(text) or _NAME.search(text))
 
 
+def _remind(session_id: object) -> bool:
+    """Count one more reminder for this session; False once it has had ``MAX_REMINDERS``.
+
+    The count is a small file per session under the MemoryMesh home folder, and files from
+    sessions untouched for two days are cleared when a new session starts counting. Anything
+    that goes wrong, such as a missing session id or a read-only folder, means the reminder
+    is shown: a lost count must never cost a fact or stall the session.
+    """
+    name = re.sub(r"[^A-Za-z0-9_-]", "", session_id)[:80] if isinstance(session_id, str) else ""
+    if not name:
+        return True
+    try:
+        folder = paths.home() / "reminders"
+        path = folder / name
+        try:
+            count = int(path.read_text().strip() or 0)
+        except FileNotFoundError:
+            count = 0
+            folder.mkdir(parents=True, exist_ok=True)
+            old = time.time() - 2 * 86400
+            for f in folder.iterdir():
+                if f.stat().st_mtime < old:
+                    f.unlink(missing_ok=True)
+        if count >= MAX_REMINDERS:
+            return False
+        path.write_text(str(count + 1))
+    except (OSError, ValueError):
+        pass
+    return True
+
+
 def prompt(stdin: str = "", db: Optional[str] = None) -> str:
     """The facts a message mentions, then the reminder to store new ones; "" for slash commands.
 
     The reminder is left out when the message states nothing that could be stored
-    (``states_facts``); the facts the message mentions are shown either way.
+    (``states_facts``), and once the session has had ``MAX_REMINDERS`` of them; the facts the
+    message mentions are shown either way.
     """
     event = _event(stdin)
     text = event.get("prompt") or ""
@@ -237,7 +272,7 @@ def prompt(stdin: str = "", db: Optional[str] = None) -> str:
             facts = prompt_text(memory, paths.detect_project(event.get("cwd") or None), text)
         finally:
             memory.store.conn.close()
-    reminder = REMINDER if states_facts(text) else ""
+    reminder = REMINDER if states_facts(text) and _remind(event.get("session_id")) else ""
     return "\n".join(part for part in (facts, reminder) if part)
 
 

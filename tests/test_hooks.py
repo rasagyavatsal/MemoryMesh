@@ -1,6 +1,7 @@
 """The prompt hook makes the memory work without the user asking: the facts a message mentions, and a reminder to store new ones."""
 
 import json
+import os
 
 import pytest
 
@@ -114,6 +115,47 @@ def test_with_no_memory_yet_only_the_reminder_is_shown(db, tmp_path):
     assert ask(str(tmp_path / "missing.db"), repo, "the staging database is shop_staging") == hook.REMINDER
     assert ask(str(tmp_path / "missing.db"), repo, "run the tests") == ""
     assert not (tmp_path / "missing.db").exists()
+
+
+def test_a_session_gets_the_reminder_a_limited_number_of_times(db, tmp_path, monkeypatch):
+    path, repo = db
+    monkeypatch.setenv("MEMORYMESH_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(hook, "MAX_REMINDERS", 2)
+
+    def say(session, message):
+        return hook.prompt(json.dumps({"cwd": repo, "prompt": message, "session_id": session}), db=path)
+
+    assert say("one", "the api is on port 3001") == hook.REMINDER
+    assert say("one", "run the tests") == ""  # a request uses up none of them
+    assert say("one", "the api moved to port 3002") == hook.REMINDER
+    assert say("one", "the api moved to port 3003") == ""
+    assert "shop-db.port (staging) = 5433" in say("one", "staging database is up")  # facts still shown
+    assert say("two", "the api is on port 3001") == hook.REMINDER  # another session counts anew
+
+
+def test_the_reminder_count_never_fails_the_session(db, tmp_path, monkeypatch):
+    path, repo = db
+    blocked = tmp_path / "home"
+    blocked.write_text("a file where the folder should be")
+    monkeypatch.setenv("MEMORYMESH_HOME", str(blocked))
+    monkeypatch.setattr(hook, "MAX_REMINDERS", 1)
+    for _ in range(3):
+        event = {"cwd": repo, "prompt": "the api is on port 3001", "session_id": "s1"}
+        assert hook.prompt(json.dumps(event), db=path) == hook.REMINDER
+    for session_id in (None, 42, "../../"):
+        event = {"cwd": repo, "prompt": "the api is on port 3001", "session_id": session_id}
+        assert hook.prompt(json.dumps(event), db=path) == hook.REMINDER
+
+
+def test_counts_from_old_sessions_are_cleared(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORYMESH_HOME", str(tmp_path))
+    folder = tmp_path / "reminders"
+    folder.mkdir()
+    old = folder / "old-session"
+    old.write_text("3")
+    os.utime(old, (0, 0))
+    assert hook._remind("new-session")
+    assert not old.exists() and (folder / "new-session").read_text() == "1"
 
 
 # ------------------------------------------------------------- when a session starts
