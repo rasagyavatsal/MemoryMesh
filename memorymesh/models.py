@@ -39,7 +39,7 @@ class Status(str, Enum):
     HISTORICAL = "historical"  # was true for a past period, superseded by a change
     DISPUTED = "disputed"      # conflicts with an equally trusted claim; a question is open
     REJECTED = "rejected"      # judged wrong (outweighed, corrected, or retracted)
-    STALE = "stale"            # something it depends on changed; needs re-confirmation
+    STALE = "stale"            # something it depends on, or its file, changed; needs re-confirmation
 
 
 # Statuses that answer "what is the value now?" - a disputed or stale belief is
@@ -136,6 +136,7 @@ class Observation:
     kind: str = ""                          # "change", "correction" or "" when the source doesn't say
     derived_from: str = ""                  # where the source copied the claim from, if known
     multi_valued: bool = False              # the attribute holds several values at once
+    from_file: str = ""                     # the file the value was read from, if any
     depends_on: list[SlotRef] = field(default_factory=list)
 
     # Filled in by the memory before the engine sees the observation:
@@ -145,6 +146,7 @@ class Observation:
     trust: float = 0.5                      # trust of `source` at ingest time
     valid_from_explicit: bool = False       # did the source state a date, or did we assume one?
     valid_from_day_only: bool = False       # did it give only a day, with no time of day?
+    file_sha256: str = ""                   # hash of ``from_file`` when it was read
     observation_id: Optional[int] = None
 
     @property
@@ -171,6 +173,7 @@ class Observation:
             kind=d.get("kind") or "",
             derived_from=d.get("derived_from") or "",
             multi_valued=bool(d.get("multi_valued")),
+            from_file=d.get("from_file") or "",
             depends_on=deps,
         )
 

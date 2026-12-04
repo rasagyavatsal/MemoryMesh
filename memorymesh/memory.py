@@ -32,6 +32,7 @@ import threading
 from collections import defaultdict
 from typing import Callable, Iterable, Optional, Union
 
+from . import files
 from .embeddings import Embedder, cosine, fuse
 from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
                      source_entry)
@@ -359,6 +360,11 @@ class MemoryMesh:
         if asked_multi and not self.store.attribute_known(obs.attribute_norm):
             self.store.set_multi_valued(obs.attribute_norm, True)
         obs.multi_valued = self.store.is_multi_valued(obs.attribute_norm)
+        if obs.from_file:
+            obs.from_file = files.resolve(obs.from_file)
+            obs.file_sha256 = files.fingerprint(obs.from_file) or ""
+            if not obs.file_sha256:
+                raise ValueError(f"from_file: can't read {obs.from_file}")
 
         payload = {k: v for k, v in {
             "subject": obs.subject, "attribute": obs.attribute, "value": obs.value,
@@ -368,6 +374,7 @@ class MemoryMesh:
             "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
             "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
             "multi_valued": asked_multi or None,
+            "from_file": obs.from_file, "file_sha256": obs.file_sha256,
             "depends_on": [{k: v for k, v in vars(d).items() if v is not None}
                            for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
@@ -543,6 +550,59 @@ class MemoryMesh:
             out += self._cascade(row.subject_norm, row.attribute_norm, row.context, T, oid,
                                  f"{row.subject}.{row.attribute} became stale", visited)
         return out
+
+    def check_files(self, project: Optional[str] = None) -> list[dict]:
+        """Mark current facts stale whose file changed since they were read from it.
+
+        A fact stored with ``from_file`` keeps the file's hash (``files.py``). Each
+        current fact's files are hashed again; when one differs or is gone, the fact
+        goes stale and so does everything that depends on it, as when a dependency
+        changes. With a project, only its facts and global ones are checked, so another
+        project's folder having moved doesn't flag its facts here.
+        """
+        p = normalize_project(project) if project is not None else None
+        with self._lock:
+            hashes: dict[str, Optional[str]] = {}
+            changed: list[tuple[Belief, str]] = []
+            for r in self.store.rows_at(None):
+                if r.status != Status.CURRENT or (p is not None and r.project not in (p, "")):
+                    continue
+                for path, recorded in files.latest_reads(r.sources).items():
+                    if path not in hashes:
+                        hashes[path] = files.fingerprint(path)
+                    if hashes[path] != recorded:
+                        changed.append((r, path))
+                        break
+            if not changed:
+                return []
+            # Transaction time only moves forward, so the stale versions are written now
+            # or at the memory's clock, whichever is later.
+            T = max(now_ts(), self.store.get_meta("clock") or "")
+            out = []
+            try:
+                for r, path in changed:
+                    row = self.store.active_row(r.belief_id)
+                    if row is None or row.status != Status.CURRENT:
+                        continue  # already made stale through a fact it depends on
+                    what = "has changed" if hashes[path] else "can no longer be read"
+                    reason = (f"Stale: it was read from {path}, which {what} since. "
+                              f"Needs re-confirmation.")
+                    self._write_version(VersionChange(r.belief_id, reason, status=Status.STALE),
+                                        T, None, "stale", None)
+                    cascaded = self._cascade(r.subject_norm, r.attribute_norm, r.context, T, None,
+                                             f"{r.subject}.{r.attribute} became stale",
+                                             {r.belief_id})
+                    out.append({"belief_id": r.belief_id, "subject": r.subject,
+                                "attribute": r.attribute, "context": r.context,
+                                "project": r.project, "value": r.value, "file": path,
+                                "reason": reason, "stale": cascaded})
+                if out:
+                    self.store.set_meta("clock", T)
+                self.store.commit()
+            except Exception:
+                self.store.rollback()
+                raise
+            return out
 
     # -------------------------------------------------------------- disputes
     @_locked

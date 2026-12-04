@@ -155,6 +155,8 @@ def source_entry(obs: Observation) -> dict:
              "quote": obs.quote}
     if obs.derived_from:
         entry["derived_from"] = obs.derived_from
+    if obs.from_file:
+        entry["file"], entry["file_sha256"] = obs.from_file, obs.file_sha256
     return entry
 
 
@@ -355,7 +357,7 @@ def _reinforce(obs: Observation, c: Belief, live: list[Belief], cfg: EngineConfi
 
     if c.status == Status.STALE:
         change.status = Status.CURRENT
-        change.reason = f"Re-confirmed by {obs.source} after a dependency changed; no longer stale."
+        change.reason = f"Re-confirmed by {obs.source}; no longer stale."
         return Decision(Action.REINFORCE, change.reason, changes=[change], target=c.belief_id)
 
     if c.status == Status.DISPUTED:

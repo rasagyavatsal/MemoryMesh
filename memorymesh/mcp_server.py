@@ -33,7 +33,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import embeddings, paths
+from . import embeddings, files, paths
 from .demo import load_demo
 from .memory import MemoryMesh
 
@@ -56,7 +56,9 @@ memory (`recall` and `describe_subject` show them). Name the real source ("deplo
 when the wording says the value changed ("change") or that an earlier value was wrong \
 ("correction"); leave it "unknown" otherwise, and the memory asks when it can't tell. Pass \
 `derived_from` when the source repeats something from elsewhere, so copies aren't counted as \
-independent confirmations.
+independent confirmations. When you read the fact from a file, pass its path as `from_file`: the \
+memory marks the fact stale when that file changes, and storing it again after re-reading the \
+file makes it current.
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
 - If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
@@ -110,8 +112,9 @@ def _call(fn, *args, **kwargs):
         raise ToolError(str(e).strip("'\"")) from e
 
 
-def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
-    """Tools over ``memory``. ``project`` is the project the agent works in ('' for none)."""
+def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = None) -> MCPServer:
+    """Tools over ``memory``. ``project`` is the project the agent works in ('' for none);
+    ``folder`` is where it works, which relative ``from_file`` paths start from."""
     server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=INSTRUCTIONS,
                        version="0.1.0")
 
@@ -155,6 +158,10 @@ def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
         depends_on: Annotated[list[Dependency], Field(
             description="Facts this one only holds because of. When one of them changes, "
                         "this fact is marked stale.")] = [],
+        from_file: Annotated[str, Field(
+            description="The file the value was read from, e.g. 'docker-compose.yml' (relative "
+                        "to the project folder, or absolute). The memory keeps a hash of it and "
+                        "marks the fact stale when the file changes.")] = "",
         learned_at: Annotated[Optional[str], Field(
             description="When the memory was told; defaults to now. Only set it when "
                         "replaying older notes, in time order.")] = None,
@@ -175,6 +182,7 @@ def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
             "certainty": certainty, "quote": quote, "learned_at": learned_at, "kind": kind,
             "derived_from": derived_from, "multi_valued": multi_valued,
             "project": where(scope, project),
+            "from_file": files.resolve(from_file, folder) if from_file else "",
             "depends_on": [d.model_dump(exclude_none=True) for d in depends_on]})
         if result.get("similar_attributes"):
             names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])
@@ -309,7 +317,8 @@ def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
                         "project and global ones.")] = False,
     ) -> dict[str, Any]:
         """Disputes waiting for a person to answer, with the competing options, and facts
-        that went stale because something they depend on changed."""
+        that went stale because something they depend on, or the file they were read
+        from, changed."""
         seen = memory.attention(None if all_projects or not project else project)
         return {"project": project, "questions": seen["questions"], "stale": seen["stale"]}
 
@@ -322,7 +331,8 @@ def build_server(memory: MemoryMesh, project: str = "") -> MCPServer:
 
 
 def main() -> None:
-    build_server(open_memory(), paths.detect_project()).run("stdio")
+    folder = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    build_server(open_memory(), paths.detect_project(folder), folder).run("stdio")
 
 
 if __name__ == "__main__":

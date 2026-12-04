@@ -3,9 +3,11 @@
 Each hook reads Claude Code's JSON event from stdin, prints its answer, and
 never fails the session: a broken memory only means the hook stays quiet.
 
-``memorymesh hook session-start`` runs when a session starts and prints the
-open questions and stale facts for the session's project and the person's
-global facts. Claude Code adds what it prints to the session's context.
+``memorymesh hook session-start`` runs when a session starts. It first checks
+the files that facts were read from (``MemoryMesh.check_files``) and marks the
+facts stale whose file has changed, then prints the open questions and stale
+facts for the session's project and the person's global facts. Claude Code
+adds what it prints to the session's context.
 
 ``memorymesh hook prompt`` runs on every message the user sends. It looks up
 facts whose names, contexts or values the message mentions, in the current
@@ -52,11 +54,13 @@ def session_start_text(memory: MemoryMesh, project: str) -> str:
             tag = f"[{q['project']}] " if q["project"] else ""
             lines.append(f"- #{q['id']} {tag}{q['question']}")
     if stale:
-        lines.append("Stale facts (something they depend on changed; re-confirm before relying on them):")
+        lines.append("Stale facts (something they depend on, or the file they were read from, changed; "
+                     "re-confirm before relying on them, and store them again once you have):")
         for s in stale[:MAX_ITEMS]:
             tag = f"[{s['project']}] " if s["project"] else ""
             ctx = f"@{s['context']}" if s["context"] else ""
-            lines.append(f"- {tag}{s['subject']}.{s['attribute']}{ctx} = {s['value']}")
+            why = s["reason"].removeprefix("Stale: ").removesuffix(" Needs re-confirmation.")
+            lines.append(f"- {tag}{s['subject']}.{s['attribute']}{ctx} = {s['value']} ({why})")
     more = max(0, len(questions) - MAX_ITEMS) + max(0, len(stale) - MAX_ITEMS)
     if more:
         lines.append(f"({more} more: call open_questions)")
@@ -113,7 +117,8 @@ def prompt_text(memory: MemoryMesh, project: str, prompt: str) -> str:
         if ans.get("status") == "disputed":
             line += "  [disputed: sources disagree and a question is open; don't pick one]"
         elif ans.get("status") == "stale":
-            line += "  [stale: something it depends on changed; re-confirm before relying on it]"
+            line += ("  [stale: something it depends on, or its file, changed; "
+                     "re-confirm before relying on it]")
         lines.append(line)
     if not lines:
         return ""
@@ -142,7 +147,12 @@ def session_start(stdin: str = "", db: Optional[str] = None) -> str:
     if memory is None:
         return ""
     try:
-        return session_start_text(memory, paths.detect_project(event.get("cwd") or None))
+        project = paths.detect_project(event.get("cwd") or None)
+        try:
+            memory.check_files(project)
+        except Exception:  # a busy database only puts the check off to the next session
+            pass
+        return session_start_text(memory, project)
     finally:
         memory.store.conn.close()
 
