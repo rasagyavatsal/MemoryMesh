@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.10.0...v0.10.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* don't treat a qualifier as a more specific value ([eb5ef49](https://github.com/rasagyavatsal/MemoryMesh/commit/eb5ef49e493e1b96a7226ebeb132a7e1eb3a3f86)), closes [#11](https://github.com/rasagyavatsal/MemoryMesh/issues/11)
+
 ## [0.10.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.9.0...v0.10.0) (2026-12-04)
 
 
