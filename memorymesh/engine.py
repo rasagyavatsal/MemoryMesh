@@ -14,6 +14,8 @@ Rules, in the order they are checked
 4. same value as a live belief               -> REINFORCE (may re-validate STALE, may settle a DISPUTE)
 5. a less specific form of a live value      -> REINFORCE (consistent, keep the detail)
 6. a more specific form of a live value      -> MODIFY
+   (more detail of the same kind, like "3.12" -> "3.12.4"; a qualifier such as
+   "3.12 (rolled back)" is a different value, see ``normalize.refines``)
    the attribute holds several values at once -> ADD alongside the others
    (and a closed period ending one of them -> that value becomes HISTORICAL)
 7. live beliefs are already disputed         -> join the DISPUTE / REJECT / settle by authority

@@ -45,6 +45,25 @@ def test_refines():
     assert refines("3 12 4", "3 12")
     assert not refines("3 12", "3 12")
     assert not refines("3 12", "3 1")
+    assert refines("postgres 15", "postgres")
+
+
+def test_only_detail_of_the_same_kind_refines():
+    assert refines("us east 1", "us east")
+    assert refines("us east 1 b", "us east 1")
+    assert refines("europe lisbon", "europe")
+    assert not refines("3 12 rolled back", "3 12")
+    assert not refines("3 12 lts", "3 12")
+    for qualifier in ["not", "except", "false longer", "reverted", "deprecated", "planned"]:
+        assert not refines(f"postgres {qualifier}", "postgres"), qualifier
+
+
+def test_qualifier_is_a_different_value_not_a_refinement():
+    d = decide(obs("3.12 (rolled back)", trust=0.7), [belief("3.12", conf=0.7)])
+    assert d.action == Action.DISPUTE
+    # Nor does the bare value reinforce the qualified one.
+    d2 = decide(obs("3.12", trust=0.7), [belief("3.12 (rolled back)", conf=0.7)])
+    assert d2.action == Action.DISPUTE
 
 
 def test_copies_of_one_claim_count_once():

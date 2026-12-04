@@ -108,6 +108,10 @@ Rules, checked in this order:
 5. A less specific form of a live value ("3.12" when "3.12.4" is held): reinforce the detailed one.
 6. A more specific form of a live value ("3.12.4" when "3.12" is held): modify that belief to the
    new value. If the attribute is multi-valued, a new value is added alongside the others instead.
+   In 5 and 6, a more specific form starts with the other value and only adds detail of the same
+   kind: more version components ("3.12" -> "3.12.4"), a narrower region or zone ("us-east" ->
+   "us-east-1"). A value that adds a qualifier such as "rolled back", "not", "except", "no longer",
+   "reverted", "deprecated" or "planned" ("3.12 (rolled back)") is a different value: use 7 or 8.
 7. Live beliefs are already disputed: a much weaker claim is rejected, a much stronger one settles
    the dispute (it becomes current, the disputed ones rejected), a similar one joins the dispute.
 8. A different value. Decide whether the world changed or someone is wrong.

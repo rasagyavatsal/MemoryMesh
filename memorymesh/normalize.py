@@ -162,11 +162,36 @@ def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[s
     return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]
 
 
+#: Words that qualify a value instead of adding detail to it: "3.12 (rolled back)" says
+#: 3.12 is gone, not which 3.12 it is. "no" and "disabled" arrive here as "false".
+QUALIFIER_WORDS = {
+    "not", "no", "false", "never", "except", "excluding", "without", "but", "instead",
+    "rolled", "back", "rollback", "reverted", "revert", "longer", "former", "formerly",
+    "previously", "old", "deprecated", "removed", "dropped", "retired", "unsupported",
+    "planned", "plan", "scheduled", "proposed", "pending", "tentative", "maybe", "until",
+    "cancelled", "canceled", "draft", "alpha", "beta", "rc",
+}
+
+
 def refines(specific_norm: str, general_norm: str) -> bool:
     """True if ``specific`` is a strictly more detailed form of ``general``.
 
-    Token-prefix rule: "3 12 4" refines "3 12"; "postgres 15" refines "postgres".
+    ``specific`` must start with the tokens of ``general``, and every extra token
+    must add detail of the same kind: "3 12 4" refines "3 12" (another version
+    component), "us east 1" refines "us east" and "europe lisbon" refines
+    "europe" (a narrower place). A word after a number is not more of the same
+    kind, unless it is a one-letter zone suffix ("us east 1 b"), and a qualifier
+    word ("3 12 rolled back", "postgres deprecated") makes a different value.
     "3 12" does NOT refine "3 1" (tokens are whole numbers, not characters).
     """
     s, g = specific_norm.split(), general_norm.split()
-    return len(s) > len(g) and s[: len(g)] == g
+    if not (len(s) > len(g) and s[: len(g)] == g):
+        return False
+    prev = g[-1] if g else ""
+    for tok in s[len(g):]:
+        if tok in QUALIFIER_WORDS:
+            return False
+        if not tok.isdigit() and prev.isdigit() and len(tok) > 1:
+            return False
+        prev = tok
+    return True
