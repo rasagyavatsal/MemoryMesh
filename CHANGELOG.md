@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.5.0...v0.6.0) (2026-12-04)
+
+
+### Features
+
+* **hook:** start each session with a profile of the facts likely to matter ([d07f169](https://github.com/rasagyavatsal/MemoryMesh/commit/d07f169ece3264e01e7b5eee5209e558d1a57e4a)), closes [#24](https://github.com/rasagyavatsal/MemoryMesh/issues/24)
+* **memory:** pick a short profile of the facts most likely to matter ([ed349fc](https://github.com/rasagyavatsal/MemoryMesh/commit/ed349fc4cba2a90ed4c8aa94847a18a4b1d2056b))
+
+
+### Documentation
+
+* describe the profile a session starts with ([d42813e](https://github.com/rasagyavatsal/MemoryMesh/commit/d42813e4f5d3954e3dfad2aaf556e3d6d5dacce9))
+
 ## [0.5.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
