@@ -31,7 +31,7 @@ from .engine import NEW, Decision, EngineConfig, VersionChange, decide, noisy_or
 from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, is_day_only,
                      now_ts, to_ts)
 from .normalize import (normalize_attribute, normalize_context, normalize_subject,
-                        normalize_value)
+                        normalize_value, similar_attributes)
 from .store import Store
 
 DEFAULT_TRUST = 0.5
@@ -243,10 +243,28 @@ class MemoryMesh:
         obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
 
         candidates = self.store.active_rows_for_slot(obs.subject_norm, obs.attribute_norm)
+        similar = self._similar_attributes(obs) if obs.op == "assert" and not candidates else []
         decision = decide(obs, candidates, self.config)
         result = self._apply(obs, decision, candidates)
+        if similar:
+            result["similar_attributes"] = similar
         self.store.set_meta("clock", learned_at)
         return result
+
+    def _similar_attributes(self, obs: Observation) -> list[dict]:
+        """Attributes this subject already has that may be other names for the new one.
+
+        Asked only when a fact opens a new attribute, so a synonym the memory
+        doesn't know ("interpreter" for "python_version") can be caught before
+        its facts drift apart. The memory only reports them; an alias is added
+        when a person confirms.
+        """
+        live: dict[str, list[str]] = defaultdict(list)
+        for r in self.store.rows_at(None, obs.subject_norm):
+            if r.status in LIVE_STATUSES and r.value not in live[r.attribute_norm]:
+                live[r.attribute_norm].append(r.value)
+        names = similar_attributes(obs.attribute_norm, obs.value, live)
+        return [{"attribute": a, "values": live[a]} for a in names]
 
     def _source_entry(self, obs: Observation) -> dict:
         return {"source": obs.source, "trust": obs.trust, "certainty": obs.certainty,

@@ -40,9 +40,12 @@ memory (`recall` and `describe_subject` show them). Name the real source ("deplo
 "user"), and pass `valid_from` when the source says when the fact became true.
 - Read the result of `remember`: `action` and `reason` say what happened. A `dispute` result opens \
 a question; tell the user and do not guess the answer.
+- If `remember` returns `similar_attributes`, the fact may have been stored under a second name \
+for something memory already tracks. Ask the user whether they mean the same thing; if they say \
+yes, call `add_alias` with the new name as the alias.
 - Answers have a `status`. Treat "disputed" and "stale" values as uncertain and say so.
-- Only call `resolve_question` with the user's own answer, and only call `set_trust` or \
-`add_alias` when the user asks for it."""
+- Only call `resolve_question` with the user's own answer, only call `set_trust` when the user \
+asks for it, and only call `add_alias` when the user asks for it or confirms a suggested match."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -104,12 +107,21 @@ def build_server(memory: MemoryMesh) -> MCPServer:
                         "replaying older notes, in time order.")] = None,
     ) -> dict[str, Any]:
         """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
-        coexists with, or is rejected by what is already known, or opens a question."""
-        return _call(memory.ingest, {
+        coexists with, or is rejected by what is already known, or opens a question.
+        If the attribute is new for this subject and resembles one it already has, the
+        result lists them in `similar_attributes`: ask the user before calling `add_alias`."""
+        result = _call(memory.ingest, {
             "subject": subject, "attribute": attribute, "value": value, "source": source,
             "context": context, "valid_from": valid_from, "valid_to": valid_to,
             "certainty": certainty, "quote": quote, "learned_at": learned_at,
             "depends_on": [d.model_dump() for d in depends_on]})
+        if result.get("similar_attributes"):
+            names = ", ".join(f"'{s['attribute']}'" for s in result["similar_attributes"])
+            result["hint"] = (
+                f"'{attribute}' is new for {subject}, which already has {names}. If the user "
+                f"confirms '{attribute}' means the same thing, call add_alias(kind='attribute', "
+                f"alias='{attribute}', canonical=<that name>) so the facts are compared.")
+        return result
 
     @server.tool(annotations=WRITE)
     def retract(

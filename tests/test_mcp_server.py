@@ -77,6 +77,22 @@ def test_remember_reports_decisions_and_disputes_reach_the_user():
     assert now.structured_content["value"] == "60"
 
 
+def test_remember_suggests_an_alias_for_a_new_attribute_name():
+    server = build_server(MemoryMesh(":memory:"))
+    run(call(server, "remember", subject="server-a", attribute="python_version", value="3.10",
+             source="cmdb", learned_at="2026-06-01"))
+    new = run(call(server, "remember", subject="server-a", attribute="interpreter",
+                   value="Python 3.12", source="deploy-log", learned_at="2026-07-14"))
+    out = new.structured_content
+    assert out["similar_attributes"][0]["attribute"] == "python_version"
+    assert "add_alias" in out["hint"] and "interpreter" in out["hint"]
+
+    # Once the user confirms, the alias brings both facts into one slot to be compared.
+    run(call(server, "add_alias", kind="attribute", alias="interpreter", canonical="python_version"))
+    now = run(call(server, "current_value", subject="server-a", attribute="interpreter"))
+    assert sorted(now.structured_content["values"]) == ["3.10", "Python 3.12"]
+
+
 def test_bad_input_comes_back_as_a_readable_tool_error():
     server = build_server(MemoryMesh(":memory:"))
     run(call(server, "remember", subject="x", attribute="y", value="1", learned_at="2026-08-02"))

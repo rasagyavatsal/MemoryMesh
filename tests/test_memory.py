@@ -187,6 +187,35 @@ def test_alias_merging_different_values_opens_a_question(m):
     assert any(q["subject_norm"] == "server-a" for q in m.store.list_questions("open"))
 
 
+def test_new_attribute_lists_similar_ones_the_subject_already_has(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    m.ingest({"subject": "release", "attribute": "deploy_freeze_day", "value": "friday",
+              "source": "runbook", "learned_at": "2026-06-01"})
+    # The value names the existing attribute: "Python 3.12" for python_version.
+    r = m.ingest({"subject": "server-a", "attribute": "interpreter", "value": "Python 3.12",
+                  "source": "deploy-log", "learned_at": "2026-07-14"})
+    assert r["action"] == "add"
+    assert r["similar_attributes"] == [{"attribute": "python_version", "values": ["3.10"]}]
+    # The names share a meaningful word.
+    r = m.ingest({"subject": "release", "attribute": "freeze_weekday", "value": "thursday",
+                  "source": "slack", "learned_at": "2026-07-15"})
+    assert [s["attribute"] for s in r["similar_attributes"]] == ["deploy_freeze_day"]
+
+
+def test_no_similar_attributes_for_known_or_unrelated_names(m):
+    m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+              "source": "cmdb", "learned_at": "2026-06-01"})
+    unrelated = m.ingest({"subject": "server-a", "attribute": "os", "value": "Ubuntu 24.04",
+                          "source": "cmdb", "learned_at": "2026-06-02"})
+    known = m.ingest({"subject": "server-a", "attribute": "python_version", "value": "3.10",
+                      "source": "slack", "learned_at": "2026-06-03"})
+    other_subject = m.ingest({"subject": "server-b", "attribute": "interpreter",
+                              "value": "Python 3.12", "source": "slack", "learned_at": "2026-06-04"})
+    for r in (unrelated, known, other_subject):
+        assert "similar_attributes" not in r
+
+
 def test_transaction_time_must_move_forward(m):
     m.ingest({"subject": "a", "attribute": "x", "value": "1", "source": "cmdb", "learned_at": "2026-06-05"})
     with pytest.raises(ValueError):

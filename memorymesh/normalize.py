@@ -12,6 +12,8 @@ different Python versions, and float("3.10") == float("3.1") would hide that.
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
+from typing import Iterable
 
 # Attribute synonyms -> canonical attribute name. Extend freely; the memory
 # also accepts runtime aliases (see MemoryMesh.add_alias).
@@ -95,6 +97,38 @@ def normalize_value(value: str | None, attribute_norm: str = "") -> str:
 
 def same_value(a_norm: str, b_norm: str) -> bool:
     return a_norm == b_norm
+
+
+#: Words too common in attribute names to suggest two attributes are the same.
+GENERIC_ATTRIBUTE_WORDS = {"version", "name", "id", "date", "day", "time", "count", "status",
+                           "type", "url", "number", "level", "value"}
+
+
+def _attribute_words(text: str) -> set[str]:
+    words = {w[:-1] if len(w) > 3 and w.endswith("s") else w
+             for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 3}
+    return words - GENERIC_ATTRIBUTE_WORDS
+
+
+def similar_attributes(attribute_norm: str, value: str | None, known: Iterable[str],
+                       limit: int = 3) -> list[str]:
+    """Known attribute names that might mean the same as a new one.
+
+    Only a hint for a person to confirm, never applied automatically. A known
+    attribute counts as similar when the names share a meaningful word
+    ("python_runtime" / "python_version"), are spelled almost alike, or the
+    new value names it ("interpreter" = "Python 3.12" -> "python_version").
+    """
+    new_words = _attribute_words(attribute_norm)
+    value_words = _attribute_words(value or "")
+    scored = []
+    for k in set(known) - {attribute_norm}:
+        k_words = _attribute_words(k)
+        shared, in_value = new_words & k_words, value_words & k_words
+        ratio = SequenceMatcher(None, attribute_norm, k).ratio()
+        if shared or in_value or ratio >= 0.8:
+            scored.append((ratio + len(shared) + len(in_value), k))
+    return [k for _, k in sorted(scored, key=lambda x: (-x[0], x[1]))[:limit]]
 
 
 def refines(specific_norm: str, general_norm: str) -> bool:
