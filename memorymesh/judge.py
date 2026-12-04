@@ -89,7 +89,10 @@ Confidence. A claim's confidence is its source's trust times the source's own ce
 independent sources for one value combine with noisy-OR: 1 - product(1 - c). Claims from the same
 source, or copied from one origin (the same derived_from, or the same quote of five or more words),
 count once, at their strongest. "Much more trusted" means a confidence gap of at least
-{cfg.trust_margin}; anything smaller is "similar trust".
+{cfg.trust_margin}; anything smaller is "similar trust". Each trust you are given is the one the
+source had when that claim was told. The memory learns trust from each source's track record
+outside your decision, so take the numbers as given and don't adjust them for what you think of a
+source.
 
 Rules, checked in this order:
 1. op "retract": mark the matching live beliefs in this context rejected (all of them if value is
