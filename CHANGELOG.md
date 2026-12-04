@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.13.0...v0.14.0) (2026-12-04)
+
+
+### Features
+
+* learn source trust from each source's track record ([8592892](https://github.com/rasagyavatsal/MemoryMesh/commit/85928929862cb2ff4a727d94af815fdb046c8ea6)), closes [#13](https://github.com/rasagyavatsal/MemoryMesh/issues/13)
+* **viewer:** note beside a source when its trust has drifted ([eb7fa91](https://github.com/rasagyavatsal/MemoryMesh/commit/eb7fa9143ee93e2538f37cac49f7b666e5ddc4e4))
+
+
+### Documentation
+
+* describe learned source trust in the README ([9aac106](https://github.com/rasagyavatsal/MemoryMesh/commit/9aac106c3eb56dc29100d4c707b5470aadf818ff))
+* **judge:** tell the judge that trust is learned outside its decision ([d4c20ee](https://github.com/rasagyavatsal/MemoryMesh/commit/d4c20ee4d4f54dd48c8c78515121a95eabb56800))
+
 ## [0.13.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.12.0...v0.13.0) (2026-12-04)
 
 
