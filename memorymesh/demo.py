@@ -1,8 +1,8 @@
 """Load the demo story into a memory of its own.
 
-The story (``demo/maya_notes.json``) follows Maya, a fictional freelance
-developer, from June to September 2026 across two client projects and a side
-project, and shows every rule of the memory at work.
+The story (``memorymesh/data/maya_notes.json``) follows Maya, a fictional
+freelance developer, from June to September 2026 across two client projects
+and a side project, and shows every rule of the memory at work.
 
 The demo is replayed into a database marked as a demo database. It is never
 loaded into a memory that already holds other facts, so it cannot fill a
@@ -17,7 +17,7 @@ from typing import Optional
 
 from .memory import MemoryMesh
 
-DEMO_FILE = Path(__file__).resolve().parent.parent / "demo" / "maya_notes.json"
+DEMO_FILE = Path(__file__).resolve().parent / "data" / "maya_notes.json"
 
 
 def is_demo(memory: MemoryMesh) -> bool:

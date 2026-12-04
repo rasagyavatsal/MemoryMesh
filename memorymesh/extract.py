@@ -92,8 +92,9 @@ def extract_facts(text: str, note_date: Optional[str] = None,
     """Return a list of observation dicts (without source/learned_at) extracted from ``text``."""
     try:
         import anthropic
-    except ImportError as e:  # pragma: no cover - anthropic is a declared dependency
-        raise ExtractionError("the 'anthropic' package is not installed") from e
+    except ImportError as e:  # pragma: no cover - an optional extra
+        raise ExtractionError("reading notes with Claude needs the 'anthropic' package: "
+                              "install memorymesh-cli[claude]") from e
 
     client = client or anthropic.Anthropic()
     vocab = vocabulary or {}

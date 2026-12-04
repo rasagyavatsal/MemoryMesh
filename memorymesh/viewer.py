@@ -118,7 +118,9 @@ def build(memory: MemoryMesh, db_label: str, with_eval: Optional[bool] = None) -
             "log": memory.log(10 ** 9), "sources": memory.sources(), "questions": memory.questions(),
             "subjects": subjects, "beliefs": beliefs, "slots": slots, "current": current,
             "believed": believed}
-    if demo if with_eval is None else with_eval:
+    from .evaluation import DEFAULT_SCENARIOS
+    # The eval's scenarios live in the repository, not in the installed package.
+    if (demo if with_eval is None else with_eval) and DEFAULT_SCENARIOS.exists():
         from .evaluation import run as run_eval
         res = run_eval()
         res.pop("details", None)
