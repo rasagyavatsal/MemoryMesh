@@ -11,7 +11,7 @@ the agent, and embedded in the file as JSON:
   each moment that answer can change (when a version is written or retired,
   or a value becomes or stops being true), so the inspector can show what was
   believed at any replay moment;
-- the decision log, sources and questions.
+- the decision log, sources and questions, and what each origin of a claim means.
 
 The graph library, Cytoscape.js, is built into the file as well, so the
 page needs no network. The file is a snapshot: run the command again to see
@@ -29,6 +29,7 @@ from typing import Optional
 
 from .demo import is_demo
 from .memory import MemoryMesh
+from .models import ORIGINS
 from .normalize import split_scope
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -117,7 +118,7 @@ def build(memory: MemoryMesh, db_label: str, with_eval: Optional[bool] = None) -
             "clock": memory.store.get_meta("clock"), "times": times, "graph": graph,
             "log": memory.log(10 ** 9), "sources": memory.sources(), "questions": memory.questions(),
             "subjects": subjects, "beliefs": beliefs, "slots": slots, "current": current,
-            "believed": believed}
+            "believed": believed, "origins": ORIGINS}
     from .evaluation import DEFAULT_SCENARIOS
     # The eval's scenarios live in the repository, not in the installed package.
     if (demo if with_eval is None else with_eval) and DEFAULT_SCENARIOS.exists():

@@ -90,3 +90,13 @@ def test_the_page_needs_no_network():
     html = viewer.render(viewer.build(MemoryMesh(), "empty"))
     assert "Copyright (c) 2016-2024, The Cytoscape Consortium" in html  # the graph library is built in
     assert not re.search(r"<script[^>]+src=", html) and "https://" not in html.split("<style>")[0]
+
+
+def test_the_page_can_say_how_each_claim_was_obtained():
+    m = MemoryMesh()
+    m.ingest({"subject": "shop-db", "attribute": "engine", "value": "postgres", "source": "psql",
+              "origin": "tool"})
+    data = _embedded(viewer.render(viewer.build(m, "test")))
+    assert data["origins"]["tool"] == "read from tool output"
+    [b] = data["beliefs"].values()
+    assert b["versions"][-1]["sources"][0]["origin"] == "tool"
