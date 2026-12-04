@@ -1,0 +1,60 @@
+# Changelog
+
+## 0.1.0 (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* the FastAPI server and its HTTP API are removed, along with the fastapi and uvicorn dependencies. Adding facts, free-text extraction, resolving questions and resetting the demo from the browser are gone; Claude does these through the MCP tools.
+
+### Features
+
+* add MCP server for agent access ([80c5976](https://github.com/rasagyavatsal/MemoryMesh/commit/80c59760098ff5ae357e9920310b4d8b3d9811e2))
+* add memorymesh install to use the personal memory in every project ([f80843f](https://github.com/rasagyavatsal/MemoryMesh/commit/f80843fd8a8b8614edeb1810027af2df3be7058e))
+* build Cytoscape into the viewer page so it works offline ([3e86e88](https://github.com/rasagyavatsal/MemoryMesh/commit/3e86e883db67bc6742909e0443c694626b5eafac))
+* count copies of one claim as a single source ([677e478](https://github.com/rasagyavatsal/MemoryMesh/commit/677e47838dd15e1df577d3301e48bfb530d2eb72)), closes [#10](https://github.com/rasagyavatsal/MemoryMesh/issues/10)
+* decide alias merges with the conflict rules ([14a291a](https://github.com/rasagyavatsal/MemoryMesh/commit/14a291ad28d62bd4559d5a4c894c9f543d8cc44b))
+* find facts by meaning in recall when embeddings are configured ([92c39e6](https://github.com/rasagyavatsal/MemoryMesh/commit/92c39e65d0f7b68630e2ef1c6ff5fea849d403d5)), closes [#14](https://github.com/rasagyavatsal/MemoryMesh/issues/14)
+* have memorymesh install add the prompt and stop hooks ([2999659](https://github.com/rasagyavatsal/MemoryMesh/commit/299965971c0f6c9f26ff7fd41ce82b782b79dda4))
+* keep facts about a project apart from the same names in other projects ([c91c5fd](https://github.com/rasagyavatsal/MemoryMesh/commit/c91c5fd65c48fa248400c59b198b9c0b582ddf58))
+* keep one personal memory in the home folder and the demo apart from it ([822af8a](https://github.com/rasagyavatsal/MemoryMesh/commit/822af8a62a29464164ddfcd28be777af29319c7f))
+* let MCP tools know the project the agent is working in ([e948d3e](https://github.com/rasagyavatsal/MemoryMesh/commit/e948d3ef584785f13dc974b04904d7d5b8cb0ad0))
+* let sources say whether a contradiction is a change or a correction ([ed16681](https://github.com/rasagyavatsal/MemoryMesh/commit/ed16681379f8b9a24d878239ed74cc8e473cf3c0)), closes [#7](https://github.com/rasagyavatsal/MemoryMesh/issues/7)
+* refuse to install from a temporary uvx or pipx environment ([55eb3aa](https://github.com/rasagyavatsal/MemoryMesh/commit/55eb3aaa1a607d9e446f58e070143817a0f2dfcb))
+* register the MemoryMesh MCP server for Claude Code ([5d00acf](https://github.com/rasagyavatsal/MemoryMesh/commit/5d00acf91bc7d8c0b80caf0b980b4f7116fd6ac6))
+* replace the team demo with Maya's story as a freelance developer ([067f3dd](https://github.com/rasagyavatsal/MemoryMesh/commit/067f3dd74b6ac589ebb2fe5b7760c3e6b9497efe))
+* show projects and the memory's mode in the web UI ([04229c0](https://github.com/rasagyavatsal/MemoryMesh/commit/04229c017fe1ca5c241b4f90148b9b3c55755cf4))
+* show remembered facts on each message and ask Claude to store new ones ([05d4b15](https://github.com/rasagyavatsal/MemoryMesh/commit/05d4b157fe24763a02545182d5c125f05abd44a8))
+* show the memory as a self-contained HTML page instead of a local server ([d131452](https://github.com/rasagyavatsal/MemoryMesh/commit/d13145247d0513ee8c69f31f0955cef7cf662109))
+* suggest existing attributes when a fact opens a new one ([2f727f5](https://github.com/rasagyavatsal/MemoryMesh/commit/2f727f572f4c7b168475e11e04867036edaa1598))
+* support attributes that hold several values at once ([020d5c7](https://github.com/rasagyavatsal/MemoryMesh/commit/020d5c75a0faba01a0f0203c1d85b272ffb8967d)), closes [#9](https://github.com/rasagyavatsal/MemoryMesh/issues/9)
+* tell Claude to use the memory on its own, without being asked ([5c41228](https://github.com/rasagyavatsal/MemoryMesh/commit/5c41228f302248137baca287d9ea8f09dbf5aece))
+
+
+### Bug Fixes
+
+* keep the old value until a scheduled change takes effect ([7a990b5](https://github.com/rasagyavatsal/MemoryMesh/commit/7a990b5f1f299a1b8c70005c91fbb546b5c301f8)), closes [#1](https://github.com/rasagyavatsal/MemoryMesh/issues/1)
+* move facts stored under an alias to its canonical name ([db58824](https://github.com/rasagyavatsal/MemoryMesh/commit/db58824edc1466297a3034f3787d9338312c31cb))
+* renormalize values moved to another attribute by an alias ([a8c5757](https://github.com/rasagyavatsal/MemoryMesh/commit/a8c5757d2aa103d51941c5ff04543422b2498b46))
+* treat a bare valid_from date on the same day as a change ([86484ec](https://github.com/rasagyavatsal/MemoryMesh/commit/86484ecd47d744737bc7fda9b67e84ae3e29a53e))
+
+
+### Documentation
+
+* compare MemoryMesh with other agent memory systems ([ea446b5](https://github.com/rasagyavatsal/MemoryMesh/commit/ea446b5add20ddd577d7887381b865f09bdcb9e1))
+* correct the Mem0 comparison and cite recent papers ([f543bf9](https://github.com/rasagyavatsal/MemoryMesh/commit/f543bf9ca68755d0a6ff96ed9dc0ec2d0c76b5b8))
+* describe MemoryMesh as a personal memory and walk through Maya's story ([947e52b](https://github.com/rasagyavatsal/MemoryMesh/commit/947e52bb1ceee3412872a069439f03163ab35c6d))
+* describe the new known limitations in the README ([2283643](https://github.com/rasagyavatsal/MemoryMesh/commit/2283643c4d5ddacbf7900091ea045cbea271ca7b))
+* describe the viewer as a page with no server ([aae9374](https://github.com/rasagyavatsal/MemoryMesh/commit/aae93743b9790ccde8a2b3efaffae7953965759e))
+* describe the web UI as a local viewer, not a server to deploy ([d0ea84b](https://github.com/rasagyavatsal/MemoryMesh/commit/d0ea84b93b5c671ea4411ddd66e49424394af823))
+* describe what the agent's model reads for the rules ([28a4cba](https://github.com/rasagyavatsal/MemoryMesh/commit/28a4cba0db6a8539e6de57071722efb09cf146cd))
+* disclose AI-assisted development in README ([9259528](https://github.com/rasagyavatsal/MemoryMesh/commit/92595282c6ca904711941f82cc72e0c8bea7fcbf))
+* explain how to use MemoryMesh from an agent ([5514510](https://github.com/rasagyavatsal/MemoryMesh/commit/5514510534c2909ae1b039f0164ad92b814013ff))
+* explain that Claude remembers and recalls without being asked ([9c2c563](https://github.com/rasagyavatsal/MemoryMesh/commit/9c2c563a92ac507f17a7cde4a9e8ed3543fcf369))
+* explain the alias suggestion in the README ([2ea7260](https://github.com/rasagyavatsal/MemoryMesh/commit/2ea72600ebca1aba7ecba2b9c05ac54d78afe6a1))
+* install with uv tool install from GitHub ([51f43b5](https://github.com/rasagyavatsal/MemoryMesh/commit/51f43b5e195a48a33c1eb1aa614200ec0a8ca9b0))
+* rewrite README as short plain prose ([d2f4e09](https://github.com/rasagyavatsal/MemoryMesh/commit/d2f4e0936e10db376e91ca5958d73134b48f1628))
+* say how releases are made ([95a0b6a](https://github.com/rasagyavatsal/MemoryMesh/commit/95a0b6ac3172efddd65dedb03e9657b022c20e39))
+* say that confirmed aliases go through the conflict rules ([b76c777](https://github.com/rasagyavatsal/MemoryMesh/commit/b76c777023d8d348a20c997d6462570cf3e0ee4d))
+* say the viewer page needs no network ([75a3264](https://github.com/rasagyavatsal/MemoryMesh/commit/75a3264ada76958a214031222ad11bd4c5329650))
+* update eval numbers and limitations in README ([26ad92d](https://github.com/rasagyavatsal/MemoryMesh/commit/26ad92d63035486f24cc960984ce3a7a8ca1c37c))
