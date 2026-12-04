@@ -16,7 +16,7 @@ import json
 import sqlite3
 from typing import Iterable, Optional
 
-from .models import Belief
+from .models import LIVE_STATUSES, Belief
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -138,6 +138,22 @@ CREATE TABLE IF NOT EXISTS questions (
 );
 """
 
+# Words of each belief version, for finding candidate facts without reading every row.
+# Contentless: it holds only the index, keyed by beliefs.row_id, and since beliefs
+# rows are never deleted or have these columns changed, nothing is ever removed from it.
+FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS beliefs_fts USING fts5(
+    subject, attribute, value, context, project, content='', tokenize='unicode61'
+)
+"""
+FTS_INSERT = ("INSERT INTO beliefs_fts (rowid, subject, attribute, value, context, project) "
+              "VALUES (?, ?, ?, ?, ?, ?)")
+
+
+def _fts_fields(r) -> tuple:
+    project, _, subject = r["subject_norm"].rpartition("/")
+    return (r["row_id"], subject, r["attribute_norm"], r["value_norm"], r["context"], project)
+
 
 class Store:
     def __init__(self, path: str = ":memory:"):
@@ -149,6 +165,57 @@ class Store:
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
+        self.fts = self._open_fts()
+
+    # -- full-text index -----------------------------------------------------
+    def _open_fts(self) -> bool:
+        """Create the full-text index of beliefs if needed and add any rows it lacks.
+
+        Every version of every belief is indexed, so a search can replay a past
+        moment too. Rows are only ever appended, so the index is behind exactly
+        by the rows above the highest one it holds: a database from before the
+        index, or one written by an older MemoryMesh, catches up here. Without
+        FTS5 in the SQLite build, searches fall back to reading every row.
+        """
+        try:
+            self.conn.execute(FTS_SCHEMA)
+        except sqlite3.OperationalError:
+            return False
+        done = self.conn.execute("SELECT coalesce(max(rowid), 0) FROM beliefs_fts").fetchone()[0]
+        rows = self.conn.execute(
+            "SELECT row_id, subject_norm, attribute_norm, value_norm, context FROM beliefs "
+            "WHERE row_id > ? ORDER BY row_id", (done,))
+        self.conn.executemany(FTS_INSERT, (_fts_fields(r) for r in rows))
+        self.conn.commit()
+        return True
+
+    def search(self, words: Iterable[str], at: Optional[str] = None) -> list[sqlite3.Row]:
+        """Live facts held at transaction time ``at`` (None = now) that contain any of ``words``.
+
+        A word matches a whole token of the subject, attribute, value, context
+        or project ('server-a' holds 'server' and 'a'). Only what callers need
+        to score a match is read: row_id, subject, attribute, subject_norm,
+        attribute_norm, value_norm, context and status. Callers score the rows
+        themselves; this only narrows which rows they look at.
+        """
+        terms = sorted({w for w in words if w and w.isalnum()})
+        if not terms:
+            return []
+        sql = ("SELECT b.row_id, b.subject, b.attribute, b.subject_norm, b.attribute_norm, "
+               "b.value_norm, b.context, b.status FROM beliefs b ")
+        args: list = []
+        if self.fts:
+            sql += ("JOIN (SELECT rowid FROM beliefs_fts WHERE beliefs_fts MATCH ?) f "
+                    "ON f.rowid = b.row_id ")
+            args.append(" OR ".join(f'"{t}"' for t in terms))
+        sql += f"WHERE b.status IN ({','.join('?' * len(LIVE_STATUSES))}) "
+        args += [s.value for s in LIVE_STATUSES]
+        if at is None:
+            sql += "AND b.retired_at IS NULL"
+        else:
+            sql += "AND b.recorded_at <= ? AND (b.retired_at IS NULL OR b.retired_at > ?)"
+            args += [at, at]
+        return self.conn.execute(sql + " ORDER BY b.row_id", args).fetchall()
 
     # -- meta / clock --------------------------------------------------------
     def get_meta(self, key: str) -> Optional[str]:
@@ -341,6 +408,8 @@ class Store:
              f["subject_norm"], f["attribute_norm"], f["value_norm"], f["context"],
              f["valid_from"], f["valid_to"], f["recorded_at"], f["status"], f["confidence"],
              json.dumps(f["sources"]), f["reason"], f["action"], f["observation_id"]))
+        if self.fts:  # in the same transaction, so a rollback drops both
+            self.conn.execute(FTS_INSERT, _fts_fields({**f, "row_id": cur.lastrowid}))
         return cur.lastrowid
 
     def subjects(self) -> list[str]:
