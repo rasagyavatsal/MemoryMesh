@@ -166,7 +166,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
   <!-- Centre: graph + log -->
   <div class="col">
     <div class="panel" style="flex: 3">
-      <h2>Memory graph <span class="hint" id="graph-hint">Click a fact to inspect it. Faded = historical or rejected.</span></h2>
+      <h2>Memory graph <span class="hint">Click a fact to inspect it. Faded = historical or rejected.</span></h2>
       <div id="graph"></div>
       <div class="legend">
         <span><span class="dot" style="background:var(--current)"></span> current</span>
@@ -197,6 +197,176 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
 <div class="modal" id="modal"><div class="box" id="modal-box"></div></div>
 <script id="memorymesh-data" type="application/json">__MEMORYMESH_DATA__</script>
 
+<script id="memorymesh-model">
+"use strict";
+// What the memory held at any moment, worked out from every fact's versions the
+// way memorymesh/memory.py does: the graph as `snapshot` draws it, and the answers
+// of `current` and `believed_at`. Kept free of the page so the tests can run it.
+const LIVE = new Set(["current", "disputed", "stale"]);
+const RANK = {current: 0, stale: 1, disputed: 2, historical: 3, rejected: 4};
+const splitScope = (s) => { const i = s.lastIndexOf("/"); return i < 0 ? ["", s] : [s.slice(0, i), s.slice(i + 1)]; };
+const scoped = (s, p) => p ? `${p}/${s}` : s;
+const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+
+function makeModel(D) {
+  // Every version as the memory stores it, in the order written.
+  // The page leaves out empty fields (see memorymesh/viewer.py); they are filled in here.
+  const rows = [], byBelief = new Map(), bySlot = new Map(), bySubject = new Map();
+  for (const [id, f] of Object.entries(D.facts)) {
+    f.project ??= ""; f.context ??= ""; f.subject_norm ??= f.subject; f.attribute_norm ??= f.attribute;
+    const vs = f.versions.map((v) => ({belief_id: id, subject: f.subject, attribute: f.attribute,
+      project: f.project, subject_norm: f.subject_norm, attribute_norm: f.attribute_norm, context: f.context,
+      valid_from: null, valid_to: null, retired_at: null, ...v, value_norm: v.value_norm ?? v.value,
+      sources: (v.sources || []).map((x) => ({quote: "", ...x}))}));
+    byBelief.set(id, vs);
+    rows.push(...vs);
+  }
+  rows.sort((x, y) => x.row_id - y.row_id);
+  for (const r of rows) {
+    const k = `${r.subject_norm}|${r.attribute_norm}`;
+    if (!bySlot.has(k)) bySlot.set(k, []);
+    bySlot.get(k).push(r);
+    if (!bySubject.has(r.subject_norm)) bySubject.set(r.subject_norm, new Set());
+    bySubject.get(r.subject_norm).add(r.belief_id);
+  }
+  const multi = new Set(D.multi_valued || []);
+  // Held at transaction time `at`; null is now.
+  const held = (r, at) => at == null ? !r.retired_at : r.recorded_at <= at && (!r.retired_at || r.retired_at > at);
+  const contains = (r, when) => (!r.valid_from || r.valid_from <= when) && (!r.valid_to || when < r.valid_to);
+
+  function slotRows(s, a, at) { return (bySlot.get(`${s}|${a}`) || []).filter((r) => held(r, at)); }
+  function slotVersions(s, a) { return bySlot.get(`${s}|${a}`) || []; }
+
+  // A value announced for later leaves the old one in force until then (memory._in_force).
+  function inForce(live, rowsHeld, at) {
+    const scheduled = live.filter((r) => r.valid_from && r.valid_from > at);
+    if (!scheduled.length) return [live, []];
+    const later = new Set(scheduled.map((r) => r.row_id)), starts = new Set(scheduled.map((r) => r.valid_from));
+    const superseded = rowsHeld.filter((r) => r.status === "historical" && starts.has(r.valid_to) && contains(r, at))
+      .map((r) => ({...r, status: "current"}));
+    return [live.filter((r) => !later.has(r.row_id)).concat(superseded), scheduled];
+  }
+  function pickContext(rs, context) {
+    if (context != null) {
+      const exact = rs.filter((r) => r.context === context), others = rs.filter((r) => r.context !== context);
+      if (exact.length || !context) return [exact, "", others];
+      const glob = rs.filter((r) => r.context === "");
+      if (glob.length) return [glob, `No value specific to '${context}'; using the global value.`, others];
+      return [[], `No value for context '${context}'.`, others];
+    }
+    const glob = rs.filter((r) => r.context === ""), others = rs.filter((r) => r.context !== "");
+    if (glob.length) return [glob, "", others];
+    if (new Set(rs.map((r) => r.context)).size === 1) return [rs, "", []];
+    return [[], "", rs];
+  }
+  function openQuestion(s, a, ctx) {
+    let q = null;
+    for (const x of D.questions) if (x.status === "open" && x.subject_norm === s && x.attribute_norm === a && x.context === ctx) q = x;
+    return q && {id: q.id, question: q.question};
+  }
+  // memory._answer: the answer for a slot from the rows in force.
+  function answer(subject, attribute, rs, context, mode, s, a, scheduled) {
+    const [chosen, ctxNote, others] = pickContext(rs, context);
+    let note = ctxNote;
+    const upcoming = pickContext(scheduled, context)[0].slice().sort((x, y) => cmp(x.valid_from, y.valid_from));
+    if (upcoming.length) {
+      const when = upcoming.map((b) => `to '${b.value}' on ${b.valid_from.slice(0, 10)} (${b.sources.map((x) => x.source).join(", ")})`).join("; ");
+      note = (note ? note + " " : "") + `Scheduled to change ${when}.`;
+    }
+    const ans = {subject, attribute, project: splitScope(s)[0], subject_norm: s, attribute_norm: a, context, mode, note};
+    if (!chosen.length && others.length) {
+      return {...ans, status: "context_dependent", value: null, values: [...new Set(others.map((r) => r.value))].sort(),
+              note: note || "The value depends on context; specify one.", beliefs: [], alternatives: others, question: null};
+    }
+    chosen.sort((x, y) => RANK[x.status] - RANK[y.status] || y.confidence - x.confidence);
+    const values = [...new Set(chosen.map((b) => b.value))];
+    const isMulti = multi.has(a);
+    const status = !chosen.length ? "none"
+      : chosen.some((b) => b.status === "disputed") || (new Set(chosen.map((b) => b.value_norm)).size > 1 && !isMulti) ? "disputed"
+      : chosen[0].status;
+    Object.assign(ans, {status, multi_valued: isMulti,
+      value: ["none", "disputed"].includes(status) ? null : isMulti ? values.join(", ") : chosen[0].value,
+      values, confidence: chosen.length ? chosen[0].confidence : null, beliefs: chosen,
+      alternatives: others.filter((r) => LIVE.has(r.status)),
+      question: status === "disputed" && mode === "current" ? openQuestion(s, a, chosen[0].context) : null});
+    if (status === "stale") ans.note = (note ? note + " " : "") + "A dependency changed; re-confirm before relying on this.";
+    return ans;
+  }
+  // What the memory answers now (memory.current); ctx "" or null is no context.
+  const currentCache = new Map();
+  function current(s, a, ctx, subject, attribute) {
+    const key = `${s}|${a}|${ctx || ""}|${subject}|${attribute}`;
+    if (!currentCache.has(key)) {
+      const h = slotRows(s, a, null);
+      const [rs, scheduled] = inForce(h.filter((r) => LIVE.has(r.status)), h, D.now);
+      currentCache.set(key, answer(subject, attribute, rs, ctx || null, "current", s, a, scheduled));
+    }
+    return currentCache.get(key);
+  }
+  // What the memory would have answered at moment `at` (memory.believed_at), or
+  // null if it held nothing in the slot yet.
+  function believedAt(s, a, ctx, at, subject, attribute) {
+    const h = slotRows(s, a, at);
+    if (!h.length) return null;
+    const [rs, scheduled] = inForce(h.filter((r) => LIVE.has(r.status)), h, at);
+    return {...answer(subject, attribute, rs, ctx || null, "believed_at", s, a, scheduled), at, valid_at: null};
+  }
+  // Everything known now about a subject (memory.subject): its project's own
+  // facts first, then global ones of the same name.
+  function subjectAnswers(s) {
+    const [p, name] = splitScope(s);
+    const attrs = new Map();
+    for (const slot of new Set(p ? [scoped(name, p), name] : [s])) {
+      const ids = bySubject.get(slot) || new Set();
+      const now = [...ids].flatMap((id) => byBelief.get(id).filter((r) => !r.retired_at)).sort((x, y) => x.row_id - y.row_id);
+      for (const r of now) if (!attrs.has(r.attribute_norm)) attrs.set(r.attribute_norm, [slot, r.attribute]);
+    }
+    return [...attrs].map(([a, [slot, attr]]) => current(slot, a, null, name, attr));
+  }
+
+  // The graph at moment `at` (memory.snapshot).
+  function graphAt(at) {
+    const present = rows.filter((r) => held(r, at));
+    const ids = new Set(present.map((r) => r.belief_id));
+    const nodes = [], edges = [], seen = new Set(), slots = new Map();
+    for (const r of present) {
+      const k = `${r.subject_norm}|${r.attribute_norm}|${r.context}`;
+      if (!slots.has(k)) slots.set(k, []);
+      slots.get(k).push(r);
+      if (!seen.has(r.subject_norm)) {
+        seen.add(r.subject_norm);
+        nodes.push({id: "s:" + r.subject_norm, type: "subject", label: r.project ? `${r.subject} (${r.project})` : r.subject,
+                    project: r.project});
+      }
+      nodes.push({id: r.belief_id, type: "belief", parent: "s:" + r.subject_norm,
+        label: `${r.attribute}${r.context ? "@" + r.context : ""}: ${r.value}`,
+        subject: r.subject, attribute: r.attribute, value: r.value, project: r.project, context: r.context,
+        status: r.status, confidence: r.confidence, version: r.version, valid_from: r.valid_from,
+        valid_to: r.valid_to, recorded_at: r.recorded_at, reason: r.reason, sources: r.sources.map((x) => x.source)});
+    }
+    for (const l of D.links) {
+      if ((at == null || l.created_at <= at) && ids.has(l.from_belief) && ids.has(l.to_belief) && l.from_belief !== l.to_belief)
+        edges.push({source: l.from_belief, target: l.to_belief, kind: l.kind, reason: l.reason});
+    }
+    for (const d of D.dependencies) {
+      if ((at != null && d.created_at > at) || !ids.has(d.dependent_belief)) continue;
+      const targets = slots.get(`${d.on_subject_norm}|${d.on_attribute_norm}|${d.on_context}`) || [];
+      const live = targets.filter((b) => LIVE.has(b.status));
+      for (const b of live.length ? live : targets.slice(-1))
+        edges.push({source: d.dependent_belief, target: b.belief_id, kind: "depends_on"});
+    }
+    return {nodes, edges};
+  }
+  function countsAt(at) {
+    const counts = {};
+    for (const r of rows) if (held(r, at)) counts[r.status] = (counts[r.status] || 0) + 1;
+    return counts;
+  }
+
+  return {rows, byBelief, slotVersions, current, believedAt, subjectAnswers, graphAt, countsAt};
+}
+</script>
+
 <script>
 "use strict";
 // Everything shown here was worked out by `memorymesh ui` (or `demo`) and embedded
@@ -212,26 +382,13 @@ const projTag = (p) => p ? `<span class="hint">[${esc(p)}]</span> ` : "";
 const slotKey = (s, a, ctx = "") => `${s}|${a}|${ctx || ""}`;
 
 const D = JSON.parse($("memorymesh-data").textContent);
+const M = makeModel(D);
 const S = { times: D.times, log: D.log, at: null, cy: null, selected: null, playing: null };
 
-// ---------------------------------------------------------------- the graph over time
-// The graph is stored as the changes from one replay stop to the next; the last
-// stop is "now".
-function graphAt(at) {
-  const stop = at ? S.times.indexOf(at) : S.times.length;
-  const nodes = new Set(), edges = new Set();
-  for (let i = 0; i <= stop; i++) {
-    const f = D.graph.frames[i];
-    f["n-"].forEach((k) => nodes.delete(k)); f["n+"].forEach((k) => nodes.add(k));
-    f["e-"].forEach((k) => edges.delete(k)); f["e+"].forEach((k) => edges.add(k));
-  }
-  const ns = [...nodes].map((k) => D.graph.nodes[k]);
-  const counts = {};
-  for (const n of ns) if (n.type === "belief") counts[n.status] = (counts[n.status] || 0) + 1;
-  // Questions as they stood then: not yet asked are left out, later answers undone.
-  const questions = D.questions.filter((q) => !at || q.created_at <= at).map((q) =>
+// Questions as they stood at `at`: not yet asked are left out, later answers undone.
+function questionsAt(at) {
+  return D.questions.filter((q) => !at || q.created_at <= at).map((q) =>
     at && q.resolved_at && q.resolved_at > at ? {...q, status: "open"} : q);
-  return {nodes: ns, edges: [...edges].map((k) => D.graph.edges[k]), counts, questions};
 }
 
 // ---------------------------------------------------------------- start
@@ -242,7 +399,8 @@ function start() {
     : `<b>Your personal memory</b> (${esc(D.db)}), as it stood when this page was made.${when} Run <code>memorymesh ui</code> again to refresh it.`;
   $("btn-eval").style.display = D.eval ? "" : "none";
   buildSlider();
-  buildGraph(graphAt(null));
+  buildLog();
+  buildGraph();
   applyTime(null);
   find("");
 }
@@ -297,9 +455,9 @@ function edgeColour(kind) {
 }
 const edgeId = (e) => `e:${e.source}:${e.kind}:${e.target}`;
 function elementsOf(graph) {
-  const els = [];
+  const els = [], ids = new Set();
   for (const n of graph.nodes) els.push({group: "nodes", data: {...n}});
-  for (const e of graph.edges) els.push({group: "edges", data: {id: edgeId(e), ...e}});
+  for (const e of graph.edges) if (!ids.has(edgeId(e))) { ids.add(edgeId(e)); els.push({group: "edges", data: {id: edgeId(e), ...e}}); }
   return els;
 }
 // Deterministic layout: one box per subject on a grid, its facts stacked inside
@@ -328,7 +486,9 @@ function gridPositions(full) {
   }
   return pos;
 }
-function buildGraph(full) {
+function buildGraph() {
+  const full = M.graphAt(null);
+  if (S.cy) { S.cy.destroy(); S.cy = null; }
   if (!full.nodes.length) {
     $("graph").innerHTML = `<div class="empty">Nothing remembered yet. Facts appear here as Claude stores them with
       <code>remember</code> or <code>/remember</code>. Run <code>memorymesh demo</code> to explore Maya's story.</div>`;
@@ -368,9 +528,9 @@ function buildGraph(full) {
   });
 }
 function applyTime(at) {
-  const g = graphAt(at);
+  const g = M.graphAt(at), counts = M.countsAt(at);
   $("counts").innerHTML = ["current", "disputed", "stale", "historical", "rejected"].map((s) =>
-    `<span class="chip"><span class="dot" style="background:var(--${s})"></span>${g.counts[s] || 0} ${s}</span>`).join("");
+    `<span class="chip"><span class="dot" style="background:var(--${s})"></span>${counts[s] || 0} ${s}</span>`).join("");
   // graph: show only what existed at `at`, restyled with its status then
   if (S.cy) {
     const present = new Map(g.nodes.map((n) => [n.id, n]));
@@ -390,8 +550,8 @@ function applyTime(at) {
       }
     });
   }
-  renderQuestions(g.questions.filter((q) => q.status === "open"), !at);
-  renderLog(at);
+  renderQuestions(questionsAt(at).filter((q) => q.status === "open"), !at);
+  markLog(at);
 }
 
 // ---------------------------------------------------------------- questions
@@ -419,18 +579,25 @@ function claimText(p) {
   const proj = p.project ? `${p.project}: ` : "";
   return `${op}${proj}${p.subject}.${p.attribute}${ctx} = ${p.value ?? "∅"}`;
 }
-function renderLog(at) {
+// Written once, newest first; the replay fades the rows after its moment.
+function buildLog() {
   $("log").innerHTML = S.log.slice().reverse().map((o) => `
-    <tr class="clickable ${at && o.learned_at > at ? "future" : ""}" data-belief="${esc(o.belief_id || "")}">
+    <tr class="clickable" data-belief="${esc(o.belief_id || "")}">
       <td class="mono">${esc(o.learned_at.replace("T", " ").slice(0, 16))}</td>
       <td>${esc(o.source)}</td>
       <td class="claim">${esc(claimText(o.payload))}</td>
       <td>${actionPill(o.action)}${o.affected && o.affected.length ? `<div class="hint">+${o.affected.length} affected</div>` : ""}</td>
       <td>${esc(o.reason || "")}</td>
     </tr>`).join("");
-  $("log").querySelectorAll("tr[data-belief]").forEach((tr) => tr.addEventListener("click", () => {
-    if (tr.dataset.belief) select("belief", tr.dataset.belief);
-  }));
+  S.logRows = [...$("log").rows];
+  $("log").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-belief]");
+    if (tr && tr.dataset.belief) select("belief", tr.dataset.belief);
+  });
+}
+function markLog(at) {
+  const n = S.log.length;
+  S.logRows.forEach((tr, i) => tr.classList.toggle("future", !!at && S.log[n - 1 - i].learned_at > at));
 }
 
 // ---------------------------------------------------------------- inspector
@@ -462,29 +629,26 @@ function showSubject(nodeId) {
   // Subject nodes are "s:<project>/<subject>", or "s:<subject>" for global ones.
   const norm = nodeId.slice(2), cut = norm.lastIndexOf("/");
   const project = cut < 0 ? "" : norm.slice(0, cut), name = norm.slice(cut + 1);
-  const answers = D.subjects[nodeId] || [];
+  const answers = M.subjectAnswers(norm);
   $("detail").innerHTML = `<h3 style="margin:4px 0">${projTag(project)}${esc(name)}</h3>` +
     answers.map((a) => answerCard(a, a.attribute)).join("") +
     (S.at ? `<div class="hint">These are the values now; click one in the graph to see what was believed then.</div>` : "");
 }
 
-// What the memory would have answered at `at`: the answer from the last moment
-// before it at which the slot's answer could change.
-function believedAt(key, at) {
-  let found = null;
-  for (const [t, ans] of D.believed[key] || []) { if (t <= at) found = ans; else break; }
-  return found;
-}
-
 function showBelief(id) {
-  const b = D.beliefs[id];
-  if (!b) { $("detail").innerHTML = `<div class="empty">Nothing stored under ${esc(id)}.</div>`; return; }
-  const last = b.versions[b.versions.length - 1];
+  const vs = M.byBelief.get(id);
+  if (!vs) { $("detail").innerHTML = `<div class="empty">Nothing stored under ${esc(id)}.</div>`; return; }
+  const last = vs[vs.length - 1];
   const at = S.at;
-  const slot = D.slots[slotKey(last.subject_norm, last.attribute_norm)];
-  const key = slotKey(last.subject_norm, last.attribute_norm, last.context);
-  const ans = at ? believedAt(key, at) : D.current[key];
-  const shown = at ? b.versions.filter((v) => v.recorded_at <= at) : b.versions;
+  const [s, a] = [last.subject_norm, last.attribute_norm];
+  const slot = M.slotVersions(s, a);
+  const ans = at ? M.believedAt(s, a, last.context, at, last.subject, last.attribute)
+                 : M.current(s, a, last.context, last.subject, last.attribute);
+  const shown = at ? vs.filter((v) => v.recorded_at <= at) : vs;
+  const b = {links: D.links.filter((l) => l.from_belief === id || l.to_belief === id),
+             depends_on: D.dependencies.filter((d) => d.dependent_belief === id),
+             dependents: D.dependencies.filter((d) => d.on_subject_norm === s && d.on_attribute_norm === a
+                                                   && d.on_context === last.context)};
   const cur = shown[shown.length - 1] || last;
   // The bar is the trust the source had when it was told; a source whose learned
   // trust has since drifted far from where it was set or started says so.
@@ -523,7 +687,7 @@ function showBelief(id) {
     <h2 style="padding:14px 0 4px">Provenance</h2>${sources || '<div class="hint">none</div>'}
     ${links || deps ? `<h2 style="padding:14px 0 4px">Links</h2>${links}${deps}` : ""}
     <h2 style="padding:14px 0 4px">Version history</h2>${versions}`;
-  if (slot) drawChart(slot, at);
+  if (slot.length) drawChart(slot, at);
   $("detail").querySelectorAll("a[data-b]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); select("belief", a.dataset.b);
   }));
@@ -531,7 +695,7 @@ function showBelief(id) {
 
 // Bitemporal chart: x = valid time, y = transaction time. Each version is a rectangle.
 function drawChart(slot, at) {
-  const vs = slot.versions.filter((v) => v.recorded_at !== v.retired_at);
+  const vs = slot.filter((v) => v.recorded_at !== v.retired_at);
   if (!vs.length) { $("chart").innerHTML = ""; return; }
   const ms = (t) => new Date(t + "Z").getTime();
   const clock = D.clock || vs[vs.length - 1].recorded_at;
@@ -581,14 +745,14 @@ const findWords = (s) => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
 function find(text) {
   const words = findWords(text);
   const seen = new Set(), hits = [];
-  for (const n of graphAt(null).nodes) {
-    if (n.type !== "belief") continue;
+  for (const n of M.rows) {
+    if (n.retired_at) continue;
     const hay = [n.project, n.subject, n.attribute, n.context, n.value].join(" ").toLowerCase().replace(/[_-]/g, " ");
     if (!words.every((w) => hay.includes(w.replace(/[_-]/g, " ")))) continue;
-    const key = slotKey(D.beliefs[n.id].versions.at(-1).subject_norm, D.beliefs[n.id].versions.at(-1).attribute_norm, n.context);
+    const f = D.facts[n.belief_id], key = slotKey(f.subject_norm, f.attribute_norm, n.context);
     if (seen.has(key)) continue;
     seen.add(key);
-    hits.push({id: n.id, ans: D.current[key]});
+    hits.push({id: n.belief_id, ans: M.current(f.subject_norm, f.attribute_norm, n.context, f.subject, f.attribute)});
   }
   const live = hits.filter((h) => h.ans && h.ans.status !== "none");
   $("find-hint").textContent = words.length ? `${live.length} match${live.length === 1 ? "" : "es"}` : `${live.length} facts; type to narrow them down.`;

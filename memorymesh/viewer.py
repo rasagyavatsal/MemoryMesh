@@ -1,17 +1,14 @@
 """The viewer: one self-contained HTML file showing a memory, with no server.
 
 ``memorymesh ui`` and ``memorymesh demo`` write it and open it in the browser.
-Everything the page shows is worked out here, by the same code that answers
-the agent, and embedded in the file as JSON:
-
-- the graph at every moment the replay slider can stop at, stored as the
-  changes from one moment to the next so the file grows with the history,
-  not with the history times its size;
-- every belief, its slot's versions, and the answer for its slot now and at
-  each moment that answer can change (when a version is written or retired,
-  or a value becomes or stops being true), so the inspector can show what was
-  believed at any replay moment;
-- the decision log, sources and questions, and what each origin of a claim means.
+The page holds every fact's version history once, embedded as JSON: each
+version's value, status, sources, the interval it was true in the world and
+the interval the memory held it, with the links between facts and what each
+depends on. The page works out from those what the memory held at the replay
+slider's moment, the graph and the answers alike, the way the memory itself
+does, so the file grows with the number of versions and not with the number
+of moments times the size of the graph. It also holds the decision log,
+sources and questions, and what each origin of a claim means.
 
 The graph library, Cytoscape.js, is built into the file as well, so the
 page needs no network. The file is a snapshot: run the command again to see
@@ -29,8 +26,7 @@ from typing import Optional
 
 from .demo import is_demo
 from .memory import MemoryMesh
-from .models import ORIGINS
-from .normalize import split_scope
+from .models import ORIGINS, now_ts
 
 STATIC = Path(__file__).resolve().parent / "static"
 TEMPLATE = STATIC / "index.html"
@@ -38,87 +34,62 @@ GRAPH_LIBRARY = STATIC / "cytoscape.min.js"  # Cytoscape.js 3.30.2, MIT licence,
 PLACEHOLDER = "__MEMORYMESH_DATA__"
 LIBRARY_PLACEHOLDER = "__CYTOSCAPE__"
 
-
-def _key(obj) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
-
-
-def _frames(memory: MemoryMesh, times: list[str]) -> dict:
-    """The graph at each replay stop (and now, last), as changes from the stop before."""
-    nodes: dict[str, int] = {}
-    edges: dict[str, int] = {}
-    node_list, edge_list, frames = [], [], []
-    prev_n: set[int] = set()
-    prev_e: set[int] = set()
-    projects: set[str] = set()
-    for at in [*times, None]:
-        g = memory.snapshot(at)
-        projects.update(g["projects"])
-        cur_n, cur_e = set(), set()
-        for n in g["nodes"]:
-            k = _key(n)
-            if k not in nodes:
-                nodes[k] = len(node_list)
-                node_list.append(n)
-            cur_n.add(nodes[k])
-        for e in g["edges"]:
-            if e["kind"] == "has":
-                continue  # subjects are drawn as containers
-            k = _key(e)
-            if k not in edges:
-                edges[k] = len(edge_list)
-                edge_list.append(e)
-            cur_e.add(edges[k])
-        frames.append({"n+": sorted(cur_n - prev_n), "n-": sorted(prev_n - cur_n),
-                       "e+": sorted(cur_e - prev_e), "e-": sorted(prev_e - cur_e)})
-        prev_n, prev_e = cur_n, cur_e
-    return {"nodes": node_list, "edges": edge_list, "frames": frames, "projects": sorted(projects)}
+# What the page needs of each fact and each of its versions. A field left out is
+# empty: null, "" or, for the normalised names, the same as the name itself.
+FACT_FIELDS = ("subject", "attribute", "project", "subject_norm", "attribute_norm", "context")
+VERSION_FIELDS = ("row_id", "version", "value", "value_norm", "valid_from", "valid_to", "recorded_at",
+                  "retired_at", "status", "confidence", "sources", "reason", "action")
+SOURCE_FIELDS = ("source", "trust", "certainty", "learned_at", "origin", "quote")
+# What the decision log shows of each claim.
+CLAIM_FIELDS = ("op", "project", "subject", "attribute", "context", "value", "resolve_question")
 
 
-def _slot_key(s: str, a: str, ctx: str = "") -> str:
-    return f"{s}|{a}|{ctx}"
+def _lean(d: dict, fields, same: Optional[dict] = None) -> dict:
+    """``fields`` of ``d`` that are not empty, nor equal to the field ``same`` names."""
+    same = same or {}
+    return {k: d[k] for k in fields
+            if d.get(k) not in (None, "", []) and (k not in same or d[k] != d[same[k]])}
 
 
-def _answers(memory: MemoryMesh, beliefs: dict[str, dict]) -> tuple[dict, dict, dict]:
-    """For each belief's slot: its versions, the answer now, and the answer as believed
-    from each moment it can change."""
-    slots, current, believed = {}, {}, {}
-    for b in beliefs.values():
-        last = b["versions"][-1]
-        s, a, ctx = last["subject_norm"], last["attribute_norm"], last["context"] or ""
-        sk = _slot_key(s, a)
-        if sk not in slots:
-            slots[sk] = memory.slot_versions(last["subject"], last["attribute"],
-                                             project=split_scope(s)[0])
-        key = _slot_key(s, a, ctx)
-        if key in current:
-            continue
-        current[key] = memory._current_at(s, a, last["subject"], last["attribute"], ctx or None)
-        moments = sorted({t for v in slots[sk]["versions"]
-                          for t in (v["recorded_at"], v["retired_at"], v["valid_from"], v["valid_to"]) if t})
-        believed[key] = [[t, memory._believed_at(s, a, last["subject"], last["attribute"], t, ctx or None)]
-                         for t in moments]
-    return slots, current, believed
+def _facts(memory: MemoryMesh) -> dict:
+    """Every fact with all its versions, oldest first."""
+    facts: dict[str, dict] = {}
+    for r in memory.store.all_rows():
+        d = r.to_dict()
+        d["value_norm"] = r.value_norm
+        d["sources"] = [_lean(x, SOURCE_FIELDS) for x in d["sources"]]
+        f = facts.setdefault(r.belief_id, {"versions": []})
+        # named as its latest version names it
+        f.update(_lean(d, FACT_FIELDS, {"subject_norm": "subject", "attribute_norm": "attribute"}))
+        f["versions"].append(_lean(d, VERSION_FIELDS, {"value_norm": "value"}))
+    return facts
+
+
+def _log(memory: MemoryMesh) -> list[dict]:
+    out = []
+    for o in memory.log(10 ** 9):
+        o["payload"] = {k: o["payload"][k] for k in CLAIM_FIELDS if o["payload"].get(k) is not None}
+        out.append(_lean(o, ("id", "learned_at", "source", "payload", "action", "reason", "belief_id",
+                             "affected")))
+    return out
 
 
 def build(memory: MemoryMesh, db_label: str, with_eval: Optional[bool] = None) -> dict:
     """Everything the page shows, as one JSON-ready dict."""
     demo = is_demo(memory)
-    times = memory.timeline()
-    graph = _frames(memory, times)
-    belief_ids = {n["id"] for n in graph["nodes"] if n["type"] == "belief"}
-    beliefs = {bid: memory.belief(bid) for bid in sorted(belief_ids)}
-    subjects = {}
-    for n in graph["nodes"]:
-        if n["type"] == "subject" and n["id"] not in subjects:
-            project, name = split_scope(n["id"][2:])
-            subjects[n["id"]] = memory.subject(name, project=project or None)
-    slots, current, believed = _answers(memory, beliefs)
-    data = {"mode": "demo" if demo else "personal", "db": db_label,
-            "clock": memory.store.get_meta("clock"), "times": times, "graph": graph,
-            "log": memory.log(10 ** 9), "sources": memory.sources(), "questions": memory.questions(),
-            "subjects": subjects, "beliefs": beliefs, "slots": slots, "current": current,
-            "believed": believed, "origins": ORIGINS}
+    facts = _facts(memory)
+    clock = memory.store.get_meta("clock")
+    attributes = {f.get("attribute_norm", f["attribute"]) for f in facts.values()}
+    data = {"mode": "demo" if demo else "personal", "db": db_label, "clock": clock,
+            # What "now" means to the memory: never earlier than its last observation.
+            "now": max(now_ts(), clock or ""),
+            "times": memory.timeline(), "facts": facts,
+            "links": [{k: l[k] for k in ("kind", "from_belief", "to_belief", "created_at", "reason")}
+                      for l in memory.store.all_links()],
+            "dependencies": memory.store.all_dependencies(),
+            "multi_valued": sorted(a for a in attributes if memory.store.is_multi_valued(a)),
+            "log": _log(memory), "sources": memory.sources(), "questions": memory.questions(),
+            "origins": ORIGINS}
     from .evaluation import DEFAULT_SCENARIOS
     # The eval's scenarios live in the repository, not in the installed package.
     if (demo if with_eval is None else with_eval) and DEFAULT_SCENARIOS.exists():

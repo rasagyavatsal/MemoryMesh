@@ -571,6 +571,10 @@ class Store:
         return self.conn.execute("SELECT row_id FROM beliefs WHERE subject_norm = ? LIMIT 1",
                                  (subject_norm,)).fetchall()
 
+    def all_rows(self) -> list[Belief]:
+        """Every version of every belief, retired ones included, in the order they were written."""
+        return [Belief.from_row(r) for r in self.conn.execute("SELECT * FROM beliefs ORDER BY row_id")]
+
     def versions(self, belief_id: str) -> list[Belief]:
         rows = self.conn.execute(
             "SELECT * FROM beliefs WHERE belief_id = ? ORDER BY version", (belief_id,))
@@ -644,6 +648,9 @@ class Store:
             sql += " AND created_at <= ?"
             args.append(at)
         return [dict(r) for r in self.conn.execute(sql + " ORDER BY id", args)]
+
+    def all_links(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM links ORDER BY id")]
 
     def add_dependency(self, dependent: str, s_norm: str, a_norm: str, ctx: str,
                        subject: str, attribute: str, at: str) -> None:
