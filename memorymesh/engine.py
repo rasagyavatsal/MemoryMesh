@@ -9,7 +9,8 @@ unit-testable and lets the memory apply decisions atomically.
 Rules, in the order they are checked
 ------------------------------------
 1. ``op == "retract"``                       -> RETRACT (and restore what it had superseded;
-   a dispute left with one value settles on it)
+   a value other sources still back only loses this source's support, and a dispute
+   left with one value settles on it)
 2. no belief in the same context             -> ADD, or COEXIST if other contexts exist
 3. the claim is about a closed past period   -> HISTORICAL (or reinforce/contest that history)
 4. same value as a live belief               -> REINFORCE (may re-validate STALE, may settle a DISPUTE)
@@ -85,6 +86,7 @@ class VersionChange:
     valid_to: Optional[str] = None
     clear_valid_to: bool = False
     add_source: bool = False     # append this observation to the belief's sources
+    drop_source: Optional[str] = None  # remove this source's entries (it withdrew its claim)
 
 
 @dataclass
@@ -563,9 +565,23 @@ def _retract(obs: Observation, candidates: list[Belief], cfg: EngineConfig) -> D
                         f"Retraction by {obs.source} refused: it did not make the claim and is much less "
                         f"trusted than {_label(refused[0])}.", target=refused[0].belief_id)
 
+    # A source withdrawing its own claim from a value others also back takes back only
+    # its own support: the value stays, on the confidence of the sources still behind it.
+    withdrawn, rejected = [], []
+    for t in allowed:
+        others = [s for s in t.sources if s.get("source") != obs.source]
+        (withdrawn if others and len(others) < len(t.sources) else rejected).append((t, others))
+
     changes: dict[str, VersionChange] = {}
     notes = []
-    rejected = [(t, None) for t in allowed]
+    for t, others in withdrawn:
+        conf = combined_confidence(others)
+        backers = ", ".join(dict.fromkeys(s["source"] for s in others))
+        changes[t.belief_id] = VersionChange(
+            t.belief_id, f"{obs.source} withdrew its claim; still backed by {backers} "
+            f"(conf {t.confidence:.2f} -> {conf:.2f}).", drop_source=obs.source)
+        notes.append(f"{obs.source} withdrew its claim to {_label(t)}; it stays, still backed by {backers} "
+                     f"(conf {conf:.2f}).")
     for t, _ in rejected:
         changes[t.belief_id] = VersionChange(t.belief_id, f"Retracted by {obs.source}.", status=Status.REJECTED)
     gone = [t for t, _ in rejected]

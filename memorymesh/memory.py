@@ -703,7 +703,9 @@ class MemoryMesh:
             return None
         extra = (src if isinstance(src, list) else [src]) if ch.add_source and src else []
         sources = old.sources + extra
-        confidence = combined_confidence(sources) if ch.add_source else old.confidence
+        if ch.drop_source:
+            sources = [s for s in sources if s.get("source") != ch.drop_source]
+        confidence = combined_confidence(sources) if ch.add_source or ch.drop_source else old.confidence
         self.store.retire_row(old.row_id, T)
         self.store.insert_row(
             belief_id=old.belief_id, version=old.version + 1, subject=old.subject,

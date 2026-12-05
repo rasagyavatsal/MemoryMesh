@@ -284,3 +284,22 @@ def test_a_retraction_that_leaves_two_disputed_values_keeps_the_question_open():
     assert d.close_question is None
     ids, text = d.restate_question
     assert ids == ["b1", "b3"] and "'500'" not in text and "'1000'" in text and "'750'" in text
+
+
+def test_a_source_withdrawing_from_a_value_others_back_only_takes_back_its_support():
+    b = belief("3.12", conf=0.95)
+    b.sources.append({"source": "slack", "trust": 0.5, "certainty": 1.0, "learned_at": "2026-06-02T00:00:00"})
+    d = decide(obs("3.12", op="retract", trust=0.5, source="slack"), [b])
+    assert d.action == Action.RETRACT and not d.slot_changed
+    [ch] = d.changes
+    assert ch.status is None and ch.drop_source == "slack"
+
+
+def test_a_disputed_value_still_backed_by_another_source_stays_disputed():
+    a = belief("1000", status=Status.DISPUTED, conf=0.7, bid="b1", source="api-docs")
+    a.sources.append({"source": "gateway-team", "trust": 0.7, "certainty": 1.0, "learned_at": "2026-06-02"})
+    b = belief("500", status=Status.DISPUTED, conf=0.7, bid="b2", source="sales")
+    d = decide(obs("1000", op="retract", trust=0.7, source="gateway-team"), [a, b])
+    [ch] = d.changes
+    assert ch.belief_id == "b1" and ch.status is None and ch.drop_source == "gateway-team"
+    assert d.close_question is None

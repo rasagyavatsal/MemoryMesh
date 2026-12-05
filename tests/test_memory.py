@@ -447,3 +447,33 @@ def test_a_retraction_that_leaves_two_disputed_values_keeps_asking(m):
     m.retract("gateway", "rate_limit", "750", "sales", "2026-03-07")
     assert m.current("gateway", "rate_limit")["value"] == "1000"
     assert m.questions("open") == []
+
+
+def test_retracting_a_value_another_source_still_backs_keeps_it(m):
+    m.ingest({"subject": "laptop", "attribute": "shell", "value": "zsh", "source": "cmdb",
+              "learned_at": "2026-06-01"})
+    m.ingest({"subject": "laptop", "attribute": "shell", "value": "zsh", "source": "slack",
+              "learned_at": "2026-06-02"})
+    before = m.current("laptop", "shell")["confidence"]
+    r = m.retract("laptop", "shell", "zsh", "slack", "2026-06-03")
+    assert r["action"] == "retract" and "still backed by cmdb" in r["reason"]
+    now = m.current("laptop", "shell")
+    assert now["value"] == "zsh" and now["status"] == "current"
+    assert now["confidence"] == pytest.approx(0.95) and now["confidence"] < before
+    assert [s["source"] for s in now["beliefs"][0]["sources"]] == ["cmdb"]
+    # The earlier version, with both sources, is still on record.
+    then = m.believed_at("laptop", "shell", "2026-06-02")
+    assert [s["source"] for s in then["beliefs"][0]["sources"]] == ["cmdb", "slack"]
+    # Once its last source withdraws too, the value is gone.
+    m.retract("laptop", "shell", "zsh", "cmdb", "2026-06-04")
+    assert m.current("laptop", "shell")["value"] is None
+
+
+def test_a_disputed_value_one_backer_retracts_stays_disputed(m):
+    rate_limit_dispute(m, "docs-team")
+    m.ingest({"subject": "gateway", "attribute": "rate_limit", "value": "1000",
+              "source": "docs-team", "learned_at": "2026-03-05"})
+    m.retract("gateway", "rate_limit", "1000", "docs-team", "2026-03-06")
+    now = m.current("gateway", "rate_limit")
+    assert now["status"] == "disputed" and sorted(now["values"]) == ["1000", "500"]
+    assert len(m.questions("open")) == 1
