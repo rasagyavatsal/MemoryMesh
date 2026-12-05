@@ -4,29 +4,29 @@
     "Latest-write-wins",
     "Append-only"
   ],
-  "n_scenarios": 41,
-  "n_queries": 66,
+  "n_scenarios": 62,
+  "n_queries": 100,
   "totals": {
     "MemoryMesh": {
-      "correct": 66,
-      "total": 66,
+      "correct": 100,
+      "total": 100,
       "accuracy": 1.0
     },
     "Latest-write-wins": {
-      "correct": 31,
-      "total": 66,
-      "accuracy": 0.47
+      "correct": 50,
+      "total": 100,
+      "accuracy": 0.5
     },
     "Append-only": {
-      "correct": 14,
-      "total": 66,
-      "accuracy": 0.212
+      "correct": 18,
+      "total": 100,
+      "accuracy": 0.18
     }
   },
   "scenarios_fully_correct": {
-    "MemoryMesh": 41,
-    "Latest-write-wins": 12,
-    "Append-only": 6
+    "MemoryMesh": 62,
+    "Latest-write-wins": 20,
+    "Append-only": 10
   },
   "by_category": {
     "basic": {
@@ -45,30 +45,30 @@
     },
     "temporal": {
       "MemoryMesh": {
-        "correct": 13,
-        "total": 13
+        "correct": 21,
+        "total": 21
       },
       "Latest-write-wins": {
-        "correct": 6,
-        "total": 13
+        "correct": 9,
+        "total": 21
       },
       "Append-only": {
         "correct": 1,
-        "total": 13
+        "total": 21
       }
     },
     "trust": {
       "MemoryMesh": {
-        "correct": 6,
-        "total": 6
+        "correct": 9,
+        "total": 9
       },
       "Latest-write-wins": {
-        "correct": 3,
-        "total": 6
+        "correct": 5,
+        "total": 9
       },
       "Append-only": {
         "correct": 1,
-        "total": 6
+        "total": 9
       }
     },
     "dispute": {
@@ -87,44 +87,44 @@
     },
     "refinement": {
       "MemoryMesh": {
-        "correct": 3,
-        "total": 3
+        "correct": 6,
+        "total": 6
       },
       "Latest-write-wins": {
-        "correct": 1,
-        "total": 3
+        "correct": 3,
+        "total": 6
       },
       "Append-only": {
         "correct": 0,
-        "total": 3
+        "total": 6
       }
     },
     "context": {
       "MemoryMesh": {
-        "correct": 5,
-        "total": 5
+        "correct": 12,
+        "total": 12
       },
       "Latest-write-wins": {
-        "correct": 2,
-        "total": 5
+        "correct": 5,
+        "total": 12
       },
       "Append-only": {
         "correct": 0,
-        "total": 5
+        "total": 12
       }
     },
     "retraction": {
       "MemoryMesh": {
-        "correct": 3,
-        "total": 3
+        "correct": 4,
+        "total": 4
       },
       "Latest-write-wins": {
-        "correct": 1,
-        "total": 3
+        "correct": 2,
+        "total": 4
       },
       "Append-only": {
         "correct": 1,
-        "total": 3
+        "total": 4
       }
     },
     "dependency": {
@@ -157,16 +157,16 @@
     },
     "change-vs-correction": {
       "MemoryMesh": {
-        "correct": 6,
-        "total": 6
+        "correct": 14,
+        "total": 14
       },
       "Latest-write-wins": {
-        "correct": 3,
-        "total": 6
+        "correct": 8,
+        "total": 14
       },
       "Append-only": {
         "correct": 0,
-        "total": 6
+        "total": 14
       }
     },
     "independence": {
@@ -185,16 +185,16 @@
     },
     "multi-valued": {
       "MemoryMesh": {
-        "correct": 3,
-        "total": 3
+        "correct": 4,
+        "total": 4
       },
       "Latest-write-wins": {
         "correct": 0,
-        "total": 3
+        "total": 4
       },
       "Append-only": {
-        "correct": 2,
-        "total": 3
+        "correct": 3,
+        "total": 4
       }
     },
     "matching": {
@@ -210,8 +210,55 @@
         "correct": 4,
         "total": 8
       }
+    },
+    "reinforcement": {
+      "MemoryMesh": {
+        "correct": 3,
+        "total": 3
+      },
+      "Latest-write-wins": {
+        "correct": 3,
+        "total": 3
+      },
+      "Append-only": {
+        "correct": 3,
+        "total": 3
+      }
     }
   },
+  "disputes": {
+    "MemoryMesh": {
+      "should_settle": 52,
+      "false_disputes": 0,
+      "false_dispute_rate": 0.0,
+      "questions_asked": 10,
+      "warranted": 10,
+      "precision": 1.0,
+      "should_ask": 10,
+      "recall": 1.0
+    },
+    "Latest-write-wins": {
+      "should_settle": 52,
+      "false_disputes": 0,
+      "false_dispute_rate": 0.0,
+      "questions_asked": 0,
+      "warranted": 0,
+      "precision": null,
+      "should_ask": 10,
+      "recall": 0.0
+    },
+    "Append-only": {
+      "should_settle": 52,
+      "false_disputes": 0,
+      "false_dispute_rate": 0.0,
+      "questions_asked": 0,
+      "warranted": 0,
+      "precision": null,
+      "should_ask": 10,
+      "recall": 0.0
+    }
+  },
+  "false_disputes": [],
   "details": [
     {
       "scenario": "S01",
@@ -227,7 +274,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S01",
@@ -243,7 +292,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S01",
@@ -259,7 +310,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S02",
@@ -275,7 +328,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S02",
@@ -291,7 +346,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S02",
@@ -307,7 +364,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -323,7 +382,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -339,7 +400,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -355,7 +418,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -371,7 +436,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -387,7 +454,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -403,7 +472,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -419,7 +490,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -435,7 +508,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -452,7 +527,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -469,7 +546,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -486,7 +565,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S03",
@@ -502,7 +583,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -518,7 +601,9 @@
         [
           "envoy"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -534,7 +619,9 @@
         [
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -550,7 +637,9 @@
         [
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -566,7 +655,9 @@
         [
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -583,7 +674,9 @@
           "envoy",
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S04",
@@ -600,7 +693,9 @@
           "envoy",
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S05",
@@ -616,7 +711,9 @@
         [
           "ravi"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S05",
@@ -632,7 +729,9 @@
         [
           "dana"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S05",
@@ -649,7 +748,9 @@
           "dana",
           "ravi"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -665,7 +766,9 @@
         [
           "5432"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -681,7 +784,9 @@
         [
           "5432"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -697,7 +802,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -713,7 +820,9 @@
         [
           "5432"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -729,7 +838,9 @@
         [
           "5432"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -745,7 +856,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -762,7 +875,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -779,7 +894,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S06",
@@ -795,7 +912,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S07",
@@ -812,7 +931,9 @@
           "friday",
           "thursday"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S07",
@@ -828,7 +949,9 @@
         [
           "thursday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S07",
@@ -845,7 +968,9 @@
           "friday",
           "thursday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S08",
@@ -861,7 +986,9 @@
         [
           "friday"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S08",
@@ -877,7 +1004,9 @@
         [
           "friday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S08",
@@ -894,7 +1023,9 @@
           "friday",
           "thursday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S09",
@@ -910,7 +1041,9 @@
         [
           "3 12 4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S09",
@@ -926,7 +1059,9 @@
         [
           "3 12 4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S09",
@@ -943,7 +1078,9 @@
           "3 12",
           "3 12 4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S10",
@@ -959,7 +1096,9 @@
         [
           "3 12 4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S10",
@@ -975,7 +1114,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S10",
@@ -992,7 +1133,9 @@
           "3 12",
           "3 12 4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1008,7 +1151,9 @@
         [
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1024,7 +1169,9 @@
         [
           "eu west 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1041,7 +1188,9 @@
           "eu west 1",
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1057,7 +1206,9 @@
         [
           "eu west 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1073,7 +1224,9 @@
         [
           "eu west 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1089,7 +1242,9 @@
         [
           "eu west 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1106,7 +1261,9 @@
           "eu west 1",
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1123,7 +1280,9 @@
           "eu west 1",
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S11",
@@ -1140,7 +1299,9 @@
           "eu west 1",
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1156,7 +1317,9 @@
         [
           "info"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1172,7 +1335,9 @@
         [
           "debug"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1188,7 +1353,9 @@
         [
           "debug"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1204,7 +1371,9 @@
         [
           "debug"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1221,7 +1390,9 @@
           "debug",
           "info"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S12",
@@ -1238,7 +1409,9 @@
           "debug",
           "info"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S13",
@@ -1254,7 +1427,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S13",
@@ -1268,7 +1443,9 @@
       "answer": [
         "none",
         []
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S13",
@@ -1285,7 +1462,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S14",
@@ -1299,7 +1478,9 @@
       "answer": [
         "none",
         []
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S14",
@@ -1313,7 +1494,9 @@
       "answer": [
         "none",
         []
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S14",
@@ -1329,7 +1512,9 @@
         [
           "6"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S15",
@@ -1345,7 +1530,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S15",
@@ -1361,7 +1548,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S15",
@@ -1377,7 +1566,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1393,7 +1584,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1409,7 +1602,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1425,7 +1620,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1441,7 +1638,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1457,7 +1656,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S16",
@@ -1473,7 +1674,9 @@
         [
           "verified"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S17",
@@ -1489,7 +1692,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S17",
@@ -1505,7 +1710,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S17",
@@ -1521,7 +1728,9 @@
         [
           "true"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1537,7 +1746,9 @@
         [
           "8"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1553,7 +1764,9 @@
         [
           "4"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1569,7 +1782,9 @@
         [
           "8"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1585,7 +1800,9 @@
         [
           "8"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1602,7 +1819,9 @@
           "4",
           "8"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S18",
@@ -1619,7 +1838,9 @@
           "4",
           "8"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S19",
@@ -1636,7 +1857,9 @@
           "4",
           "6"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S19",
@@ -1652,7 +1875,9 @@
         [
           "6"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S19",
@@ -1669,7 +1894,9 @@
           "4",
           "6"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S20",
@@ -1686,7 +1913,9 @@
           "15",
           "16"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S20",
@@ -1702,7 +1931,9 @@
         [
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S20",
@@ -1719,7 +1950,9 @@
           "15",
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S21",
@@ -1735,7 +1968,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S21",
@@ -1751,7 +1986,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S21",
@@ -1767,7 +2004,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S21",
@@ -1783,7 +2022,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S21",
@@ -1800,7 +2041,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S21",
@@ -1817,7 +2060,9 @@
           "3 10",
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1833,7 +2078,9 @@
         [
           "1 30"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1849,7 +2096,9 @@
         [
           "1 29"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1865,7 +2114,9 @@
         [
           "1 28"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1881,7 +2132,9 @@
         [
           "1 30"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1897,7 +2150,9 @@
         [
           "1 29"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1913,7 +2168,9 @@
         [
           "1 30"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1931,7 +2188,9 @@
           "1 29",
           "1 30"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1948,7 +2207,9 @@
           "1 28",
           "1 29"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S22",
@@ -1966,7 +2227,9 @@
           "1 29",
           "1 30"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -1982,7 +2245,9 @@
         [
           "argo"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -1998,7 +2263,9 @@
         [
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2014,7 +2281,9 @@
         [
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2030,7 +2299,9 @@
         [
           "argo"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2046,7 +2317,9 @@
         [
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2062,7 +2335,9 @@
         [
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2078,7 +2353,9 @@
         [
           "argo"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2095,7 +2372,9 @@
           "argo",
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S23",
@@ -2112,7 +2391,9 @@
           "argo",
           "flux"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S24",
@@ -2130,7 +2411,9 @@
           "thursday",
           "wednesday"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S24",
@@ -2146,7 +2429,9 @@
         [
           "wednesday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S24",
@@ -2164,7 +2449,9 @@
           "thursday",
           "wednesday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S25",
@@ -2180,7 +2467,9 @@
         [
           "wednesday"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S25",
@@ -2196,7 +2485,9 @@
         [
           "wednesday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S25",
@@ -2214,7 +2505,9 @@
           "thursday",
           "wednesday"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S26",
@@ -2230,7 +2523,9 @@
         [
           "team payments"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S26",
@@ -2246,7 +2541,9 @@
         [
           "team platform"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S26",
@@ -2263,7 +2560,9 @@
           "team payments",
           "team platform"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S27",
@@ -2279,7 +2578,9 @@
         [
           "hourly"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S27",
@@ -2293,7 +2594,9 @@
       "answer": [
         "none",
         []
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S27",
@@ -2309,7 +2612,9 @@
         [
           "hourly"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2325,7 +2630,9 @@
         [
           "15"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2341,7 +2648,9 @@
         [
           "15"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2357,7 +2666,9 @@
         [
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2373,7 +2684,9 @@
         [
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2389,7 +2702,9 @@
         [
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2405,7 +2720,9 @@
         [
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2422,7 +2739,9 @@
           "15",
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2439,7 +2758,9 @@
           "15",
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S28",
@@ -2456,7 +2777,9 @@
           "15",
           "16"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S29",
@@ -2473,7 +2796,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S29",
@@ -2489,7 +2814,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S29",
@@ -2506,7 +2833,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S30",
@@ -2522,7 +2851,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S30",
@@ -2538,7 +2869,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S30",
@@ -2554,7 +2887,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S30",
@@ -2570,7 +2905,9 @@
         [
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S30",
@@ -2587,7 +2924,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S30",
@@ -2604,7 +2943,9 @@
           "5432",
           "5433"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S31",
@@ -2621,7 +2962,9 @@
           "team x",
           "team y"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S31",
@@ -2637,7 +2980,9 @@
         [
           "team y"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S31",
@@ -2654,7 +2999,9 @@
           "team x",
           "team y"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S32",
@@ -2671,7 +3018,9 @@
           "team x",
           "team y"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S32",
@@ -2687,7 +3036,9 @@
         [
           "team y"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S32",
@@ -2704,7 +3055,9 @@
           "team x",
           "team y"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S33",
@@ -2721,7 +3074,9 @@
           "nginx",
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2737,7 +3092,9 @@
         [
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2754,7 +3111,9 @@
           "nginx",
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2770,7 +3129,9 @@
         [
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2786,7 +3147,9 @@
         [
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2802,7 +3165,9 @@
         [
           "nginx"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2819,7 +3184,9 @@
           "nginx",
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2836,7 +3203,9 @@
           "nginx",
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S33",
@@ -2853,7 +3222,9 @@
           "nginx",
           "redis"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S34",
@@ -2870,7 +3241,9 @@
           "3 12",
           "3 12 rolled back"
         ]
-      ]
+      ],
+      "asked": true,
+      "expect_dispute": true
     },
     {
       "scenario": "S34",
@@ -2886,7 +3259,9 @@
         [
           "3 12 rolled back"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S34",
@@ -2903,7 +3278,9 @@
           "3 12",
           "3 12 rolled back"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": true
     },
     {
       "scenario": "S35",
@@ -2919,7 +3296,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S35",
@@ -2935,7 +3314,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S35",
@@ -2951,7 +3332,9 @@
         [
           "3 10"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S36",
@@ -2967,7 +3350,9 @@
         [
           "16 gb"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S36",
@@ -2983,7 +3368,9 @@
         [
           "16 gb"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S36",
@@ -2999,7 +3386,9 @@
         [
           "16 gb"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3015,7 +3404,9 @@
         [
           "22 3"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3031,7 +3422,9 @@
         [
           "20 11"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3047,7 +3440,9 @@
         [
           "22 3"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3063,7 +3458,9 @@
         [
           "22 3"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3080,7 +3477,9 @@
           "20 11",
           "22 3"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S37",
@@ -3097,7 +3496,9 @@
           "20 11",
           "22 3"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S38",
@@ -3113,7 +3514,9 @@
         [
           "eu west 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S38",
@@ -3129,7 +3532,9 @@
         [
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S38",
@@ -3146,7 +3551,9 @@
           "eu west 1",
           "us east 1"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3162,7 +3569,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3178,7 +3587,9 @@
         [
           "ubuntu 22 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3194,7 +3605,9 @@
         [
           "ubuntu 22 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3210,7 +3623,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3226,7 +3641,9 @@
         [
           "ubuntu 22 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S39",
@@ -3242,7 +3659,9 @@
         [
           "ubuntu 24 04"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3258,7 +3677,9 @@
         [
           "8080"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3274,7 +3695,9 @@
         [
           "alice"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3290,7 +3713,9 @@
         [
           "8080"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3306,7 +3731,9 @@
         [
           "alice"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3322,7 +3749,9 @@
         [
           "8080"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S40",
@@ -3338,7 +3767,9 @@
         [
           "alice"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3354,7 +3785,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3370,7 +3803,9 @@
         [
           "3 11"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3386,7 +3821,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3402,7 +3839,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3418,7 +3857,9 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     },
     {
       "scenario": "S41",
@@ -3434,7 +3875,1882 @@
         [
           "3 12"
         ]
-      ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "priya"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "ravi"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "priya"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'ravi', got 'Priya' (values ['Priya'])",
+      "answer": [
+        "current",
+        [
+          "priya"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'priya', got None (values ['Ravi', 'Priya'])",
+      "answer": [
+        "current",
+        [
+          "priya",
+          "ravi"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S42",
+      "name": "An equally trusted person saying the value changed replaces it without asking",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'ravi', got None (values ['Ravi', 'Priya'])",
+      "answer": [
+        "current",
+        [
+          "priya",
+          "ravi"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "64"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "32"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "64"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '32', got '64' (values ['64'])",
+      "answer": [
+        "current",
+        [
+          "64"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '64', got None (values ['32', '64'])",
+      "answer": [
+        "current",
+        [
+          "32",
+          "64"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S43",
+      "name": "An equally trusted person giving the date of a change replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '32', got None (values ['32', '64'])",
+      "answer": [
+        "current",
+        [
+          "32",
+          "64"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "7 2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "7 0"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "7 2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '7.0', got '7.2' (values ['7.2'])",
+      "answer": [
+        "current",
+        [
+          "7 2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '7.2', got None (values ['7.0', '7.2'])",
+      "answer": [
+        "current",
+        [
+          "7 0",
+          "7 2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S44",
+      "name": "A dated change from a slightly less trusted source replaces the old value",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '7.0', got None (values ['7.0', '7.2'])",
+      "answer": [
+        "current",
+        [
+          "7 0",
+          "7 2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "20"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "18"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "20"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '18', got '20' (values ['20'])",
+      "answer": [
+        "current",
+        [
+          "20"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '20', got None (values ['18', '20'])",
+      "answer": [
+        "current",
+        [
+          "18",
+          "20"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S45",
+      "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '18', got None (values ['18', '20'])",
+      "answer": [
+        "current",
+        [
+          "18",
+          "20"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'db-4.internal', got None (values ['db-3.internal', 'db-4.internal'])",
+      "answer": [
+        "current",
+        [
+          "db 3 internal",
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S46",
+      "name": "A much stronger source corrects a weak one the next day",
+      "category": "trust",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'db-4.internal', got None (values ['db-3.internal', 'db-4.internal'])",
+      "answer": [
+        "current",
+        [
+          "db 3 internal",
+          "db 4 internal"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '60', got None (values ['30', '60'])",
+      "answer": [
+        "current",
+        [
+          "30",
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S47",
+      "name": "A stated correction from a much stronger source rewrites the value",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '60', got None (values ['30', '60'])",
+      "answer": [
+        "current",
+        [
+          "30",
+          "60"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S48",
+      "name": "A much weaker contradiction is rejected without a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "team billing"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S48",
+      "name": "A much weaker contradiction is rejected without a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'team-billing', got 'team-finance' (values ['team-finance'])",
+      "answer": [
+        "current",
+        [
+          "team finance"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S48",
+      "name": "A much weaker contradiction is rejected without a question",
+      "category": "trust",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'team-billing', got None (values ['team-billing', 'team-finance'])",
+      "answer": [
+        "current",
+        [
+          "team billing",
+          "team finance"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S49",
+      "name": "Weak sources repeating the known value reinforce it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nightly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S49",
+      "name": "Weak sources repeating the known value reinforce it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nightly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S49",
+      "name": "Weak sources repeating the known value reinforce it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "nightly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S50",
+      "name": "The same value in other words reinforces it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "tuesday"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S50",
+      "name": "The same value in other words reinforces it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "tuesday"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S50",
+      "name": "The same value in other words reinforces it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "tuesday"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S51",
+      "name": "Repeating a value months after it was learned confirms it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S51",
+      "name": "Repeating a value months after it was learned confirms it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S51",
+      "name": "Repeating a value months after it was learned confirms it",
+      "category": "reinforcement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eu west 1"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S52",
+      "name": "A more specific version from an equally trusted person refines the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 29 3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S52",
+      "name": "A more specific version from an equally trusted person refines the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "1 29 3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S52",
+      "name": "A more specific version from an equally trusted person refines the belief",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '1.29.3', got None (values ['1.29', '1.29.3'])",
+      "answer": [
+        "current",
+        [
+          "1 29",
+          "1 29 3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S53",
+      "name": "A narrower zone refines a region",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "us east 1 b"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S53",
+      "name": "A narrower zone refines a region",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "us east 1 b"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S53",
+      "name": "A narrower zone refines a region",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'us-east-1b', got None (values ['us-east-1', 'us-east-1b'])",
+      "answer": [
+        "current",
+        [
+          "us east 1",
+          "us east 1 b"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S54",
+      "name": "A less specific claim from a stronger source keeps the detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16 4"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S54",
+      "name": "A less specific claim from a stronger source keeps the detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '16.4', got '16' (values ['16'])",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S54",
+      "name": "A less specific claim from a stronger source keeps the detail",
+      "category": "refinement",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '16.4', got None (values ['16.4', '16'])",
+      "answer": [
+        "current",
+        [
+          "16",
+          "16 4"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "usd"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eur"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'usd', got 'EUR' (values ['EUR'])",
+      "answer": [
+        "current",
+        [
+          "eur"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eur"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'usd', got None (values ['USD', 'EUR'])",
+      "answer": [
+        "current",
+        [
+          "eur",
+          "usd"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S55",
+      "name": "Different clients' values coexist",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'eur', got None (values ['USD', 'EUR'])",
+      "answer": [
+        "current",
+        [
+          "eur",
+          "usd"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "6"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '6', got '2' (values ['2'])",
+      "answer": [
+        "current",
+        [
+          "2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '6', got None (values ['6', '2'])",
+      "answer": [
+        "current",
+        [
+          "2",
+          "6"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S56",
+      "name": "A weak source's staging value does not contest production",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '2', got None (values ['6', '2'])",
+      "answer": [
+        "current",
+        [
+          "2",
+          "6"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "14"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '3', got '90' (values ['90'])",
+      "answer": [
+        "current",
+        [
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '14', got '90' (values ['90'])",
+      "answer": [
+        "current",
+        [
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3', got None (values ['3', '14', '90'])",
+      "answer": [
+        "current",
+        [
+          "14",
+          "3",
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 1,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '14', got None (values ['3', '14', '90'])",
+      "answer": [
+        "current",
+        [
+          "14",
+          "3",
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S57",
+      "name": "Three environments each keep their own value",
+      "category": "context",
+      "query": 2,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '90', got None (values ['3', '14', '90'])",
+      "answer": [
+        "current",
+        [
+          "14",
+          "3",
+          "90"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "16"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "14"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '16', got '14' (values ['14'])",
+      "answer": [
+        "current",
+        [
+          "14"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected status 'historical', got 'current'",
+      "answer": [
+        "current",
+        [
+          "14"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '16', got None (values ['16', '14'])",
+      "answer": [
+        "current",
+        [
+          "14",
+          "16"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S58",
+      "name": "A past value reported late becomes history without a question",
+      "category": "temporal",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '14', got None (values ['16', '14'])",
+      "answer": [
+        "current",
+        [
+          "14",
+          "16"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 0,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "weekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "biweekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value 'weekly', got 'biweekly' (values ['biweekly'])",
+      "answer": [
+        "current",
+        [
+          "biweekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "biweekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 0,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'weekly', got None (values ['weekly', 'biweekly'])",
+      "answer": [
+        "current",
+        [
+          "biweekly",
+          "weekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S59",
+      "name": "A scheduled change from the same source waits for its date",
+      "category": "temporal",
+      "query": 1,
+      "type": "believed_at",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'biweekly', got None (values ['weekly', 'biweekly'])",
+      "answer": [
+        "current",
+        [
+          "biweekly",
+          "weekly"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S60",
+      "name": "A new value of a multi-valued attribute is added, not disputed",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "alice",
+          "bob",
+          "carol"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S60",
+      "name": "A new value of a multi-valued attribute is added, not disputed",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "missing candidate values ['alice', 'bob']",
+      "answer": [
+        "current",
+        [
+          "carol"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S60",
+      "name": "A new value of a multi-valued attribute is added, not disputed",
+      "category": "multi-valued",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "alice",
+          "bob",
+          "carol"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S61",
+      "name": "After a source retracts its claim, a new value is added without a question",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eli"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S61",
+      "name": "After a source retracts its claim, a new value is added without a question",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "eli"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S61",
+      "name": "After a source retracts its claim, a new value is added without a question",
+      "category": "retraction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value 'eli', got None (values ['dana', 'eli'])",
+      "answer": [
+        "current",
+        [
+          "dana",
+          "eli"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "MemoryMesh",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "historical",
+        [
+          "2"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Latest-write-wins",
+      "ok": true,
+      "why": "ok",
+      "answer": [
+        "current",
+        [
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Latest-write-wins",
+      "ok": false,
+      "why": "expected value '2', got '3' (values ['3'])",
+      "answer": [
+        "current",
+        [
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 0,
+      "type": "current",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '3', got None (values ['2', '3'])",
+      "answer": [
+        "current",
+        [
+          "2",
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
+    },
+    {
+      "scenario": "S62",
+      "name": "A source saying its own earlier value changed replaces it",
+      "category": "change-vs-correction",
+      "query": 1,
+      "type": "as_of",
+      "system": "Append-only",
+      "ok": false,
+      "why": "expected value '2', got None (values ['2', '3'])",
+      "answer": [
+        "current",
+        [
+          "2",
+          "3"
+        ]
+      ],
+      "asked": false,
+      "expect_dispute": false
     }
   ]
 }
