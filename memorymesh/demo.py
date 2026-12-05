@@ -1,47 +1,11 @@
-"""Load Maya's demo story into a dedicated memory."""
+"""SNH '26 (03SNH-AI-03) conflict-aware bitemporal demo loader."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-from .memory import MemoryMesh
-
-DEMO_FILE = Path(__file__).resolve().parent / "data" / "maya_notes.json"
+from .db import MemoryDB
 
 
-def is_demo(memory: MemoryMesh) -> bool:
-    return memory.store.get_meta("demo") == "1"
-
-
-def can_hold_demo(memory: MemoryMesh) -> bool:
-    return is_demo(memory) or not (memory.store.subjects() or memory.log(1))
-
-
-def load_demo(memory: MemoryMesh, use_claude: bool = False, path: Path | None = None) -> list[dict]:
-    if not can_hold_demo(memory):
-        raise ValueError("this memory already holds facts that are not the demo; load the demo into a database of its own")
-    memory.store.set_meta("demo", "1")
-    memory.store.commit()
-    data = json.loads(Path(path or DEMO_FILE).read_text())
-    for name, s in data["sources"].items():
-        memory.set_trust(name, s["trust"], s.get("description", ""))
-    results = []
-    for note in data["notes"]:
-        if use_claude:
-            from .extract import extract_facts
-            vocab = {"subjects": memory.store.subjects(), "attributes": sorted({r.attribute_norm for r in memory.store.rows_at(None)})}
-            proj = next(iter({f.get("project", "") for f in note["facts"]}))
-            facts = [{"project": proj, **f} for f in extract_facts(note["text"], note["date"][:10], vocab)]
-        else:
-            facts = note["facts"]
-        for fact in facts:
-            r = memory.ingest({**fact, "source": note["source"], "learned_at": note["date"], "quote": fact.get("quote") or note["text"]})
-            results.append({"date": note["date"], "source": note["source"], "text": note["text"], "fact": fact, **r})
-    return results
-
-
-def load_snh_demo(db) -> list[dict]:
+def load_snh_demo(db: MemoryDB) -> list[dict]:
     """Load the SNH '26 (03SNH-AI-03) conflict-aware bitemporal demo into a MemoryDB."""
     db.set_meta("demo", "1")
     db.upsert_session(
@@ -114,7 +78,7 @@ def load_snh_demo(db) -> list[dict]:
         "reason": "Production uses a separate deploy branch from staging.",
     }, session_id="sess-shop-aug"))
 
-    # 4. Shop DB initial region (later superseded by late news!)
+    # 4. Shop DB initial region (later superseded by late news)
     m_reg = db.apply_op({
         "action": "add", "subject": "shop-db", "attribute": "primary_region", "value": "eu-west-1",
         "project": "client-shop", "source": "contract", "origin": "docs", "confidence": 0.9,
@@ -123,7 +87,7 @@ def load_snh_demo(db) -> list[dict]:
     }, session_id="sess-shop-aug")
     out.append(m_reg)
 
-    # 5. Server A migrates Python 3.10 -> 3.12 (cascades stale to payments-app.tests_pass!)
+    # 5. Server A migrates Python 3.10 -> 3.12 (cascades stale to payments-app.tests_pass)
     m_py312 = db.apply_op({
         "action": "replace", "target_id": m_py310["memory_id"], "subject": "server-a", "attribute": "python_version",
         "value": "3.12", "project": "infra", "source": "terminal", "origin": "tool", "confidence": 0.95,
@@ -149,7 +113,7 @@ def load_snh_demo(db) -> list[dict]:
         "quote": "python --version -> Python 3.12.4", "reason": "Exact patch version refines 3.12.",
     }, session_id="sess-infra-july"))
 
-    # 8. Late news: DB moved on Aug 1, learned on Aug 10 (as_of vs believed_at differ on Aug 5!)
+    # 8. Late news: DB moved on Aug 1, learned on Aug 10 (as_of vs believed_at differ on Aug 5)
     m_reg2 = db.apply_op({
         "action": "replace", "target_id": m_reg["memory_id"], "subject": "shop-db", "attribute": "primary_region",
         "value": "eu-central-1", "project": "client-shop", "source": "elena-email", "origin": "user", "confidence": 0.85,

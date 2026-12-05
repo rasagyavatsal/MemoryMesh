@@ -1,233 +1,202 @@
-"""Evaluation harness and baseline memories for scoring MemoryMesh."""
+"""Evaluation harness comparing MemoryMesh against naive Store->Retrieve baselines."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
-from .memory import MemoryMesh
-from .models import to_ts
-from .normalize import normalize_attribute, normalize_subject, normalize_value
+from .curator import Curator
+from .db import MemoryDB, attr_slug, slug, to_ts
 
 DEFAULT_SCENARIOS = Path(__file__).resolve().parent.parent / "eval" / "scenarios.json"
-_base_ans = lambda vs, ns: {"status": "none", "value": None, "values": []} if not vs else {"status": "current", "value": vs[-1] if len(dict.fromkeys(ns)) == 1 else None, "values": list(dict.fromkeys(vs))}
 
 
-class AppendOnlyMemory:
-    name = "append-only"
-
-    def __init__(self):
-        self.items: list[dict] = []
-
-    def ingest(self, d: dict) -> None:
-        if d.get("op", "assert") == "assert":
-            a = normalize_attribute(d["attribute"])
-            self.items.append({"s": normalize_subject(d["subject"]), "a": a, "value": str(d["value"]), "v": normalize_value(str(d["value"]), a), "t": to_ts(d.get("learned_at"))})
-
-    current = lambda self, s, a, context=None: self.believed_at(s, a, None)
-    as_of = lambda self, s, a, w, context=None: self.current(s, a)
-
-    def believed_at(self, subject, attribute, at, context=None, valid_at=None) -> dict:
-        s, a, lim = normalize_subject(subject), normalize_attribute(attribute), to_ts(at)
-        m = [i for i in self.items if i["s"] == s and i["a"] == a and (lim is None or i["t"] <= lim)]
-        return _base_ans([i["value"] for i in m], [i["v"] for i in m])
+def _norm_val(v: Any) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", str(v).lower()))
 
 
-class LatestWriteWinsMemory:
-    name = "latest-write-wins"
+def _base_ans(values: list[str]) -> dict[str, Any]:
+    if not values:
+        return {"status": "none", "value": None, "values": []}
+    uniq = list(dict.fromkeys(values))
+    return {"status": "active", "value": uniq[-1] if len({_norm_val(x) for x in uniq}) == 1 else None, "values": uniq}
+
+
+class AppendOnlyBaseline:
+    """Naive Store -> Retrieve -> Generate memory that keeps every claim without conflict resolution."""
+
+    name = "Append-only"
 
     def __init__(self):
-        self.kv: dict[tuple, dict] = {}
-        self.log: list[tuple[str, tuple, dict | None]] = []
+        self.items: list[dict[str, Any]] = []
 
-    def ingest(self, d: dict) -> None:
-        a = normalize_attribute(d["attribute"])
-        key, t = (normalize_subject(d["subject"]), a), to_ts(d.get("learned_at"))
-        rec = None if d.get("op", "assert") == "retract" else {"value": str(d["value"]), "v": normalize_value(str(d["value"]), a)}
-        self.kv.pop(key, None) if rec is None else self.kv.__setitem__(key, rec)
-        self.log.append((t, key, rec))
+    def ingest(self, obs: dict[str, Any]) -> None:
+        if obs.get("op", "assert") == "assert" and obs.get("value") is not None:
+            self.items.append({
+                "s": slug(obs["subject"]), "a": attr_slug(obs["attribute"]),
+                "value": str(obs["value"]), "t": to_ts(obs.get("learned_at")) or "",
+            })
 
-    current = lambda self, s, a, context=None: _base_ans([r["value"]], [r["v"]]) if (r := self.kv.get((normalize_subject(s), normalize_attribute(a)))) else _base_ans([], [])
-    as_of = lambda self, s, a, w, context=None: self.current(s, a)
+    def current(self, s: str, a: str, context: str | None = None) -> dict[str, Any]:
+        return self.believed_at(s, a, None, context=context)
 
-    def believed_at(self, subject, attribute, at, context=None, valid_at=None) -> dict:
-        key, lim = (normalize_subject(subject), normalize_attribute(attribute)), to_ts(at)
-        rec = ([r for t, k, r in self.log if t <= lim and k == key] or [None])[-1]
-        return _base_ans([rec["value"]], [rec["v"]]) if rec else _base_ans([], [])
+    def as_of(self, s: str, a: str, when: str, context: str | None = None) -> dict[str, Any]:
+        return self.current(s, a, context=context)
 
-
-def _mm_factory(sources: dict, decider=None, learn_trust: bool = True) -> MemoryMesh:
-    m = MemoryMesh(decider=decider, learn_trust=learn_trust)
-    for name, trust in sources.items():
-        m.set_trust(name, trust)
-    return m
+    def believed_at(self, s: str, a: str, at: str | None, context: str | None = None) -> dict[str, Any]:
+        sn, an, lim = slug(s), attr_slug(a), to_ts(at) if at else None
+        vals = [i["value"] for i in self.items if i["s"] == sn and i["a"] == an and (lim is None or i["t"] <= lim)]
+        return _base_ans(vals)
 
 
-SYSTEMS: dict[str, Callable[[dict], object]] = {"MemoryMesh": _mm_factory, "Latest-write-wins": lambda _: LatestWriteWinsMemory(), "Append-only": lambda _: AppendOnlyMemory()}
-LEARNED_TRUST_SYSTEMS: dict[str, Callable[[dict], object]] = {"MemoryMesh": _mm_factory, "MemoryMesh (fixed)": lambda s: _mm_factory(s, learn_trust=False), "Latest-write-wins": SYSTEMS["Latest-write-wins"], "Append-only": SYSTEMS["Append-only"]}
+class LatestWriteWinsBaseline:
+    """Naive mutable memory where the latest write blindly overwrites prior history."""
+
+    name = "Latest-write-wins"
+
+    def __init__(self):
+        self.kv: dict[tuple[str, str], str] = {}
+        self.log: list[tuple[str, tuple[str, str], str | None]] = []
+
+    def ingest(self, obs: dict[str, Any]) -> None:
+        key = (slug(obs["subject"]), attr_slug(obs["attribute"]))
+        t = to_ts(obs.get("learned_at")) or ""
+        if obs.get("op", "assert") == "retract":
+            self.kv.pop(key, None)
+            self.log.append((t, key, None))
+        elif obs.get("value") is not None:
+            val = str(obs["value"])
+            self.kv[key] = val
+            self.log.append((t, key, val))
+
+    def current(self, s: str, a: str, context: str | None = None) -> dict[str, Any]:
+        val = self.kv.get((slug(s), attr_slug(a)))
+        return _base_ans([val] if val is not None else [])
+
+    def as_of(self, s: str, a: str, when: str, context: str | None = None) -> dict[str, Any]:
+        return self.current(s, a, context=context)
+
+    def believed_at(self, s: str, a: str, at: str, context: str | None = None) -> dict[str, Any]:
+        key, lim = (slug(s), attr_slug(a)), to_ts(at) or ""
+        rec = ([v for t, k, v in self.log if k == key and t <= lim] or [None])[-1]
+        return _base_ans([rec] if rec is not None else [])
 
 
-def check(answer: dict, expect: dict, attribute: str) -> tuple[bool, str]:
-    a_norm = normalize_attribute(attribute)
-    n, got = (lambda v: normalize_value(str(v), a_norm)), (answer.get("values") or [])
+class AgentMemoryAdapter:
+    """Runs scenarios through MemoryDB + Curator."""
+
+    def __init__(self, sources: dict[str, float], curator: Curator):
+        self.db = MemoryDB(":memory:")
+        self.sources = sources
+        self.curator = curator
+
+    def ingest(self, obs: dict[str, Any]) -> None:
+        src = obs.get("source", "user")
+        conf = round(self.sources.get(src, 0.6) * float(obs.get("certainty", 1.0)), 4)
+        note = json.dumps({
+            **obs,
+            "source_trust": self.sources.get(src, 0.6),
+            "computed_confidence": conf,
+        })
+        self.curator.curate(
+            self.db, note, project=obs.get("project") or "",
+            source=src, date=obs.get("learned_at"), mode="note",
+        )
+
+    def current(self, s: str, a: str, context: str | None = None) -> dict[str, Any]:
+        return self.db.current(s, a, context=context)
+
+    def as_of(self, s: str, a: str, when: str, context: str | None = None) -> dict[str, Any]:
+        return self.db.as_of(s, a, when, context=context)
+
+    def believed_at(self, s: str, a: str, at: str, context: str | None = None) -> dict[str, Any]:
+        return self.db.believed_at(s, a, at, context=context)
+
+
+def check_answer(answer: dict[str, Any], expect: dict[str, Any]) -> tuple[bool, str]:
+    got = answer.get("values") or []
+    status = answer.get("status")
+    want_status = expect.get("status")
+    # Treat legacy "current" expectation as matching "active"
+    if want_status == "current":
+        want_status = "active"
+    if status == "current":
+        status = "active"
+
     if "value" in expect:
         if expect["value"] is None and got:
             return False, f"expected nothing, got {got}"
-        if expect["value"] is not None and (answer.get("value") is None or n(answer["value"]) != n(expect["value"])):
-            return False, f"expected value {expect['value']!r}, got {answer.get('value')!r} (values {got})"
-    if "status" in expect and answer.get("status") != expect["status"]:
-        return False, f"expected status {expect['status']!r}, got {answer.get('status')!r}"
-    if "values" in expect and (missing := {n(v) for v in expect["values"]} - {n(v) for v in got}):
-        return False, f"missing candidate values {sorted(missing)}"
-    if "scheduled" in expect and (missing := {n(v) for v in expect["scheduled"]} - {n(s["value"]) for s in answer.get("scheduled") or []}):
-        return False, f"missing scheduled values {sorted(missing)}"
+        if expect["value"] is not None and (answer.get("value") is None or _norm_val(answer["value"]) != _norm_val(expect["value"])):
+            return False, f"expected {expect['value']!r}, got {answer.get('value')!r} (values={got})"
+    if want_status and status != want_status:
+        return False, f"expected status {want_status!r}, got {status!r}"
+    if "values" in expect:
+        missing = {_norm_val(v) for v in expect["values"]} - {_norm_val(v) for v in got}
+        if missing:
+            return False, f"missing values {sorted(missing)}"
     return True, "ok"
 
 
-def _run_scenario(sc: dict, name: str, factory, sources: dict, expect_dispute: bool | None = None) -> list[dict]:
-    system, error, suggested, norms = factory({**sources, **sc.get("sources", {})}), None, set(), {"attribute": normalize_attribute, "subject": normalize_subject}
-    try:
-        for obs in sc["observations"]:
-            if c := obs.get("confirm_alias"):
-                if ((k := c.get("kind", "attribute")), norms[k](c["alias"]), norms[k](c["canonical"])) in suggested:
-                    system.add_alias(k, c["alias"], c["canonical"])
-            elif (f := obs.get("set_freshness")) and hasattr(system, "set_freshness"):
-                system.set_freshness(f["attribute"], f["days"])
-            elif (st := obs.get("set_trust")) and hasattr(system, "set_trust"):
-                system.set_trust(st["source"], st["trust"])
-            elif (a := obs.get("answer")) and hasattr(system, "questions"):
-                s, attr = normalize_subject(a["subject"]), normalize_attribute(a["attribute"])
-                val = normalize_value(str(a["value"]), attr)
-                for q in system.questions("open"):
-                    if (q["subject"], q["attribute_norm"]) == (s, attr) and (ch := next((o for o in q["options"] if normalize_value(str(o["value"]), attr) == val), None)):
-                        system.resolve_question(q["id"], ch["belief_id"], a.get("mode", "correct"), a.get("at"))
-                        break
-            elif not any(k in obs for k in ("set_freshness", "set_trust", "answer")) and isinstance(res := system.ingest(dict(obs)), dict):
-                suggested |= {("attribute", normalize_attribute(obs["attribute"]), s["attribute"]) for s in res.get("similar_attributes", [])} | {("subject", normalize_subject(obs["subject"]), s["subject"]) for s in res.get("similar_subjects", [])}
-    except Exception as e:
-        if name == "MemoryMesh":
-            raise
-        error = f"{type(e).__name__}: {e}"
-    asked, expected, out = (bool(system.questions()) if hasattr(system, "questions") else False), sc.get("expect_dispute", expect_dispute), []
-    for i, q in enumerate(sc["queries"]):
-        if error:
-            ok, why, sig = False, f"could not finish the scenario ({error})", None
-        else:
-            kw = {"context": q.get("context")}
-            ans = system.current(q["subject"], q["attribute"], **kw) if q["type"] == "current" else system.as_of(q["subject"], q["attribute"], q["when"], **kw) if q["type"] == "as_of" else system.believed_at(q["subject"], q["attribute"], q["at"], **kw)
-            ok, why = check(ans, q["expect"], q["attribute"])
-            sig = [ans.get("status"), sorted({normalize_value(str(v), normalize_attribute(q["attribute"])) for v in ans.get("values") or []})]
-        out.append({"scenario": sc["id"], "name": sc["name"], "category": sc["category"], "query": i, "type": q["type"], "system": name, "ok": ok, "why": why, "answer": sig, "asked": asked, "expect_dispute": expected})
-    return out
+def run_eval(
+    path: Path | str = DEFAULT_SCENARIOS,
+    systems: dict[str, Callable[[dict[str, float]], Any]] | None = None,
+) -> dict[str, Any]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    base_sources = data.get("sources", {})
+    sys_map = systems or {
+        "Latest-write-wins": lambda _: LatestWriteWinsBaseline(),
+        "Append-only": lambda _: AppendOnlyBaseline(),
+    }
+    totals = {n: [0, 0] for n in sys_map}
+    by_cat: dict[str, dict[str, list[int]]] = defaultdict(lambda: {n: [0, 0] for n in sys_map})
+    details = []
+
+    for sc in data["scenarios"]:
+        sources = {**base_sources, **sc.get("sources", {})}
+        for name, factory in sys_map.items():
+            sys_obj = factory(sources)
+            for obs in sc["observations"]:
+                if any(k in obs for k in ("confirm_alias", "set_freshness", "set_trust", "answer")):
+                    continue
+                sys_obj.ingest(dict(obs))
+            for idx, q in enumerate(sc["queries"]):
+                kw = {"context": q.get("context")}
+                if q["type"] == "current":
+                    ans = sys_obj.current(q["subject"], q["attribute"], **kw)
+                elif q["type"] == "as_of":
+                    ans = sys_obj.as_of(q["subject"], q["attribute"], q["when"], **kw)
+                else:
+                    ans = sys_obj.believed_at(q["subject"], q["attribute"], q["at"], **kw)
+                ok, why = check_answer(ans, q["expect"])
+                totals[name][0] += int(ok)
+                totals[name][1] += 1
+                by_cat[sc["category"]][name][0] += int(ok)
+                by_cat[sc["category"]][name][1] += 1
+                details.append({"scenario": sc["id"], "name": sc["name"], "category": sc["category"], "query": idx, "system": name, "ok": ok, "why": why})
+
+    return {
+        "systems": list(sys_map),
+        "n_scenarios": len(data["scenarios"]),
+        "n_queries": totals[next(iter(sys_map))][1],
+        "totals": {k: {"correct": v[0], "total": v[1], "accuracy": round(v[0] / v[1], 3) if v[1] else 0.0} for k, v in totals.items()},
+        "by_category": {c: {k: {"correct": v[0], "total": v[1]} for k, v in d.items()} for c, d in sorted(by_cat.items())},
+        "details": details,
+    }
 
 
-def run(path: Path | str = DEFAULT_SCENARIOS, systems: dict | None = None, workers: int = 1) -> dict:
-    systems, data = systems or SYSTEMS, json.loads(Path(path).read_text())
-    sources, default = data.get("sources", {}), data.get("expect_dispute")
-    with ThreadPoolExecutor(max(1, workers)) as ex:
-        results = list(ex.map(lambda j: _run_scenario(*j, sources, default), [(sc, n, f) for sc in data["scenarios"] for n, f in systems.items()]))
-    totals, by_cat = {n: [0, 0] for n in systems}, defaultdict(lambda: {n: [0, 0] for n in systems})
-    by_sc, disp, false_disputes = {n: 0 for n in systems}, {n: dict.fromkeys(("settle", "false", "asked", "warranted", "needed"), 0) for n in systems}, []
-    for r in filter(None, results):
-        name, first = r[0]["system"], r[0]
-        by_sc[name] += all(d["ok"] for d in r)
-        if first["expect_dispute"] is not None:
-            c = disp[name]
-            c["asked"] += first["asked"]
-            c["needed" if first["expect_dispute"] else "settle"] += 1
-            c["warranted" if first["expect_dispute"] else "false"] += first["asked"]
-            if not first["expect_dispute"] and first["asked"]:
-                false_disputes.append({k: first[k] for k in ("scenario", "name", "system")})
-        for d in r:
-            for pair in (totals[name], by_cat[d["category"]][name]):
-                pair[0] += d["ok"]
-                pair[1] += 1
-    rate = lambda a, b: round(a / b, 3) if b else None
-    disputes = {n: {"should_settle": c["settle"], "false_disputes": c["false"], "false_dispute_rate": rate(c["false"], c["settle"]), "questions_asked": c["asked"],
-                    "warranted": c["warranted"], "precision": rate(c["warranted"], c["asked"]), "should_ask": c["needed"], "recall": rate(c["warranted"], c["needed"])}
-                for n, c in disp.items()} if any(c["settle"] + c["needed"] for c in disp.values()) else None
-    return {"systems": list(systems), "n_scenarios": len(data["scenarios"]), "n_queries": totals[next(iter(systems))][1],
-            "totals": {k: {"correct": v[0], "total": v[1], "accuracy": round(v[0] / v[1], 3) if v[1] else 0.0} for k, v in totals.items()},
-            "scenarios_fully_correct": by_sc, "by_category": {c: {k: {"correct": v[0], "total": v[1]} for k, v in d.items()} for c, d in by_cat.items()},
-            "disputes": disputes, "false_disputes": false_disputes, "details": [d for r in results for d in r]}
-
-
-class JudgeBudgetExceeded(RuntimeError):
-    def __init__(self, spent: float, projected: float, budget: float):
-        super().__init__(f"stopped after spending ${spent:.2f}: all runs would cost about ${projected:.2f}, over the ${budget:.2f} budget")
-        self.spent, self.projected, self.budget = spent, projected, budget
-
-
-def judge_comparison(paths: dict[str, Path], judge_factory: Callable[[], object], runs: int = 3, workers: int = 6, budget_usd: float | None = None) -> dict:
-    out: dict = {"runs": runs, "files": {}, "cost_usd": 0.0, "calls": 0, "models": set()}
-    total_runs, done = runs * len(paths), 0
-    for label, path in paths.items():
-        rules, judged = run(path, {"MemoryMesh (rules)": _mm_factory}), []
-        for _ in range(runs):
-            judge = judge_factory()
-            judged.append(run(path, {"MemoryMesh (Claude judge)": lambda src, j=judge: _mm_factory(src, j)}, workers=workers))
-            out["cost_usd"] += getattr(judge, "cost_usd", 0.0)
-            out["calls"] += getattr(judge, "calls", 0)
-            out["models"] |= getattr(judge, "models_used", set())
-            done += 1
-            if budget_usd is not None and (proj := out["cost_usd"] / done * total_runs) > budget_usd:
-                raise JudgeBudgetExceeded(out["cost_usd"], proj, budget_usd)
-        answers: dict = defaultdict(list)
-        for res in judged:
-            for d in res["details"]:
-                answers[(d["scenario"], d["query"])].append((d["answer"], d["ok"], d["why"]))
-        names, n = {d["scenario"]: d["name"] for d in rules["details"]}, rules["n_queries"]
-        changed = [{"scenario": k[0], "query": k[1], "name": names[k[0]], "answers": [a[0] for a in v], "correct": [a[1] for a in v]} for k, v in answers.items() if len({json.dumps(a[0]) for a in v}) > 1]
-        out["files"][label] = {
-            "n_scenarios": rules["n_scenarios"], "n_queries": n, "rules_correct": rules["totals"]["MemoryMesh (rules)"]["correct"],
-            "judge_correct": [r["totals"]["MemoryMesh (Claude judge)"]["correct"] for r in judged], "same_answer_every_run": n - len(changed), "changed_between_runs": changed,
-            "by_category": {cat: {"rules": rules["by_category"][cat]["MemoryMesh (rules)"]["correct"], "judge": [r["by_category"][cat]["MemoryMesh (Claude judge)"]["correct"] for r in judged], "total": rules["by_category"][cat]["MemoryMesh (rules)"]["total"]} for cat in sorted(rules["by_category"])},
-            "judge_failures": [[d for d in r["details"] if not d["ok"]] for r in judged],
-        }
-    return {**out, "models": sorted(out["models"]), "cost_usd": round(out["cost_usd"], 2)}
-
-
-def format_judge_markdown(res: dict, title: str = "Rules vs. a Claude judge", command: str | None = None) -> str:
-    cmd = command or f"python eval/run_eval.py --judge {res['runs']}"
-    lines = [f"# {title}", "", f"Generated by `{cmd}`. Model: {', '.join(res['models']) or 'not reported'}; {res['calls']} decisions, ${res['cost_usd']:.2f}.", ""]
-    for label, f in res["files"].items():
-        n = f["n_queries"]
-        lines += [f"## {label}", "", f"{f['n_scenarios']} scenarios, {n} queries. Rules: {f['rules_correct']}/{n}. Claude judge: {', '.join(f'{c}/{n}' for c in f['judge_correct'])} (consistent {f['same_answer_every_run']}/{n}).", "",
-                  "| Category | Rules | Claude judge, per run |", "|---|---:|---:|",
-                  *(f"| {cat} | {c['rules']}/{c['total']} | " + ", ".join(f"{x}/{c['total']}" for x in c["judge"]) + " |" for cat, c in f["by_category"].items()), ""]
-        if f["changed_between_runs"]:
-            lines += ["Queries whose answer changed between runs:", "", *(f"- {c['scenario']} ({c['name']}), query {c['query']}: {', '.join('right' if ok else 'wrong' for ok in c['correct'])}" for c in f["changed_between_runs"]), ""]
-        if fails := list(dict.fromkeys(f"- run {r}, {d['scenario']} ({d['name']}), {d['type']} query: {d['why']}" for r, rf in enumerate(f["judge_failures"], 1) for d in rf)):
-            lines += ["Judge failures:", "", *fails, ""]
-    return "\n".join(lines)
-
-
-def _summary_rows(res: dict, names: list[str]) -> list[tuple[str, list[str]]]:
-    rows = [("Query accuracy", [f"{res['totals'][n]['accuracy'] * 100:.1f}%" for n in names]), ("Scenarios all-correct", [f"{res['scenarios_fully_correct'][n]}/{res['n_scenarios']}" for n in names])]
-    if d := res.get("disputes"):
-        pct = lambda a, b: f"{a}/{b} ({a / b * 100:.1f}%)" if b else "n/a"
-        rows += [("False dispute rate", [pct(d[n]["false_disputes"], d[n]["should_settle"]) for n in names]),
-                 ("Dispute precision", [pct(d[n]["warranted"], d[n]["questions_asked"]) for n in names]),
-                 ("Disputes when needed", [pct(d[n]["warranted"], d[n]["should_ask"]) for n in names])]
-    return rows
-
-
-def format_table(res: dict) -> str:
-    names, w = res.get("systems") or list(SYSTEMS), max(len(c) for c in res["by_category"]) + 2
+def format_table(res: dict[str, Any]) -> str:
+    names = res["systems"]
+    w = max(len(c) for c in res["by_category"]) + 2
     hdr = "Category".ljust(w) + "".join(n.rjust(20) for n in names)
-    return "\n".join([f"MemoryMesh eval: {res['n_scenarios']} scenarios, {res['n_queries']} queries", "", hdr, "-" * len(hdr),
-                      *(cat.ljust(w) + "".join(f"{d[n]['correct']}/{d[n]['total']}".rjust(20) for n in names) for cat, d in sorted(res["by_category"].items())), "-" * len(hdr),
-                      *(label.ljust(w) + "".join(c.rjust(20) for c in cells) for label, cells in _summary_rows(res, names))])
-
-
-def format_markdown(res: dict) -> str:
-    names = res.get("systems") or list(SYSTEMS)
-    return "\n".join([f"# Eval results\n\n{res['n_scenarios']} scenarios, {res['n_queries']} queries. Generated by `python eval/run_eval.py`.\n",
-                      "| Category | " + " | ".join(names) + " |", "|---|" + "---:|" * len(names),
-                      *(f"| {cat} | " + " | ".join(f"{d[n]['correct']}/{d[n]['total']}" for n in names) + " |" for cat, d in sorted(res["by_category"].items())),
-                      *("| **Query accuracy** | " + " | ".join(f"**{c}**" for c in cells) + " |" if label == "Query accuracy" else f"| {label} | " + " | ".join(cells) + " |" for label, cells in _summary_rows(res, names)),
-                      "\n## Failures\n", *(f"- **{d['system']}** {d['scenario']} ({d['name']}), {d['type']} query: {d['why']}" for d in res["details"] if not d["ok"]),
-                      *(f"- **{d['system']}** {d['scenario']} ({d['name']}): asked a question it should have settled" for d in res.get("false_disputes", []))]) + "\n"
+    lines = [
+        f"MemoryMesh eval: {res['n_scenarios']} scenarios, {res['n_queries']} queries",
+        "", hdr, "-" * len(hdr),
+        *(cat.ljust(w) + "".join(f"{d[n]['correct']}/{d[n]['total']}".rjust(20) for n in names) for cat, d in sorted(res["by_category"].items())),
+        "-" * len(hdr),
+        "Accuracy".ljust(w) + "".join(f"{res['totals'][n]['accuracy'] * 100:.1f}%".rjust(20) for n in names),
+    ]
+    return "\n".join(lines)

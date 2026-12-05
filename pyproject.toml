@@ -48,7 +48,7 @@ packages = ["memorymesh"]
 version = {attr = "memorymesh.__version__"}
 
 [tool.setuptools.package-data]
-memorymesh = ["static/*", "data/*"]
+memorymesh = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

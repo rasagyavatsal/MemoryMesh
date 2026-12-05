@@ -1,60 +1,62 @@
-"""The memorymesh command: subcommands, and what each one opens."""
+"""Tests for the memorymesh CLI subcommands."""
 
-import subprocess
-import sys
-from pathlib import Path
+from __future__ import annotations
 
-from memorymesh import MemoryMesh, cli, paths
+import json
 
-
-def test_help_lists_the_subcommands():
-    out = subprocess.run([sys.executable, "-m", "memorymesh", "--help"],
-                         capture_output=True, text=True, check=True).stdout
-    for command in ("ui", "demo", "mcp"):
-        assert command in out
+from memorymesh import cli
+from memorymesh.db import MemoryDB
 
 
-def test_ui_writes_the_personal_memory_as_a_page_without_a_server(monkeypatch, capsys):
-    opened = []
-    monkeypatch.setattr("webbrowser.open", opened.append)
-    db = paths.default_personal_db()
-    assert cli.main(["ui"]) == 0
-    page = Path(db).with_suffix(".html")
-    assert page.exists() and not Path(db).exists()  # nothing remembered yet: no database is created
-    assert opened == [page.resolve().as_uri()]
+def test_cli_demo_and_ui_export_html(tmp_path, capsys):
+    demo_out = tmp_path / "demo.html"
+    assert cli.main(["demo", "--out", str(demo_out), "--no-open"]) == 0
+    assert demo_out.exists() and "server-a" in demo_out.read_text(encoding="utf-8")
 
-    m = MemoryMesh(db)
-    m.ingest({"subject": "laptop", "attribute": "os", "value": "macOS"})
-    m.store.conn.close()
-    assert cli.main(["ui", "--no-open"]) == 0
-    assert "macOS" in page.read_text() and len(opened) == 1
+    db_path = str(tmp_path / "mem.db")
+    db = MemoryDB(db_path)
+    db.apply_op({"action": "add", "subject": "api", "attribute": "port", "value": "8000", "source": "user"})
+    db.close()
 
-
-def test_demo_writes_its_own_page_and_no_database(tmp_path, monkeypatch):
-    monkeypatch.setattr("webbrowser.open", lambda url: None)
-    out = tmp_path / "maya.html"
-    assert cli.main(["demo", "--out", str(out)]) == 0
-    assert "client-shop" in out.read_text()
-    assert not list(paths.home().glob("demo.db*"))
+    ui_out = tmp_path / "mem.html"
+    assert cli.main(["ui", "--db", db_path, "--out", str(ui_out), "--no-open"]) == 0
+    assert ui_out.exists() and "8000" in ui_out.read_text(encoding="utf-8")
 
 
-def test_no_command_prints_help(capsys):
-    assert cli.main([]) == 1
-    assert "usage" in capsys.readouterr().out
+def test_cli_purge_and_review(tmp_path, monkeypatch, capsys):
+    db_path = str(tmp_path / "mem.db")
+    db = MemoryDB(db_path)
+    db.apply_op({"action": "add", "subject": "wifi", "attribute": "note", "value": "old-passphrase-123", "source": "user"})
+    d1 = db.apply_op({"action": "add", "subject": "shop", "attribute": "launch", "value": "2026-09-01", "source": "pm", "confidence": 0.8})
+    db.apply_op({"action": "dispute", "target_id": d1["memory_id"], "value": "2026-09-15", "source": "cto", "confidence": 0.8})
+    db.close()
+
+    assert cli.main(["review", "--db", db_path, "--all", "--list"]) == 0
+    out = capsys.readouterr().out
+    assert "Open disputes" in out and "2026-09-01" in out
+
+    assert cli.main(["purge", "wifi", "note", "--db", db_path, "--yes"]) == 0
+    assert "Purged 1 memory" in capsys.readouterr().out
 
 
-def test_freshness_shows_and_sets_an_attribute_window(tmp_path, capsys):
-    db = tmp_path / "memory.db"
-    run = lambda *a: cli.main(["freshness", *a, "--db", str(db)])
-    assert run() == 0
-    assert "14 days" in capsys.readouterr().out and not db.exists()
-    assert run("Node version", "3") == 0
-    assert "node_version: values stay fresh for 3 days." in capsys.readouterr().out
-    assert run() == 0
-    assert "node_version: 3 days" in capsys.readouterr().out
-    assert run("node_version") == 0
-    assert "for 3 days" in capsys.readouterr().out
-    assert run("node_version", "--reset") == 0
-    assert "the default, 14 days" in capsys.readouterr().out
-    assert run("node_version", "0") == 1
-    assert run("--reset") == 1
+def test_cli_sync_with_mock_curator(tmp_path, monkeypatch, capsys):
+    claude_dir = tmp_path / ".claude"
+    sess = claude_dir / "projects" / "app" / "s1.jsonl"
+    sess.parent.mkdir(parents=True)
+    sess.write_text(json.dumps({"type": "user", "cwd": "/Users/demo/code/app", "timestamp": "2026-08-01T10:00:00Z", "message": {"content": "API runs on 8080"}}) + "\n")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+
+    from memorymesh import curator
+    monkeypatch.setattr(
+        curator, "_run_claude",
+        lambda args, prompt, timeout=180: json.dumps({
+            "structured_output": {"summary": "API runs on 8080.", "open_tasks": [], "operations": [{"action": "add", "subject": "api", "attribute": "port", "value": "8080", "project": "app", "source": "user", "origin": "user", "confidence": 0.85}]},
+            "total_cost_usd": 0.001, "modelUsage": {"haiku": {}},
+        }),
+    )
+    db_path = str(tmp_path / "sync.db")
+    assert cli.main(["sync", "--db", db_path, "--all"]) == 0
+    assert "synced 1" in capsys.readouterr().out
+    db = MemoryDB(db_path)
+    assert db.current("api", "port", project="app")["value"] == "8080"
+    db.close()

@@ -194,9 +194,9 @@ def build_server(
             if dashboard_writer is not None:
                 out = dashboard_writer(db, graph_path).resolve()
             else:
-                from . import viewer
-                out = viewer.write_db(db, graph_path, "personal memory").resolve()
-                opened = open_browser and viewer.open_in_browser(out)
+                from . import server as srv
+                out = srv.write_dashboard(db, graph_path, "personal memory").resolve()
+                opened = open_browser and srv.open_in_browser(out)
                 return {"graph": str(out), "opened": opened}
         except Exception as e:
             return {"graph": None, "opened": False, "error": str(e)}

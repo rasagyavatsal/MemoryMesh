@@ -4,17 +4,36 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
+import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from . import sync, viewer
+from . import sync
 from .curator import Curator, CuratorError
 from .db import MemoryDB
 from .demo import load_snh_demo
 from .sensitive import SecretRefused
+
+
+def open_in_browser(path: Path | str) -> bool:
+    s = str(path)
+    target = s if s.startswith(("http://", "https://")) else str(Path(path).resolve())
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(target)  # type: ignore[attr-defined]
+            return True
+        cmd = "open" if sys.platform == "darwin" else "xdg-open"
+        if not shutil.which(cmd):
+            return False
+        subprocess.Popen([cmd, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
 
 STATIC = Path(__file__).resolve().parent / "static"
 DASHBOARD_TEMPLATE = STATIC / "dashboard.html"
@@ -187,7 +206,7 @@ def serve(
     url = f"http://{host}:{actual_port}/"
     print(f"MemoryMesh live dashboard ({db_label}): {url}  (Ctrl-C to stop)")
     if open_browser:
-        viewer.open_in_browser(url)
+        open_in_browser(url)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

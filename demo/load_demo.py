@@ -1,51 +1,49 @@
-"""Replay Maya's demo story in the terminal and query the resulting memory."""
+"""Replay the SNH '26 MemoryMesh demo in the terminal and run bitemporal & conflict queries."""
+
+from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from memorymesh import MemoryMesh  # noqa: E402
-from memorymesh.demo import can_hold_demo, load_demo  # noqa: E402
+from memorymesh.db import MemoryDB  # noqa: E402
+from memorymesh.demo import load_snh_demo  # noqa: E402
 
-COLOURS = {"add": 37, "reinforce": 32, "replace": 36, "modify": 36, "coexist": 34, "historical": 35, "reject": 31, "dispute": 33, "retract": 31, "resolve": 32}
 QUERIES = [
-    ("laptop python_version now", "current", ("laptop", "python_version"), None), ("laptop python_version on 2026-07-01", "as_of", ("laptop", "python_version", "2026-07-01"), None),
-    ("recipes-app: tests pass on laptop?", "current", ("tests", "pass_on_laptop"), "recipes-app"), ("client-shop: shop-db region on 2026-08-05 (known now)", "as_of", ("shop-db", "region", "2026-08-05"), "client-shop"),
-    ("client-shop: shop-db region (believed 2026-08-05)", "believed_at", ("shop-db", "region", "2026-08-05"), "client-shop"), ("recipes-app: api port", "current", ("api", "port"), "recipes-app"),
-    ("client-api: api port", "current", ("api", "port"), "client-api"), ("client-shop: deploy branch in staging", "current", ("storefront", "deploy_branch", "staging"), "client-shop"),
-    ("taskweave supports Python 3.12?", "current", ("taskweave", "supports_python_3_12"), None), ("home-server runs", "current", ("home-server", "runs"), None),
-    ("client-shop: deadline", "current", ("shop", "deadline"), "client-shop"), ("recipes-app: hosting", "current", ("app", "hosting"), "recipes-app"),
-    ("client-shop: stripe mode in prod", "current", ("payments", "stripe_mode", "prod"), "client-shop"), ("client-shop: launch date", "current", ("shop", "launch_date"), "client-shop"),
-    ("Maya's package manager (from any project)", "current", ("maya", "package_manager"), "client-api"),
+    ("infra: server-a python_version (now)", "current", ("server-a", "python_version"), {"project": "infra"}),
+    ("infra: server-a python_version (as of 2026-06-15)", "as_of", ("server-a", "python_version", "2026-06-15"), {"project": "infra"}),
+    ("infra: payments-app tests_pass (now — dependency cascade)", "current", ("payments-app", "tests_pass"), {"project": "infra"}),
+    ("infra: server-a runs (multi-valued coexist)", "current", ("server-a", "runs"), {"project": "infra"}),
+    ("client-shop: storefront deploy_branch (staging)", "current", ("storefront", "deploy_branch"), {"context": "staging", "project": "client-shop"}),
+    ("client-shop: storefront deploy_branch (prod)", "current", ("storefront", "deploy_branch"), {"context": "prod", "project": "client-shop"}),
+    ("client-shop: shop-db region on 2026-08-05 (as_of, known now)", "as_of", ("shop-db", "primary_region", "2026-08-05"), {"project": "client-shop"}),
+    ("client-shop: shop-db region on 2026-08-05 (believed_at then)", "believed_at", ("shop-db", "primary_region", "2026-08-05"), {"project": "client-shop"}),
+    ("client-shop: shop launch_date (open dispute)", "current", ("shop", "launch_date"), {"project": "client-shop"}),
+    ("global: user package_manager (visible in any project)", "current", ("user", "package_manager"), {"project": "infra"}),
 ]
 
 
 def main() -> None:
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description="Replay the SNH '26 MemoryMesh demo in the terminal.")
     p.add_argument("--db", default=":memory:")
-    p.add_argument("--claude", action="store_true")
     args = p.parse_args()
-    if args.db != ":memory:" and Path(args.db).exists():
-        old = MemoryMesh(args.db)
-        if not can_hold_demo(old):
-            sys.exit(f"{args.db} holds facts that are not the demo; choose another file.")
-        old.store.conn.close()
-        for s in ("", "-wal", "-shm"):
-            Path(args.db + s).unlink(missing_ok=True)
-    m = MemoryMesh(args.db)
-    print("Replaying Maya's notes...\n")
-    for r in load_demo(m, use_claude=args.claude):
-        f = r["fact"]
-        ctx, proj, col = (f"@{f['context']}" if f.get("context") else ""), (f"{f['project']}: " if f.get("project") else ""), (f"\033[{COLOURS[r['action']]}m" if r["action"] in COLOURS else "")
-        print(f"{r['date'][:10]} {r['source']:<14} {proj}{f['subject']}.{f['attribute']}{ctx} = {f.get('value')}\n    {col}{r['action'].upper():<10}\033[0m {r['reason']}")
+    db = MemoryDB(args.db)
+    print("Replaying SNH '26 demo...\n")
+    for r in load_snh_demo(db):
+        m = r["memory"] or {}
+        label = f"{m.get('project') + ': ' if m.get('project') else ''}{m.get('subject', '')}.{m.get('attribute', '')} = {m.get('value', '')}"
+        print(f"  {r['action'].upper():<10} {label:<46} {r['reason']}")
         if r["stale"]:
-            print(f"    \033[33mSTALE     \033[0m cascade marked {', '.join(r['stale'])} stale")
-    print("\nAsking the memory:\n")
-    for label, method, a, proj in QUERIES:
-        ans = getattr(m, method)(*a, project=proj)
+            print(f"  STALE      cascaded stale to {', '.join(r['stale'])}")
+    print("\nQuerying the bitemporal memory graph:\n")
+    for title, method, pos, kw in QUERIES:
+        ans = getattr(db, method)(*pos, **kw)
         val = ans.get("value") or ", ".join(ans.get("values") or []) or "-"
-        print(f"  {label:<62} {val:<22} [{ans['status']}]" + (f"  ({ans['note']})" if ans.get("note") else "") + (f"\n      ? {ans['question']['question']}" if ans.get("question") else ""))
+        print(f"  {title:<62} {val:<16} [{ans['status']}]")
+        if ans.get("question"):
+            print(f"      ? {ans['question']['question']}")
+    db.close()
 
 
 if __name__ == "__main__":

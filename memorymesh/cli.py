@@ -1,83 +1,116 @@
-"""The ``memorymesh`` CLI."""
+"""The `memorymesh` CLI."""
 
 from __future__ import annotations
 
 import argparse
 import contextlib
 import sys
-import webbrowser
 from pathlib import Path
 
 from . import __version__, paths
+from .db import MemoryDB
 
 
 @contextlib.contextmanager
-def _open_memory(db: str):
-    from .memory import MemoryMesh
-    m = MemoryMesh(db)
+def _open_db(db: str):
+    m = MemoryDB(db)
     try:
         yield m
     finally:
-        m.store.conn.close()
+        m.close()
 
 
-def _show(memory, out: Path, label: str, what: str, open_it: bool) -> None:
-    from . import viewer
-    path = viewer.write(memory, out, label)
-    print(f"MemoryMesh {what}: {path}")
-    if open_it:
-        webbrowser.open(path.resolve().as_uri())
+def cmd_sync(args) -> int:
+    from . import sync
+    from .curator import Curator
+    db_path = args.db or paths.personal_db()
+    project = None if args.all else (args.project if args.project is not None else None)
+    with _open_db(db_path) as db:
+        curator = Curator(model=args.model)
+        res = sync.sync_all(db, curator, project=project, limit=args.limit, force=args.force)
+    if not args.quiet:
+        print(
+            f"MemoryMesh sync ({db_path}): synced {res['synced']}, skipped {res['skipped']}, "
+            f"failed {res['failed']}, extracted {res['facts']} fact(s)."
+        )
+        for err in res["errors"][:5]:
+            print(f"  error [{err['session_id']}]: {err['error']}")
+    return 0 if res["failed"] == 0 else 1
+
+
+def cmd_serve(args) -> int:
+    from . import demo, server
+    if args.demo:
+        with _open_db(":memory:") as db:
+            demo.load_snh_demo(db)
+            server.serve(db, args.host, args.port, db_label="SNH '26 demo", open_browser=not args.no_open)
+        return 0
+    db_path = args.db or paths.personal_db()
+    with _open_db(db_path) as db:
+        server.serve(db, args.host, args.port, db_label=db_path, open_browser=not args.no_open)
+    return 0
 
 
 def cmd_ui(args) -> int:
-    db = args.db or paths.personal_db()
-    with _open_memory(db if Path(db).exists() else ":memory:") as m:
-        _show(m, Path(args.out) if args.out else Path(db).with_suffix(".html"), db, f"personal memory from {db}", not args.no_open)
+    from . import server
+    db_path = args.db or paths.personal_db()
+    out = Path(args.out) if args.out else Path(db_path).with_suffix(".html")
+    with _open_db(db_path if Path(db_path).exists() else ":memory:") as db:
+        page = server.write_dashboard(db, out, db_path)
+    print(f"MemoryMesh dashboard snapshot: {page}")
+    if not args.no_open:
+        server.open_in_browser(page)
     return 0
 
 
 def cmd_demo(args) -> int:
-    from .demo import load_demo
-    with _open_memory(":memory:") as m:
-        load_demo(m)
-        _show(m, Path(args.out) if args.out else paths.home() / "demo.html", "demo", "demo (Maya's story)", not args.no_open)
+    from . import demo, server
+    out = Path(args.out) if args.out else paths.home() / "demo.html"
+    with _open_db(":memory:") as db:
+        demo.load_snh_demo(db)
+        page = server.write_dashboard(db, out, "SNH '26 demo")
+    print(f"MemoryMesh SNH '26 demo: {page}")
+    if not args.no_open:
+        server.open_in_browser(page)
     return 0
 
 
 def cmd_review(args) -> int:
     from . import review
-    db = args.db or paths.personal_db()
-    if db != ":memory:" and not Path(db).exists():
+    db_path = args.db or paths.personal_db()
+    if db_path != ":memory:" and not Path(db_path).exists():
         print("Nothing to review: nothing has been remembered yet.")
         return 0
     project = None if args.all else (args.project if args.project is not None else paths.detect_project())
-    with _open_memory(db) as m:
-        review.run(m, project, args.days, list_only=args.list)
+    with _open_db(db_path) as db:
+        review.run(db, project, args.days, list_only=args.list)
     return 0
 
 
 def cmd_purge(args) -> int:
-    db = args.db or paths.personal_db()
-    if db != ":memory:" and not Path(db).exists():
+    from . import server
+    db_path = args.db or paths.personal_db()
+    if db_path != ":memory:" and not Path(db_path).exists():
         print("Nothing to purge: nothing has been remembered yet.")
         return 1
-    with _open_memory(db) as m:
+    with _open_db(db_path) as db:
         kw = {"value": args.value, "context": args.context}
         try:
+            proj = args.project if args.project is not None else paths.detect_project()
             try:
-                proj = args.project if args.project is not None else paths.detect_project()
-                plan = m.purge(args.subject, args.attribute, project=proj, dry_run=True, **kw)
+                plan = db.purge(args.subject, args.attribute, project=proj, dry_run=True, **kw)
             except ValueError:
                 if args.project is not None:
                     raise
-                plan = m.purge(args.subject, args.attribute, dry_run=True, **kw)
+                plan = db.purge(args.subject, args.attribute, dry_run=True, **kw)
         except ValueError as e:
             print(e)
             return 1
         where = f" in project {plan['project']!r}" if plan["project"] else ""
-        print(f"This removes {plan['subject']}.{plan['attribute']}{where} from every version, log and index. It can't be undone.")
-        for b in plan["beliefs"]:
-            print(f"  {b['belief_id']}{' @' + b['context'] if b['context'] else ''}  {b['status']:<10}  {b['value']}  ({b['versions']} version{'s' * (b['versions'] != 1)})")
+        print(f"This removes {plan['subject']}.{plan['attribute']}{where} from every version, log, and search index. It can't be undone.")
+        for m in plan["memories"]:
+            ctx = f" @{m['context']}" if m["context"] else ""
+            print(f"  {m['memory_id']}{ctx}  {m['status']:<10}  {m['value']}  ({m['versions']} version{'s' * (m['versions'] != 1)})")
         if not args.yes:
             try:
                 ans = input("Purge? [y/N] ").strip().lower()
@@ -86,64 +119,54 @@ def cmd_purge(args) -> int:
             if ans not in ("y", "yes"):
                 print("Nothing was changed.")
                 return 1
-        out = m.purge(args.subject, args.attribute, project=plan["project"], **kw)
-        print(f"Purged {len(out['beliefs'])} belief(s), {out['versions']} versions." + (f"\n{out['note']}" if out.get("note") else ""))
-        page = Path(db).with_suffix(".html")
-        if db != ":memory:" and page.exists():
-            from . import viewer
-            viewer.write(m, page, db)
+        out = db.purge(args.subject, args.attribute, project=plan["project"], **kw)
+        print(f"Purged {len(out['memories'])} memory(s), {out['versions']} versions.")
+        page = Path(db_path).with_suffix(".html")
+        if db_path != ":memory:" and page.exists():
+            server.write_dashboard(db, page, db_path)
             print(f"Rewrote {page} without it.")
     return 0
 
 
-def cmd_freshness(args) -> int:
-    db, changing = args.db or paths.personal_db(), args.days is not None or args.reset
-    if (changing and not args.attribute) or (args.days is not None and args.reset):
-        print("Give an attribute and either a number of days or --reset.")
-        return 1
-    with _open_memory(db if changing or Path(db).exists() else ":memory:") as m:
-        if changing:
-            try:
-                out = m.set_freshness(args.attribute, None if args.reset else args.days)
-            except ValueError as e:
-                print(e)
-                return 1
-            print(f"{out['attribute']}: values stay fresh for {'the default, ' if out['default'] else ''}{out['freshness_days']:g} days.")
-            return 0
-        windows = m.freshness_windows()
-        if args.attribute:
-            from .normalize import normalize_attribute
-            a = normalize_attribute(args.attribute, m.store.aliases("attribute"))
-            days = windows["attributes"].get(a)
-            print(f"{a}: values stay fresh for {'the default, ' if days is None else ''}{days or windows['default']:g} days.")
-            return 0
-        print(f"Values stay fresh for {windows['default']:g} days unless their attribute says otherwise.")
-        for a, days in windows["attributes"].items():
-            print(f"  {a}: {days:g} days")
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
-    from .memory import REVIEW_AFTER_DAYS
-    p = argparse.ArgumentParser(prog="memorymesh", description="A personal, conflict-aware memory for AI agents.")
+    from .review import REVIEW_AFTER_DAYS
+    p = argparse.ArgumentParser(prog="memorymesh", description="Agent-first, conflict-aware bitemporal memory.")
     p.add_argument("--version", action="version", version=f"memorymesh {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
     specs = [
-        ("ui", "open your personal memory as a web page", cmd_ui, [("--db", {}), ("--out", {}), ("--no-open", {"action": "store_true"})]),
-        ("demo", "open the demo story as a web page", cmd_demo, [("--out", {}), ("--no-open", {"action": "store_true"})]),
-        ("review", "go through pending housekeeping", cmd_review,
-         [("--list", {"action": "store_true"}), ("--project", {}), ("--all", {"action": "store_true"}), ("--days", {"type": float, "default": REVIEW_AFTER_DAYS}), ("--db", {})]),
-        ("purge", "remove a value from history", cmd_purge,
-         [("subject", {}), ("attribute", {}), ("--value", {}), ("--context", {}), ("--project", {}), ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--db", {})]),
-        ("freshness", "show or set attribute freshness windows", cmd_freshness,
-         [("attribute", {"nargs": "?"}), ("days", {"nargs": "?", "type": float}), ("--reset", {"action": "store_true"}), ("--db", {})]),
+        ("sync", "incrementally extract all ~/.claude/ sessions into memory", cmd_sync, [
+            ("--project", {}), ("--all", {"action": "store_true"}), ("--limit", {"type": int}),
+            ("--force", {"action": "store_true"}), ("--model", {}), ("--quiet", {"action": "store_true"}), ("--db", {}),
+        ]),
+        ("serve", "run the live interactive MemoryMesh web dashboard", cmd_serve, [
+            ("--host", {"default": "127.0.0.1"}), ("--port", {"type": int, "default": 8765}),
+            ("--demo", {"action": "store_true"}), ("--no-open", {"action": "store_true"}), ("--db", {}),
+        ]),
+        ("ui", "export your personal memory as an offline web page", cmd_ui, [
+            ("--db", {}), ("--out", {}), ("--no-open", {"action": "store_true"}),
+        ]),
+        ("demo", "export the SNH '26 demo as an offline web page", cmd_demo, [
+            ("--out", {}), ("--no-open", {"action": "store_true"}),
+        ]),
+        ("review", "review open disputes, stale facts, and old facts", cmd_review, [
+            ("--list", {"action": "store_true"}), ("--project", {}), ("--all", {"action": "store_true"}),
+            ("--days", {"type": float, "default": REVIEW_AFTER_DAYS}), ("--db", {}),
+        ]),
+        ("purge", "permanently remove a value from history and indexes", cmd_purge, [
+            ("subject", {}), ("attribute", {}), ("--value", {}), ("--context", {}), ("--project", {}),
+            ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--db", {}),
+        ]),
         ("mcp", "run the MCP server over stdio", lambda a: (__import__("memorymesh.mcp_server", fromlist=["main"]).main(), 0)[1], []),
-        ("install", "set up Claude Code integration", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(False, a.yes, a.dry_run, desktop=a.desktop),
-         [("--desktop", {"action": "store_true"}), ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"})]),
-        ("uninstall", "undo what install set up", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(True, a.yes, a.dry_run),
-         [("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"})]),
-        ("hook", "run a Claude Code hook", lambda a: __import__("memorymesh.hook", fromlist=["main"]).main(a.name),
-         [("name", {"choices": ["session-start", "prompt", "after-answer", "after-answer-worker", "tool-output"]})]),
+        ("install", "set up Claude Code hooks, MCP server, and skills", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(False, a.yes, a.dry_run, desktop=a.desktop), [
+            ("--desktop", {"action": "store_true"}), ("--yes", {"action": "store_true"}),
+            ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
+        ]),
+        ("uninstall", "undo what install set up", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(True, a.yes, a.dry_run), [
+            ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
+        ]),
+        ("hook", "run a Claude Code hook", lambda a: __import__("memorymesh.hook", fromlist=["main"]).main(a.name), [
+            ("name", {"choices": ["session-start", "prompt", "after-answer", "after-answer-worker", "tool-output"]}),
+        ]),
     ]
     for name, help_text, fn, flags in specs:
         sp = sub.add_parser(name, help=help_text)

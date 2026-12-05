@@ -915,6 +915,7 @@ class MemoryDB:
                 raise ValueError(f"memory {chosen_id} not found")
             self._new_version(
                 chosen_id, T, status="historical" if winner.status == "historical" else "active",
+                add_source={"source": "user", "origin": "user", "confidence": 0.9, "learned_at": T, "quote": note},
                 action="resolve", reason=f"Chosen by user in question #{question_id}. {note}".strip(),
             )
             losers: list[str] = []

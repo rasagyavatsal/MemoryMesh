@@ -1,8 +1,8 @@
-"""MemoryMesh: conflict-aware, bitemporal long-term memory for AI agents."""
+"""MemoryMesh: agent-first, conflict-aware bitemporal long-term memory."""
 
-from .engine import EngineConfig, decide
-from .memory import MemoryMesh
-from .models import Action, Observation, SlotRef, Status
+from .curator import Curator
+from .db import MemoryDB
+from .sync import sync_all
 
-__all__ = ["MemoryMesh", "EngineConfig", "decide", "Observation", "SlotRef", "Status", "Action"]
+__all__ = ["MemoryDB", "Curator", "sync_all"]
 __version__ = "0.18.1"  # x-release-please-version

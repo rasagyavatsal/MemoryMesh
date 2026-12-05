@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
-from .normalize import slug
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.strip().lower()).strip("-")
 
 
 def home() -> Path:
@@ -40,7 +43,7 @@ def detect_project(folder: str | None = None) -> str:
     except OSError:
         return ""
     path = next((p for p in (path, *path.parents) if (p / ".git").exists()), path)
-    return "" if path in (Path.home().resolve(), Path(path.anchor)) else slug(path.name)
+    return "" if path in (Path.home().resolve(), Path(path.anchor)) else _slug(path.name)
 
 
 def resolve(path: str, base: str | None = None) -> str:

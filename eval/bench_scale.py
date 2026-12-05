@@ -1,122 +1,45 @@
-"""Scale benchmark: ingest time, query latency, and EXPLAIN QUERY PLAN checks."""
+"""Scale benchmark: ingest latency and bitemporal query latency on MemoryDB."""
 
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import platform
-import random
-import re
-import sqlite3
 import statistics
-import subprocess
 import sys
 import tempfile
 import time
-from contextlib import suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "eval")]
-from bench_recall import QUERIES, START, facts, slot  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from memorymesh.db import MemoryDB  # noqa: E402
 
-from memorymesh import MemoryMesh  # noqa: E402
-
-DEFAULT_SIZES, FULL_SIZES = [10_000, 25_000], [10_000, 25_000, 50_000, 100_000]
-OPERATIONS = ["current", "as_of", "believed_at", "recall", "recall (broad)"]
-_LIT = re.compile(r"'(?:[^']|'')*'|\b\d+(?:\.\d+)?\b")
+START = datetime(2026, 7, 1)
 
 
-def machine() -> dict:
-    cpu, mem = platform.processor() or platform.machine(), None
-    with suppress(OSError, subprocess.SubprocessError):
-        if sys.platform == "darwin":
-            cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True, check=True).stdout.strip() or cpu
-        elif Path("/proc/cpuinfo").exists() and (names := re.findall(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())):
-            cpu = names[0].strip()
-    with suppress(ValueError, OSError, AttributeError):
-        mem = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30)
-    return {"cpu": cpu, "cores": os.cpu_count(), "memory_gb": mem, "os": f"{platform.system()} {platform.release()} ({platform.machine()})", "python": platform.python_version(), "sqlite": sqlite3.sqlite_version}
-
-
-def _plans(conn: sqlite3.Connection, work) -> list[dict]:
-    seen: dict[str, str] = {}
-    conn.set_trace_callback(lambda sql: seen.setdefault(_LIT.sub("?", sql), sql))
-    try:
-        work()
-    finally:
-        conn.set_trace_callback(None)
-    return [{"sql": " ".join(tpl.split()), "plan": (plan := [r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + sql)]),
-             "scans": [p for p in plan if p.startswith("SCAN ") and "VIRTUAL TABLE" not in p and p.split()[1] not in set(re.findall(r"(\w+)(?:\([^)]*\))?\s+AS\s*\(", sql))]}
-            for tpl, sql in seen.items() if re.match(r"\s*(SELECT|WITH|INSERT|UPDATE|DELETE)", sql, re.I)]
-
-
-def run(n: int, versions: int, samples: int, seed: int = 0) -> dict:
-    rng, slots = random.Random(seed), max(1, n // versions)
-    moment = lambda: (START + timedelta(minutes=rng.uniform(0, n))).isoformat(timespec="seconds")
-    some = lambda: slot(rng.randrange(slots))
+def run(n: int = 5000) -> dict[str, float]:
     with tempfile.TemporaryDirectory() as tmp:
-        m = MemoryMesh(str(Path(tmp) / "scale.db"))
-        per_obs = [(t := time.perf_counter(), m.ingest(f), time.perf_counter() - t)[2] for f in facts(n, versions)]
-        opened, changed = per_obs[:slots], per_obs[slots:]
-        counts = {tbl: m.store.one(f"SELECT count(*) FROM {tbl}")[0] for tbl in ("observations", "beliefs")}
-        invoke = lambda op: (m.current(*some()) if op == "current"
-                             else getattr(m, op)(*some(), moment()) if op in ("as_of", "believed_at")
-                             else m.recall(f"{(sa := some())[0]} {sa[1].split('_')[0]}" if op == "recall" else rng.choice(QUERIES)))
-        latency, plans = {}, {}
-        for op in OPERATIONS:
-            plans[op] = _plans(m.store.conn, lambda o=op: [invoke(o) for _ in range(3)])
-            times = [(t := time.perf_counter(), invoke(op), (time.perf_counter() - t) * 1000)[2] for _ in range(samples)]
-            latency[op] = {"p50_ms": round(statistics.median(times), 3), "p95_ms": round(statistics.quantiles(times, n=20, method="inclusive")[18], 3)}
-        end = (START + timedelta(minutes=n)).isoformat()
-        plans["ingest"] = _plans(m.store.conn, lambda: m.ingest({"subject": "zebra-1", "attribute": "colour", "value": "striped", "source": "cmdb", "learned_at": end}))
-        m.store.conn.close()
-        size_mb = sum(p.stat().st_size for p in Path(tmp).glob("scale.db*")) / 2**20
-    mean_ms = lambda ts: round(sum(ts) / len(ts) * 1000, 3) if ts else None
-    return {"observations": n, "facts": slots, **counts, "db_mb": round(size_mb, 1),
-            "ingest": {"total_s": round(sum(per_obs), 2), "mean_ms": mean_ms(per_obs), "new_fact_mean_ms": mean_ms(opened),
-                       "new_fact_last_tenth_mean_ms": mean_ms(opened[-max(1, len(opened) // 10):]), "change_mean_ms": mean_ms(changed)},
-            "latency": latency, "plans": plans}
+        db = MemoryDB(str(Path(tmp) / "scale.db"))
+        t0 = time.perf_counter()
+        for i in range(n):
+            at = (START + timedelta(minutes=i)).isoformat()
+            db.apply_op({"action": "add", "subject": f"srv-{i // 5}", "attribute": f"attr_{i % 5}", "value": f"v{i}", "source": "cmdb", "learned_at": at})
+        ingest_ms = (time.perf_counter() - t0) / max(1, n) * 1000
+        cur_ms = statistics.median((t := time.perf_counter(), db.current(f"srv-{i}", "attr_0"), (time.perf_counter() - t) * 1000)[2] for i in range(min(50, n // 5 or 1)))
+        as_of_ms = statistics.median((t := time.perf_counter(), db.as_of(f"srv-{i}", "attr_0", "2026-07-02"), (time.perf_counter() - t) * 1000)[2] for i in range(min(50, n // 5 or 1)))
+        bel_ms = statistics.median((t := time.perf_counter(), db.believed_at(f"srv-{i}", "attr_0", "2026-07-02"), (time.perf_counter() - t) * 1000)[2] for i in range(min(50, n // 5 or 1)))
+        search_ms = statistics.median((t := time.perf_counter(), db.search(f"srv-{i}"), (time.perf_counter() - t) * 1000)[2] for i in range(min(50, n // 5 or 1)))
+        db.close()
+    return {"n": n, "ingest_ms": round(ingest_ms, 3), "current_ms": round(cur_ms, 3), "as_of_ms": round(as_of_ms, 3), "believed_at_ms": round(bel_ms, 3), "search_ms": round(search_ms, 3)}
 
 
-def markdown(report: dict, baseline: dict | None) -> str:
-    mc, runs, fmt = report["machine"], report["runs"], (lambda v: f"{v:.2f} ms" if v is not None else "n/a")
-    lines = ["# Scale benchmark", "", f"Generated by `{report['command']}` on {mc['cpu']} ({mc['cores']} cores), {mc['os']}, Python {mc['python']}, SQLite {mc['sqlite']}.", "",
-             "| Observations | Facts | Belief rows | DB size | Ingest | New fact | Last tenth | Change |", "|---:|---:|---:|---:|---:|---:|---:|---:|",
-             *(f"| {r['observations']:,} | {r['facts']:,} | {r['beliefs']:,} | {r['db_mb']} MB | {r['ingest']['mean_ms']:.2f} ms | {r['ingest']['new_fact_mean_ms']:.2f} ms | {r['ingest']['new_fact_last_tenth_mean_ms']:.2f} ms | {fmt(r['ingest']['change_mean_ms'])} |" for r in runs),
-             "", "| Observations | " + " | ".join(OPERATIONS) + " |", "|---:|" + "---:|" * len(OPERATIONS),
-             *(f"| {r['observations']:,} | " + " | ".join(f"{r['latency'][o]['p50_ms']:.2f} / {r['latency'][o]['p95_ms']:.2f} ms" for o in OPERATIONS) + " |" for r in runs)]
-    if baseline and (before := {r["observations"]: r for r in baseline["runs"]}) and (both := [r for r in runs if r["observations"] in before]):
-        lines += ["", "## Before and after", "", "| Observations | Measure | Before | After |", "|---:|---|---:|---:|",
-                  *(f"| {r['observations']:,} | {o}, p50 | {before[r['observations']]['latency'][o]['p50_ms']:.2f} ms | {r['latency'][o]['p50_ms']:.2f} ms |"
-                    for r in both for o in OPERATIONS if o in before[r["observations"]]["latency"])]
-    lines += ["", "## Query plans", "", *(line for op, ps in runs[-1]["plans"].items()
-              for line in [f"### {op}", "", *(row for p in ps for row in [f"- `{p['sql']}`", *(f"  - {s}" for s in p["plan"])]), ""])]
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    for flag, kw in [("--sizes", {"type": int, "nargs": "+"}), ("--full", {"action": "store_true"}), ("--versions", {"type": int, "default": 5}),
-                     ("--samples", {"type": int, "default": 200}), ("--out", {"default": str(ROOT / "eval" / "scale_results")}), ("--baseline", {})]:
-        ap.add_argument(flag, **kw)
-    args = ap.parse_args(argv)
-    sizes = args.sizes or (FULL_SIZES if args.full else DEFAULT_SIZES)
-    cmd = "python eval/bench_scale.py" + (" --full" if sizes == FULL_SIZES else "" if sizes == DEFAULT_SIZES else " --sizes " + " ".join(map(str, sizes)))
-    runs = [run(n, args.versions, args.samples) for n in sizes]
-    report = {"command": cmd, "machine": machine(), "versions": args.versions, "samples": args.samples, "runs": runs}
-    bp = args.baseline if args.baseline is not None else (str(p) if (p := ROOT / "eval" / "scale_baseline.json").exists() else None)
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n")
-    out.with_suffix(".md").write_text(markdown(report, json.loads(Path(bp).read_text()) if bp else None))
-    scans = [(r["observations"], op, p["sql"]) for r in runs for op, ps in r["plans"].items() for p in ps if p["scans"]]
-    for n, op, sql in scans:
-        print(f"full table scan at {n:,} observations in {op}: {sql}", file=sys.stderr)
-    return 1 if scans else 0
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--size", type=int, default=5000)
+    args = p.parse_args()
+    res = run(args.size)
+    for k, v in res.items():
+        print(f"{k:<15} {v}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
