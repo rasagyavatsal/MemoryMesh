@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.18.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.17.0...v0.18.0) (2026-12-05)
+
+
+### Features
+
+* **install:** have /memorymesh store the lasting facts it finds before showing the graph ([7718d07](https://github.com/rasagyavatsal/MemoryMesh/commit/7718d07fc5e059c8218bd7503f00b1507ba41174))
+* **install:** install a /memorymesh skill that catches up on past sessions ([55df4a2](https://github.com/rasagyavatsal/MemoryMesh/commit/55df4a2817c18a9c638df303e7d7d668ad11f906))
+* **mcp:** add a session_digest tool that sums up saved Claude Code sessions ([a749230](https://github.com/rasagyavatsal/MemoryMesh/commit/a749230bebca07cbfdeca058e080349440b1c1aa))
+* **mcp:** add a show_graph tool that writes and opens the memory's graph page ([ef9eae1](https://github.com/rasagyavatsal/MemoryMesh/commit/ef9eae14632a805f3453838b0d81c1093ef5c0be))
+* **sensitive:** replace secrets in free text with a marker ([0b2b53e](https://github.com/rasagyavatsal/MemoryMesh/commit/0b2b53ea9fa472f0e337e991a64a4818d5cfe47e))
+
+
+### Bug Fixes
+
+* **mcp:** open the /memorymesh graph page in the browser instead of linking it ([468f5e2](https://github.com/rasagyavatsal/MemoryMesh/commit/468f5e281b95d2b0348371f8d3c0aa207092bf86))
+
+
+### Documentation
+
+* describe the /memorymesh command ([c38d9ef](https://github.com/rasagyavatsal/MemoryMesh/commit/c38d9efc23328db5720c46f0129f700e149653fe))
+
 ## [0.17.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.16.1...v0.17.0) (2026-12-05)
 
 
