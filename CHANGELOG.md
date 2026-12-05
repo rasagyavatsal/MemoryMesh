@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.14.0...v0.15.0) (2026-12-05)
+
+
+### Features
+
+* **eval:** report false dispute rate and dispute precision ([e7ee9d3](https://github.com/rasagyavatsal/MemoryMesh/commit/e7ee9d3c74829af1d990e0ea2ec63fd0071eb312))
+
+
+### Documentation
+
+* report the false dispute rate in the README's eval section ([9cbf111](https://github.com/rasagyavatsal/MemoryMesh/commit/9cbf11123096ed9334679b67c96d459bf2d6faf3)), closes [#6](https://github.com/rasagyavatsal/MemoryMesh/issues/6)
+
 ## [0.14.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.13.0...v0.14.0) (2026-12-04)
 
 
