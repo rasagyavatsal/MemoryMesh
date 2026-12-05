@@ -561,8 +561,9 @@ class Store:
         return self.conn.execute(sql, args).fetchall()
 
     def rows_for_slot_all_versions(self, subject_norm: str, attribute_norm: str) -> list[Belief]:
+        # '+row_id': see rows_at.
         rows = self.conn.execute(
-            "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY row_id",
+            "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY +row_id",
             (subject_norm, attribute_norm))
         return [Belief.from_row(r) for r in rows]
 
@@ -591,7 +592,10 @@ class Store:
         if attribute_norm is not None:
             sql += " AND attribute_norm = ?"
             args.append(attribute_norm)
-        sql += " ORDER BY row_id"
+        # For one slot, '+row_id' keeps SQLite from reading the subject's rows in row
+        # order to save a sort, and has it use the slot's own index instead.
+        one_slot = subject_norm is not None and attribute_norm is not None
+        sql += " ORDER BY +row_id" if one_slot else " ORDER BY row_id"
         return [Belief.from_row(r) for r in self.conn.execute(sql, args)]
 
     def retire_row(self, row_id: int, at: str) -> None:
