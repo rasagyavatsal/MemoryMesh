@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.19.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.18.1...v0.19.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* wire CLI and evals onto agent-first core and drop legacy rule modules
+
+### Features
+
+* **curator:** add agent-driven conflict resolver and fact extractor ([a7ede18](https://github.com/rasagyavatsal/MemoryMesh/commit/a7ede1883480d73853454a7fcf5c42521d2e120b))
+* **db:** add bitemporal agent-first memory graph store ([a483310](https://github.com/rasagyavatsal/MemoryMesh/commit/a483310d398580e06adff0faffe3f609b432e34b))
+* **hooks:** add automatic recall, session sync, and Stop after-answer updates ([1673b2b](https://github.com/rasagyavatsal/MemoryMesh/commit/1673b2b560fde476d7cf5feefeda5a86d4ecfc94))
+* **sync:** add incremental auto-extractor for all ~/.claude sessions ([e07ec65](https://github.com/rasagyavatsal/MemoryMesh/commit/e07ec654f4b71d222969e57c35c7822401ba06b0))
+* **ui:** add live interactive web dashboard and SNH demo mode ([4d764ae](https://github.com/rasagyavatsal/MemoryMesh/commit/4d764ae879c64afdac98fe18edd76ba5a2da49bd))
+
+
+### Bug Fixes
+
+* **ui:** use Cytoscape background-opacity for subject group boxes ([5e6a225](https://github.com/rasagyavatsal/MemoryMesh/commit/5e6a2251e336d1ef3347542b9e1e7e7f979fe961))
+
+
+### Documentation
+
+* rewrite README in plain prose for the agent-first MemoryMesh ([01a7b76](https://github.com/rasagyavatsal/MemoryMesh/commit/01a7b764c80fdb5107d65fb48e351ea18aad3509))
+
+
+### Code Refactoring
+
+* wire CLI and evals onto agent-first core and drop legacy rule modules ([06c3f5b](https://github.com/rasagyavatsal/MemoryMesh/commit/06c3f5b6996e0724740762864c775609a005d716))
+
 ## [0.18.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.18.0...v0.18.1) (2026-12-05)
 
 
