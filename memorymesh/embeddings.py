@@ -1,23 +1,4 @@
-"""Optional: find facts by meaning in recall, not only by keyword.
-
-Keyword recall misses a question worded differently from the stored fact
-("which interpreter does server-a use?" vs ``python_version``), and an agent
-that finds nothing stores a duplicate instead of updating what is known. With
-an embedder, recall also ranks facts by how close their meaning is to the
-query and merges the two rankings.
-
-Embeddings only help *find* facts. They never decide conflicts or match
-facts into one slot, so the rules stay deterministic and MemoryMesh still
-runs without any model. Nothing here needs an API key: the embeddings come
-from a model on this machine. Choose one with ``MEMORYMESH_EMBEDDINGS``:
-
-    local    sentence-transformers on this machine, if installed (model:
-             MEMORYMESH_EMBED_MODEL, default all-MiniLM-L6-v2)
-    (unset)  keyword recall only
-
-Any object with ``name`` and ``embed(texts, kind)`` works, which is how the
-tests plug in a fake one.
-"""
+"""Optional local embeddings for semantic recall fusion."""
 
 from __future__ import annotations
 
@@ -31,37 +12,30 @@ log = logging.getLogger(__name__)
 
 
 class Embedder(Protocol):
-    name: str  # identifies the model, so cached vectors from another model are not reused
-
-    def embed(self, texts: Sequence[str], kind: str) -> list[list[float]]:
-        """Embed ``texts``; ``kind`` is "document" for stored facts, "query" for questions."""
-        ...
+    name: str
+    def embed(self, texts: Sequence[str], kind: str) -> list[list[float]]: ...
 
 
 class LocalEmbedder:
     def __init__(self, model: str = "all-MiniLM-L6-v2"):
         from sentence_transformers import SentenceTransformer
-        self.model = SentenceTransformer(model)
-        self.name = f"local:{model}"
+        self.model, self.name = SentenceTransformer(model), f"local:{model}"
 
     def embed(self, texts: Sequence[str], kind: str) -> list[list[float]]:
         return [list(map(float, v)) for v in self.model.encode(list(texts))]
 
 
 def from_env() -> Embedder | None:
-    """The embedder ``MEMORYMESH_EMBEDDINGS`` asks for, or None for keyword-only recall."""
     choice = os.environ.get("MEMORYMESH_EMBEDDINGS", "").strip().lower()
-    model = os.environ.get("MEMORYMESH_EMBED_MODEL")
     if not choice:
         return None
-    if choice == "local":
-        try:
-            return LocalEmbedder(model or "all-MiniLM-L6-v2")
-        except ImportError:
-            log.warning("MEMORYMESH_EMBEDDINGS=local needs sentence-transformers; "
-                        "using keyword recall only")
-            return None
-    raise ValueError("MEMORYMESH_EMBEDDINGS must be 'local' or unset")
+    if choice != "local":
+        raise ValueError("MEMORYMESH_EMBEDDINGS must be 'local' or unset")
+    try:
+        return LocalEmbedder(os.environ.get("MEMORYMESH_EMBED_MODEL") or "all-MiniLM-L6-v2")
+    except ImportError:
+        log.warning("MEMORYMESH_EMBEDDINGS=local needs sentence-transformers; using keyword recall only")
+        return None
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:
@@ -71,7 +45,6 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
 
 
 def fuse(*rankings: list, k: int = 60) -> list:
-    """Reciprocal rank fusion: merge rankings without comparing their raw scores."""
     score: dict = {}
     for ranking in rankings:
         for rank, key in enumerate(ranking):
