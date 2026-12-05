@@ -5752,5 +5752,3920 @@
       "asked": false,
       "expect_dispute": false
     }
-  ]
+  ],
+  "held_out": {
+    "systems": [
+      "MemoryMesh",
+      "Latest-write-wins",
+      "Append-only"
+    ],
+    "n_scenarios": 28,
+    "n_queries": 66,
+    "totals": {
+      "MemoryMesh": {
+        "correct": 65,
+        "total": 66,
+        "accuracy": 0.985
+      },
+      "Latest-write-wins": {
+        "correct": 34,
+        "total": 66,
+        "accuracy": 0.515
+      },
+      "Append-only": {
+        "correct": 18,
+        "total": 66,
+        "accuracy": 0.273
+      }
+    },
+    "scenarios_fully_correct": {
+      "MemoryMesh": 27,
+      "Latest-write-wins": 5,
+      "Append-only": 3
+    },
+    "by_category": {
+      "basic": {
+        "MemoryMesh": {
+          "correct": 3,
+          "total": 3
+        },
+        "Latest-write-wins": {
+          "correct": 3,
+          "total": 3
+        },
+        "Append-only": {
+          "correct": 3,
+          "total": 3
+        }
+      },
+      "reinforcement": {
+        "MemoryMesh": {
+          "correct": 2,
+          "total": 2
+        },
+        "Latest-write-wins": {
+          "correct": 1,
+          "total": 2
+        },
+        "Append-only": {
+          "correct": 1,
+          "total": 2
+        }
+      },
+      "temporal": {
+        "MemoryMesh": {
+          "correct": 15,
+          "total": 15
+        },
+        "Latest-write-wins": {
+          "correct": 8,
+          "total": 15
+        },
+        "Append-only": {
+          "correct": 2,
+          "total": 15
+        }
+      },
+      "change-vs-correction": {
+        "MemoryMesh": {
+          "correct": 12,
+          "total": 12
+        },
+        "Latest-write-wins": {
+          "correct": 6,
+          "total": 12
+        },
+        "Append-only": {
+          "correct": 4,
+          "total": 12
+        }
+      },
+      "trust": {
+        "MemoryMesh": {
+          "correct": 5,
+          "total": 5
+        },
+        "Latest-write-wins": {
+          "correct": 2,
+          "total": 5
+        },
+        "Append-only": {
+          "correct": 1,
+          "total": 5
+        }
+      },
+      "dispute": {
+        "MemoryMesh": {
+          "correct": 7,
+          "total": 7
+        },
+        "Latest-write-wins": {
+          "correct": 3,
+          "total": 7
+        },
+        "Append-only": {
+          "correct": 0,
+          "total": 7
+        }
+      },
+      "independence": {
+        "MemoryMesh": {
+          "correct": 1,
+          "total": 1
+        },
+        "Latest-write-wins": {
+          "correct": 0,
+          "total": 1
+        },
+        "Append-only": {
+          "correct": 0,
+          "total": 1
+        }
+      },
+      "refinement": {
+        "MemoryMesh": {
+          "correct": 1,
+          "total": 1
+        },
+        "Latest-write-wins": {
+          "correct": 0,
+          "total": 1
+        },
+        "Append-only": {
+          "correct": 0,
+          "total": 1
+        }
+      },
+      "context": {
+        "MemoryMesh": {
+          "correct": 4,
+          "total": 4
+        },
+        "Latest-write-wins": {
+          "correct": 1,
+          "total": 4
+        },
+        "Append-only": {
+          "correct": 0,
+          "total": 4
+        }
+      },
+      "retraction": {
+        "MemoryMesh": {
+          "correct": 2,
+          "total": 3
+        },
+        "Latest-write-wins": {
+          "correct": 1,
+          "total": 3
+        },
+        "Append-only": {
+          "correct": 0,
+          "total": 3
+        }
+      },
+      "dependency": {
+        "MemoryMesh": {
+          "correct": 4,
+          "total": 4
+        },
+        "Latest-write-wins": {
+          "correct": 3,
+          "total": 4
+        },
+        "Append-only": {
+          "correct": 2,
+          "total": 4
+        }
+      },
+      "multi-valued": {
+        "MemoryMesh": {
+          "correct": 2,
+          "total": 2
+        },
+        "Latest-write-wins": {
+          "correct": 0,
+          "total": 2
+        },
+        "Append-only": {
+          "correct": 2,
+          "total": 2
+        }
+      },
+      "replay": {
+        "MemoryMesh": {
+          "correct": 5,
+          "total": 5
+        },
+        "Latest-write-wins": {
+          "correct": 4,
+          "total": 5
+        },
+        "Append-only": {
+          "correct": 1,
+          "total": 5
+        }
+      },
+      "matching": {
+        "MemoryMesh": {
+          "correct": 2,
+          "total": 2
+        },
+        "Latest-write-wins": {
+          "correct": 2,
+          "total": 2
+        },
+        "Append-only": {
+          "correct": 2,
+          "total": 2
+        }
+      }
+    },
+    "disputes": {
+      "MemoryMesh": {
+        "should_settle": 22,
+        "false_disputes": 4,
+        "false_dispute_rate": 0.182,
+        "questions_asked": 10,
+        "warranted": 6,
+        "precision": 0.6,
+        "should_ask": 6,
+        "recall": 1.0
+      },
+      "Latest-write-wins": {
+        "should_settle": 22,
+        "false_disputes": 0,
+        "false_dispute_rate": 0.0,
+        "questions_asked": 0,
+        "warranted": 0,
+        "precision": null,
+        "should_ask": 6,
+        "recall": 0.0
+      },
+      "Append-only": {
+        "should_settle": 22,
+        "false_disputes": 0,
+        "false_dispute_rate": 0.0,
+        "questions_asked": 0,
+        "warranted": 0,
+        "precision": null,
+        "should_ask": 6,
+        "recall": 0.0
+      }
+    },
+    "false_disputes": [
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "system": "MemoryMesh"
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "system": "MemoryMesh"
+      },
+      {
+        "scenario": "H19",
+        "name": "A standup-time dispute is settled when three more independent teammates agree with one side",
+        "system": "MemoryMesh"
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "system": "MemoryMesh"
+      }
+    ],
+    "details": [
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8443"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "9000"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 2,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8443"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "9000"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 2,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8443"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "9000"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H01",
+        "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+        "category": "basic",
+        "query": 2,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "ubuntu 24 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 1,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "ubuntu 24 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Ubuntu 24.04', got 'Ubuntu 22.04' (values ['Ubuntu 22.04'])",
+        "answer": [
+          "current",
+          [
+            "ubuntu 22 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "ubuntu 24 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Ubuntu 24.04', got None (values ['Ubuntu 24.04', 'Ubuntu 22.04'])",
+        "answer": [
+          "current",
+          [
+            "ubuntu 22 04",
+            "ubuntu 24 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H02",
+        "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+        "category": "reinforcement",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "ubuntu 24 04"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "mei tan"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "mei tan"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 3,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Mei Tan', got 'Rafael Ortiz' (values ['Rafael Ortiz'])",
+        "answer": [
+          "current",
+          [
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "mei tan"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 3,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected nothing, got ['Rafael Ortiz']",
+        "answer": [
+          "current",
+          [
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Rafael Ortiz', got None (values ['Mei Tan', 'Rafael Ortiz'])",
+        "answer": [
+          "current",
+          [
+            "mei tan",
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Mei Tan', got None (values ['Mei Tan', 'Rafael Ortiz'])",
+        "answer": [
+          "current",
+          [
+            "mei tan",
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "mei tan"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H03",
+        "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+        "category": "temporal",
+        "query": 3,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected nothing, got ['Mei Tan', 'Rafael Ortiz']",
+        "answer": [
+          "current",
+          [
+            "mei tan",
+            "rafael ortiz"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "2 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '2.4', got '2.1' (values ['2.1'])",
+        "answer": [
+          "current",
+          [
+            "2 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "2 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '2.4', got None (values ['2.4', '2.1'])",
+        "answer": [
+          "current",
+          [
+            "2 1",
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '2.1', got None (values ['2.4', '2.1'])",
+        "answer": [
+          "current",
+          [
+            "2 1",
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H04",
+        "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+        "category": "temporal",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "2 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 0,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "saturday 02 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "saturday 02 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 3,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Saturday 02:00 UTC', got 'Sunday 03:00 UTC' (values ['Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Saturday 02:00 UTC', got 'Sunday 03:00 UTC' (values ['Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 3,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Saturday 02:00 UTC', got None (values ['Saturday 02:00 UTC', 'Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "saturday 02 00 utc",
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Saturday 02:00 UTC', got None (values ['Saturday 02:00 UTC', 'Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "saturday 02 00 utc",
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Sunday 03:00 UTC', got None (values ['Saturday 02:00 UTC', 'Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "saturday 02 00 utc",
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H05",
+        "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+        "category": "temporal",
+        "query": 3,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Sunday 03:00 UTC', got None (values ['Saturday 02:00 UTC', 'Sunday 03:00 UTC'])",
+        "answer": [
+          "current",
+          [
+            "saturday 02 00 utc",
+            "sunday 03 00 utc"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "1 30"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "1 28"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 3,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '1.30', got '1.29' (values ['1.29'])",
+        "answer": [
+          "current",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '1.28', got '1.29' (values ['1.29'])",
+        "answer": [
+          "current",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 3,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '1.30', got None (values ['1.28', '1.29', '1.30'])",
+        "answer": [
+          "current",
+          [
+            "1 28",
+            "1 29",
+            "1 30"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '1.28', got None (values ['1.28', '1.29', '1.30'])",
+        "answer": [
+          "current",
+          [
+            "1 28",
+            "1 29",
+            "1 30"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 2,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '1.29', got None (values ['1.28', '1.29', '1.30'])",
+        "answer": [
+          "current",
+          [
+            "1 28",
+            "1 29",
+            "1 30"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H06",
+        "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+        "category": "temporal",
+        "query": 3,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '1.29', got None (values ['1.28', '1.29'])",
+        "answer": [
+          "current",
+          [
+            "1 28",
+            "1 29"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "vercel"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "netlify"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 2,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "netlify"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "vercel"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Netlify', got 'Vercel' (values ['Vercel'])",
+        "answer": [
+          "current",
+          [
+            "vercel"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "netlify"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Vercel', got None (values ['Netlify', 'Vercel'])",
+        "answer": [
+          "current",
+          [
+            "netlify",
+            "vercel"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Netlify', got None (values ['Netlify', 'Vercel'])",
+        "answer": [
+          "current",
+          [
+            "netlify",
+            "vercel"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H07",
+        "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+        "category": "change-vs-correction",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "netlify"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "eu central 1",
+            "eu west 1"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "eu central 1"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "eu west 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "eu central 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "eu central 1",
+            "eu west 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H08",
+        "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "eu central 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8081"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8080"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8081"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8080"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '8081', got None (values ['8080', '8081'])",
+        "answer": [
+          "current",
+          [
+            "8080",
+            "8081"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H09",
+        "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "8080"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H10",
+        "name": "Thirteen days after a fact is stored, an undated contradiction from a source 0.26 less trusted is turned down because the fact is still fresh",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "203 0 113 10"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H10",
+        "name": "Thirteen days after a fact is stored, an undated contradiction from a source 0.26 less trusted is turned down because the fact is still fresh",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '203.0.113.10', got '203.0.113.24' (values ['203.0.113.24'])",
+        "answer": [
+          "current",
+          [
+            "203 0 113 24"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H10",
+        "name": "Thirteen days after a fact is stored, an undated contradiction from a source 0.26 less trusted is turned down because the fact is still fresh",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '203.0.113.10', got None (values ['203.0.113.10', '203.0.113.24'])",
+        "answer": [
+          "current",
+          [
+            "203 0 113 10",
+            "203 0 113 24"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "27 1",
+            "27 3"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "27 1"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "27 3"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "27 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "27 1",
+            "27 3"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H11",
+        "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "27 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "us east 2"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "22 4 0",
+            "22 5 1"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'us-east-2', got 'us-west-2' (values ['us-west-2'])",
+        "answer": [
+          "current",
+          [
+            "us west 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "22 5 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'us-east-2', got None (values ['us-east-2', 'us-west-2'])",
+        "answer": [
+          "current",
+          [
+            "us east 2",
+            "us west 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H12",
+        "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+        "category": "change-vs-correction",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "22 4 0",
+            "22 5 1"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 1,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "200"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "200"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '500', got None (values ['200', '500'])",
+        "answer": [
+          "current",
+          [
+            "200",
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H13",
+        "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+        "category": "trust",
+        "query": 1,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "200"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H14",
+        "name": "An undated contradiction from a source only 0.24 more trusted opens a question",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "12",
+            "16"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H14",
+        "name": "An undated contradiction from a source only 0.24 more trusted opens a question",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "16"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H14",
+        "name": "An undated contradiction from a source only 0.24 more trusted opens a question",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "12",
+            "16"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H15",
+        "name": "A heavily hedged claim from an equally trusted source does not overturn a firm one",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "organization"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H15",
+        "name": "A heavily hedged claim from an equally trusted source does not overturn a firm one",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Organization', got 'Professional' (values ['Professional'])",
+        "answer": [
+          "current",
+          [
+            "professional"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H15",
+        "name": "A heavily hedged claim from an equally trusted source does not overturn a firm one",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Organization', got None (values ['Organization', 'Professional'])",
+        "answer": [
+          "current",
+          [
+            "organization",
+            "professional"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H16",
+        "name": "Lowering a source's trust after it spoke does not weaken the fact it already gave, so a later contradiction from a 0.6 source is turned down",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H16",
+        "name": "Lowering a source's trust after it spoke does not weaken the fact it already gave, so a later contradiction from a 0.6 source is turned down",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '16.0', got '17.0' (values ['17.0'])",
+        "answer": [
+          "current",
+          [
+            "17 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H16",
+        "name": "Lowering a source's trust after it spoke does not weaken the fact it already gave, so a later contradiction from a 0.6 source is turned down",
+        "category": "trust",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '16.0', got None (values ['16.0', '17.0'])",
+        "answer": [
+          "current",
+          [
+            "16 0",
+            "17 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "github actions"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "circleci"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 2,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "circleci",
+            "github actions"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'CircleCI', got 'GitHub Actions' (values ['GitHub Actions'])",
+        "answer": [
+          "current",
+          [
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'GitHub Actions', got None (values ['CircleCI', 'GitHub Actions'])",
+        "answer": [
+          "current",
+          [
+            "circleci",
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'CircleCI', got None (values ['CircleCI', 'GitHub Actions'])",
+        "answer": [
+          "current",
+          [
+            "circleci",
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H17",
+        "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+        "category": "dispute",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "circleci",
+            "github actions"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 0,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "15 6",
+            "16 2"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 2"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "16 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "15 6",
+            "16 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H18",
+        "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+        "category": "dispute",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '16.2', got None (values ['15.6', '16.2'])",
+        "answer": [
+          "current",
+          [
+            "15 6",
+            "16 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H19",
+        "name": "A standup-time dispute is settled when three more independent teammates agree with one side",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "10 00"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H19",
+        "name": "A standup-time dispute is settled when three more independent teammates agree with one side",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "10 00"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H19",
+        "name": "A standup-time dispute is settled when three more independent teammates agree with one side",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '10:00', got None (values ['09:30', '10:00'])",
+        "answer": [
+          "current",
+          [
+            "09 30",
+            "10 00"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H20",
+        "name": "Three sources within 0.1 trust of each other give three different GPU driver versions, leaving a three-way question",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "535 183 01",
+            "550 90 07",
+            "560 35 03"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H20",
+        "name": "Three sources within 0.1 trust of each other give three different GPU driver versions, leaving a three-way question",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "560 35 03"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H20",
+        "name": "Three sources within 0.1 trust of each other give three different GPU driver versions, leaving a three-way question",
+        "category": "dispute",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "535 183 01",
+            "550 90 07",
+            "560 35 03"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H21",
+        "name": "A repeat, a stated copy and a verbatim quote of one side all count as that one source, so the dispute stays open",
+        "category": "independence",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "allkeys lru",
+            "volatile lru"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H21",
+        "name": "A repeat, a stated copy and a verbatim quote of one side all count as that one source, so the dispute stays open",
+        "category": "independence",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "volatile lru"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H21",
+        "name": "A repeat, a stated copy and a verbatim quote of one side all count as that one source, so the dispute stays open",
+        "category": "independence",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "allkeys lru",
+            "volatile lru"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": true
+      },
+      {
+        "scenario": "H22",
+        "name": "A patch-level Python version refines a minor version, and a later minor-only report from an equally trusted source does not undo or contest it",
+        "category": "refinement",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "3 12 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H22",
+        "name": "A patch-level Python version refines a minor version, and a later minor-only report from an equally trusted source does not undo or contest it",
+        "category": "refinement",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '3.12.4', got '3.12' (values ['3.12'])",
+        "answer": [
+          "current",
+          [
+            "3 12"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H22",
+        "name": "A patch-level Python version refines a minor version, and a later minor-only report from an equally trusted source does not undo or contest it",
+        "category": "refinement",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '3.12.4', got None (values ['3.12', '3.12.4'])",
+        "answer": [
+          "current",
+          [
+            "3 12",
+            "3 12 4"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "main"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 2,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "develop"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 3,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "context_dependent",
+          [
+            "main",
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'main', got 'release/2026.07' (values ['release/2026.07'])",
+        "answer": [
+          "current",
+          [
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 2,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'develop', got 'release/2026.07' (values ['release/2026.07'])",
+        "answer": [
+          "current",
+          [
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 3,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'context_dependent', got 'current'",
+        "answer": [
+          "current",
+          [
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'release/2026.07', got None (values ['develop', 'main', 'release/2026.07'])",
+        "answer": [
+          "current",
+          [
+            "develop",
+            "main",
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'main', got None (values ['develop', 'main', 'release/2026.07'])",
+        "answer": [
+          "current",
+          [
+            "develop",
+            "main",
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 2,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'develop', got None (values ['develop', 'main', 'release/2026.07'])",
+        "answer": [
+          "current",
+          [
+            "develop",
+            "main",
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H23",
+        "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+        "category": "context",
+        "query": 3,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'context_dependent', got 'current'",
+        "answer": [
+          "current",
+          [
+            "develop",
+            "main",
+            "release 2026 07"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 0,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "disputed",
+          [
+            "1000",
+            "500"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": false,
+        "why": "expected value '1000', got None (values ['1000'])",
+        "answer": [
+          "disputed",
+          [
+            "1000"
+          ]
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 2,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": true,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value '1000', got None (values [])",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 2,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "none",
+          []
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'disputed', got 'current'",
+        "answer": [
+          "current",
+          [
+            "1000",
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '1000', got None (values ['1000', '500'])",
+        "answer": [
+          "current",
+          [
+            "1000",
+            "500"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H24",
+        "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+        "category": "retraction",
+        "query": 2,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected nothing, got ['Go']",
+        "answer": [
+          "current",
+          [
+            "go"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "22 2 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "stale",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 2,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 3,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "22 2 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected status 'stale', got 'current'",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 2,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 3,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value '22.2.0', got None (values ['20.11.1', '22.2.0'])",
+        "answer": [
+          "current",
+          [
+            "20 11 1",
+            "22 2 0"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected status 'stale', got 'current'",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 2,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H25",
+        "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+        "category": "dependency",
+        "query": 3,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "true"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "nginx",
+            "node exporter",
+            "postgres"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "nginx",
+            "postgres",
+            "redis"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "missing candidate values ['nginx', 'postgres']",
+        "answer": [
+          "current",
+          [
+            "node exporter"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "missing candidate values ['nginx', 'postgres', 'redis']",
+        "answer": [
+          "current",
+          [
+            "node exporter"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "memcached",
+            "nginx",
+            "node exporter",
+            "postgres",
+            "redis"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H26",
+        "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+        "category": "multi-valued",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "memcached",
+            "nginx",
+            "node exporter",
+            "postgres",
+            "redis"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 0,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 1,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "historical",
+          [
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 2,
+        "type": "believed_at",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 3,
+        "type": "as_of",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "hetzner storage box"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 4,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "hetzner storage box"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 1,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": false,
+        "why": "expected value 'Wasabi', got 'Hetzner Storage Box' (values ['Hetzner Storage Box'])",
+        "answer": [
+          "current",
+          [
+            "hetzner storage box"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 3,
+        "type": "as_of",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "hetzner storage box"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 4,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "hetzner storage box"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 0,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 1,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Wasabi', got None (values ['Backblaze B2', 'Wasabi', 'Hetzner Storage Box'])",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2",
+            "hetzner storage box",
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 2,
+        "type": "believed_at",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Wasabi', got None (values ['Backblaze B2', 'Wasabi'])",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2",
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 3,
+        "type": "as_of",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Hetzner Storage Box', got None (values ['Backblaze B2', 'Wasabi', 'Hetzner Storage Box'])",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2",
+            "hetzner storage box",
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H27",
+        "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+        "category": "replay",
+        "query": 4,
+        "type": "current",
+        "system": "Append-only",
+        "ok": false,
+        "why": "expected value 'Hetzner Storage Box', got None (values ['Backblaze B2', 'Wasabi', 'Hetzner Storage Box'])",
+        "answer": [
+          "current",
+          [
+            "backblaze b 2",
+            "hetzner storage box",
+            "wasabi"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 0,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 gb"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 1,
+        "type": "current",
+        "system": "MemoryMesh",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "3 12"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 0,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 gb"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 1,
+        "type": "current",
+        "system": "Latest-write-wins",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "3 12"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 0,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "16 gb"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      },
+      {
+        "scenario": "H28",
+        "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+        "category": "matching",
+        "query": 1,
+        "type": "current",
+        "system": "Append-only",
+        "ok": true,
+        "why": "ok",
+        "answer": [
+          "current",
+          [
+            "3 12"
+          ]
+        ],
+        "asked": false,
+        "expect_dispute": false
+      }
+    ]
+  }
 }
