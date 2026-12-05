@@ -517,6 +517,49 @@ class Store:
             "AND (retired_at IS NULL OR retired_at > ?)", (belief_id, at, at)).fetchone()
         return Belief.from_row(r) if r else None
 
+    def names(self, column: str) -> list[str]:
+        """Every subject_norm or attribute_norm a belief row has, in order.
+
+        Read off the column's index one name at a time, so it costs the number
+        of names, not of rows.
+        """
+        if column not in ("subject_norm", "attribute_norm"):
+            raise ValueError(column)
+        return [r[0] for r in self.conn.execute(
+            f"WITH RECURSIVE n(x) AS (SELECT min({column}) FROM beliefs UNION ALL "
+            f"SELECT (SELECT min({column}) FROM beliefs WHERE {column} > n.x) FROM n "
+            f"WHERE n.x IS NOT NULL) SELECT x FROM n WHERE x IS NOT NULL")]
+
+    def live_values(self, project: str, attribute_norm: Optional[str] = None,
+                    subject_norm: Optional[str] = None, other_than: Optional[str] = None,
+                    limit: Optional[int] = None) -> list[sqlite3.Row]:
+        """subject_norm, attribute_norm and value of live facts in reach of ``project``, oldest first.
+
+        In reach are the project's own facts and global ones. Narrowed to one
+        attribute or one subject, and leaving out the subject ``other_than``.
+        """
+        sql = (f"SELECT subject_norm, attribute_norm, value FROM beliefs WHERE retired_at IS NULL "
+               f"AND status IN ({','.join('?' * len(LIVE_STATUSES))})")
+        args: list = [s.value for s in LIVE_STATUSES]
+        if attribute_norm is not None:
+            sql += " AND attribute_norm = ?"
+            args.append(attribute_norm)
+        if subject_norm is not None:
+            sql += " AND subject_norm = ?"
+            args.append(subject_norm)
+        if other_than is not None:
+            sql += " AND subject_norm != ?"
+            args.append(other_than)
+        sql += " AND (instr(subject_norm, '/') = 0"
+        if project:
+            sql += " OR substr(subject_norm, 1, ?) = ?"
+            args += [len(project) + 1, project + "/"]
+        sql += ") ORDER BY row_id"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        return self.conn.execute(sql, args).fetchall()
+
     def rows_for_slot_all_versions(self, subject_norm: str, attribute_norm: str) -> list[Belief]:
         rows = self.conn.execute(
             "SELECT * FROM beliefs WHERE subject_norm = ? AND attribute_norm = ? ORDER BY row_id",

@@ -534,39 +534,57 @@ class MemoryMesh:
         when a person confirms.
         """
         project, subject = split_scope(obs.subject_norm)
+        # Each part is read through an index, never by reading every fact: this runs
+        # for every fact that opens a slot, so its cost must not grow with the memory.
+        own = self.store.rows_at(None, obs.subject_norm)
         here: dict[str, list[str]] = defaultdict(list)
-        others: dict[str, list[str]] = defaultdict(list)
-        users: dict[str, list[str]] = defaultdict(list)
-        subjects: dict[str, dict[str, dict[str, list[str]]]] = defaultdict(lambda: defaultdict(dict))
-        subject_is_new = True
-        for r in self.store.rows_at(None):
-            p, name = split_scope(r.subject_norm)
-            if p not in (project, ""):
-                continue
-            subject_is_new &= r.subject_norm != obs.subject_norm
-            if r.status not in LIVE_STATUSES:
-                continue
-            values = here if r.subject_norm == obs.subject_norm else others
-            if r.value not in values[r.attribute_norm]:
-                values[r.attribute_norm].append(r.value)
-            if r.subject_norm != obs.subject_norm and name not in users[r.attribute_norm]:
-                users[r.attribute_norm].append(name)
-            facts = subjects[name][p].setdefault(r.attribute_norm, [])
-            if r.value not in facts:
-                facts.append(r.value)
+        for r in own:
+            if r.status in LIVE_STATUSES and r.value not in here[r.attribute_norm]:
+                here[r.attribute_norm].append(r.value)
         attributes = [{"attribute": a, "values": here[a]}
                       for a in similar_attributes(obs.attribute_norm, obs.value, here)]
-        if obs.attribute_norm not in others and len(attributes) < 3:
+        if len(attributes) < 3 and not self.store.live_values(
+                project, attribute_norm=obs.attribute_norm, other_than=obs.subject_norm, limit=1):
             listed = {s["attribute"] for s in attributes}
-            for a in similar_attributes(obs.attribute_norm, obs.value, set(others) - listed,
+            names = set(self.store.names("attribute_norm")) - listed
+            # Names alike by their words or spelling, as similar_attributes judges them
+            # without values; then which of them other subjects in reach still use.
+            others: dict[str, list[str]] = {}
+            users: dict[str, list[str]] = {}
+            for a in similar_attributes(obs.attribute_norm, obs.value, names, limit=len(names)):
+                for r in self.store.live_values(project, attribute_norm=a, other_than=obs.subject_norm):
+                    values, who = others.setdefault(a, []), users.setdefault(a, [])
+                    name = split_scope(r["subject_norm"])[1]
+                    if r["value"] not in values:
+                        values.append(r["value"])
+                    if name not in who:
+                        who.append(name)
+            for a in similar_attributes(obs.attribute_norm, obs.value, set(others),
                                         limit=3 - len(attributes), elsewhere=others):
                 attributes.append({"attribute": a, "values": others[a][:3], "subjects": users[a][:3]})
         found: list[dict] = []
-        if subject_is_new:
-            for name in similar_subjects(subject, set(subjects) - {subject}):
-                for p in sorted(subjects[name], key=lambda p: p != project):
-                    found.append({"subject": name, "project": p,
-                                  "attributes": dict(list(subjects[name][p].items())[:5])})
+        if not own:  # the fact opens a new subject too
+            projects: dict[str, list[str]] = defaultdict(list)
+            for s_norm in self.store.names("subject_norm"):
+                p, name = split_scope(s_norm)
+                if p in (project, "") and name != subject:
+                    projects[name].append(p)
+            matched = 0
+            for name in similar_subjects(subject, projects, limit=len(projects)):
+                held = []
+                for p in sorted(projects[name], key=lambda p: p != project):
+                    facts: dict[str, list[str]] = {}
+                    for r in self.store.live_values(project, subject_norm=scoped(name, p)):
+                        values = facts.setdefault(r["attribute_norm"], [])
+                        if r["value"] not in values:
+                            values.append(r["value"])
+                    if facts:
+                        held.append({"subject": name, "project": p,
+                                     "attributes": dict(list(facts.items())[:5])})
+                found += held
+                matched += bool(held)
+                if matched == 3:
+                    break
         return attributes, found[:3]
 
     def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
