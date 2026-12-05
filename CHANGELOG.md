@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.18.0...v0.18.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **engine:** give each decision its own default EngineConfig ([12e9a50](https://github.com/rasagyavatsal/MemoryMesh/commit/12e9a5048a53bdd35eeb6bb8a43d76c9e5e79f84))
+
+
+### Documentation
+
+* drop comments about the FastAPI server MemoryMesh no longer has ([8f46151](https://github.com/rasagyavatsal/MemoryMesh/commit/8f46151362e1d6bbfc0a924a827adcbd21352864))
+
 ## [0.18.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.17.0...v0.18.0) (2026-12-05)
 
 
