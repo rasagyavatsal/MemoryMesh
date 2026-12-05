@@ -1,32 +1,65 @@
-"""Optional: turn free text into structured observations with Claude.
-
-The core of MemoryMesh never needs a model: observations can be supplied as
-structured JSON, and in normal use the agent writing to memory is itself the
-model that reads the text. This module is for reading notes without an agent
-in the loop, which only the demo's ``--claude`` option does.
-
-Design decisions
-----------------
-* **No API key.** The note goes to the model of the Claude Code the user is
-  signed in to, through ``agent_model.ask``.
-* **Extraction only, no judging.** Claude turns text into candidate facts;
-  the deterministic conflict engine decides what they do to memory. The model
-  never sees or edits stored beliefs, so its mistakes cannot silently
-  overwrite good data, and decisions stay reproducible and explainable.
-* **Structured output.** The answer is checked against the ``Extraction``
-  schema, so there is no parsing of model prose.
-* **Shared vocabulary.** Existing subject/attribute names are passed in, so
-  the model reuses ``server-a`` / ``python_version`` instead of inventing a
-  new spelling that would dodge conflict detection.
-"""
+"""Optional Claude Code CLI runner and structured free-text fact extraction."""
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from .agent_model import AgentModelError, Runner, ask
+Runner = Callable[[list[str], str], str]
+
+
+class AgentModelError(RuntimeError):
+    pass
+
+
+class ExtractionError(RuntimeError):
+    pass
+
+
+@dataclass
+class Answer:
+    output: dict
+    cost_usd: float = 0.0
+    model: str = ""
+
+
+def _run_claude(args: list[str], prompt: str, timeout: float = 900) -> str:
+    if shutil.which(args[0]) is None:
+        raise AgentModelError("this needs Claude Code's 'claude' command on PATH, signed in")
+    try:
+        done = subprocess.run(args, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=tempfile.gettempdir())
+    except subprocess.TimeoutExpired as e:
+        raise AgentModelError(f"claude did not answer within {timeout:.0f} seconds") from e
+    if done.returncode != 0 and not done.stdout.strip():
+        raise AgentModelError(f"claude exited with {done.returncode}: {done.stderr.strip()[:300]}")
+    return done.stdout
+
+
+def ask(system: str, prompt: str, schema: dict, model: str | None = None,
+        effort: str | None = None, runner: Runner | None = None) -> Answer:
+    args = ["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(schema),
+            "--system-prompt", system, "--tools", "", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"]
+    if model:
+        args += ["--model", model]
+    if effort:
+        args += ["--effort", effort]
+    raw = (runner or _run_claude)(args, prompt)
+    try:
+        reply = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise AgentModelError(f"claude returned something other than JSON: {raw[:200]!r}") from e
+    if reply.get("is_error"):
+        raise AgentModelError(f"claude reported an error: {str(reply.get('result'))[:300]}")
+    if not isinstance(output := reply.get("structured_output"), dict):
+        raise AgentModelError(f"claude gave no structured answer (stop_reason={reply.get('stop_reason')})")
+    return Answer(output, float(reply.get("total_cost_usd") or 0.0), ", ".join((reply.get("modelUsage") or {}).keys()))
 
 
 class ExtractedDependency(BaseModel):
@@ -54,60 +87,24 @@ class Extraction(BaseModel):
     facts: list[ExtractedFact]
 
 
-class ExtractionError(RuntimeError):
-    pass
+SYSTEM_PROMPT = (
+    "Extract atomic facts from engineering notes for a long-term memory system. Output one entry per fact: "
+    "subject (short lowercase slug, reusing known vocabulary), attribute (snake_case, reusing known names), "
+    "value (as stated without the attribute name; null only for broad retractions), context (scope or ''), "
+    "valid_from/valid_to (ISO dates resolved against note date when stated, else null), certainty (1.0 plain, lower hedged), "
+    "op ('retract' or 'assert'), kind ('change', 'correction', or 'unknown'; do not guess), derived_from (origin if copied, else null), "
+    "multi_valued (true for set-like attributes), quote (shortest supporting span), depends_on (prerequisite facts). Skip opinions."
+)
 
 
-SYSTEM_PROMPT = """You extract atomic facts from engineering notes for a long-term memory system.
-
-For each fact, output one entry:
-- subject: the thing described, as a short lowercase slug (e.g. "server-a", "payments-db").
-  Reuse a name from the known vocabulary whenever the text refers to the same thing.
-- attribute: a snake_case property name (e.g. "python_version", "on_call", "deploy_freeze_day").
-  Reuse known attribute names when they fit.
-- value: the value as stated, without the attribute name (e.g. "3.12", not "Python 3.12").
-  Use null only for a retraction that withdraws every value.
-- context: an environment or scope if the fact only holds there ("staging", "prod"); "" if global.
-- valid_from / valid_to: ISO dates (YYYY-MM-DD) only when the text says when the fact started
-  or stopped being true. Resolve relative dates against the note's date. Otherwise null.
-- certainty: 1.0 for plain statements; lower for hedged ones ("I think" ~0.6, "maybe" ~0.4).
-- op: "retract" when the text withdraws or corrects an earlier claim ("ignore what I said about X",
-  "that was wrong"); otherwise "assert".
-- kind: "change" when the text says the value changed ("we upgraded to", "is now", "moved to"),
-  "correction" when it says an earlier value was wrong ("actually", "that was a typo", "has always
-  been"), "unknown" when it says neither. Do not guess; "unknown" makes the memory ask.
-- derived_from: where the note says the claim comes from when it is passing it on ("per the 2025
-  org chart", "from the vendor's status page"), as a short name or URL; otherwise null.
-- multi_valued: true when the attribute naturally holds several values at once (services a
-  server runs, members of a team, tags); false for attributes with one value at a time.
-- quote: the shortest span of the text that supports the fact.
-- depends_on: other facts this one is only true because of (e.g. "billing-worker is compatible"
-  depends on server-a's python_version). Empty list if none.
-
-Extract only facts about the state of systems, people and processes. Skip opinions and chatter.
-"""
-
-
-def extract_facts(text: str, note_date: str | None = None,
-                  vocabulary: dict | None = None, runner: Runner | None = None) -> list[dict]:
-    """Return a list of observation dicts (without source/learned_at) extracted from ``text``."""
+def extract_facts(text: str, note_date: str | None = None, vocabulary: dict | None = None,
+                  runner: Runner | None = None) -> list[dict]:
     vocab = vocabulary or {}
-    user = (
-        f"Note date: {note_date or 'unknown'}\n"
-        f"Known subjects: {', '.join(vocab.get('subjects', [])) or '(none yet)'}\n"
-        f"Known attributes: {', '.join(vocab.get('attributes', [])) or '(none yet)'}\n\n"
-        f"<note>\n{text}\n</note>"
-    )
+    user = (f"Note date: {note_date or 'unknown'}\n"
+            f"Known subjects: {', '.join(vocab.get('subjects', [])) or '(none yet)'}\n"
+            f"Known attributes: {', '.join(vocab.get('attributes', [])) or '(none yet)'}\n\n<note>\n{text}\n</note>")
     try:
-        answer = ask(SYSTEM_PROMPT, user, Extraction.model_json_schema(), runner=runner)
-        parsed = Extraction.model_validate(answer.output)
-    except AgentModelError as e:
+        parsed = Extraction.model_validate(ask(SYSTEM_PROMPT, user, Extraction.model_json_schema(), runner=runner).output)
+    except (AgentModelError, ValidationError) as e:
         raise ExtractionError(str(e)) from e
-    except ValidationError as e:
-        raise ExtractionError(f"Claude's answer did not match the schema: {e}") from e
-    out = []
-    for f in parsed.facts:
-        d = f.model_dump()
-        d["depends_on"] = [dict(x) for x in d["depends_on"]]
-        out.append(d)
-    return out
+    return [{**f.model_dump(), "depends_on": [dict(x) for x in f.model_dump()["depends_on"]]} for f in parsed.facts]
