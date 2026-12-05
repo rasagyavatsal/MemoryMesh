@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.15.0...v0.15.1) (2026-12-05)
+
+
+### Performance Improvements
+
+* find alias suggestions without reading every fact ([f34f7dd](https://github.com/rasagyavatsal/MemoryMesh/commit/f34f7dd5ffb57de435a1268ea4068a5cd0121e6d))
+* **store:** index belief rows by attribute ([c7b4e76](https://github.com/rasagyavatsal/MemoryMesh/commit/c7b4e76d4838f1952ef4ada616f6b4639d66229c))
+* **store:** read one slot's rows through the slot index ([6b356b8](https://github.com/rasagyavatsal/MemoryMesh/commit/6b356b89cdff4d6aba4474dff61e7e1af2bd679e))
+
+
+### Documentation
+
+* point the README's scaling section at the scale benchmark ([3837fd0](https://github.com/rasagyavatsal/MemoryMesh/commit/3837fd0add84b6831e4c94a95da7ec989b309dde)), closes [#3](https://github.com/rasagyavatsal/MemoryMesh/issues/3)
+
 ## [0.15.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.14.0...v0.15.0) (2026-12-05)
 
 
