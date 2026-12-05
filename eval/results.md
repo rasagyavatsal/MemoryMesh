@@ -178,11 +178,11 @@ The false dispute rate is the share of scenarios a system should have settled on
 | refinement | 1/1 | 0/1 | 0/1 |
 | reinforcement | 2/2 | 1/2 | 1/2 |
 | replay | 5/5 | 4/5 | 1/5 |
-| retraction | 2/3 | 1/3 | 0/3 |
+| retraction | 3/3 | 1/3 | 0/3 |
 | temporal | 15/15 | 8/15 | 2/15 |
 | trust | 5/5 | 2/5 | 1/5 |
-| **Query accuracy** | **98.5%** | **51.5%** | **27.3%** |
-| Scenarios all-correct | 27/28 | 5/28 | 3/28 |
+| **Query accuracy** | **100.0%** | **51.5%** | **27.3%** |
+| Scenarios all-correct | 28/28 | 5/28 | 3/28 |
 | False dispute rate | 4/22 (18.2%) | 0/22 (0.0%) | 0/22 (0.0%) |
 | Dispute precision | 6/10 (60.0%) | n/a | n/a |
 | Disputes when needed | 6/6 (100.0%) | 0/6 (0.0%) | 0/6 (0.0%) |
@@ -256,7 +256,6 @@ The false dispute rate is the share of scenarios a system should have settled on
 - **Append-only** H23 (Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends), current query: expected value 'main', got None (values ['develop', 'main', 'release/2026.07'])
 - **Append-only** H23 (Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends), as_of query: expected value 'develop', got None (values ['develop', 'main', 'release/2026.07'])
 - **Append-only** H23 (Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends), current query: expected status 'context_dependent', got 'current'
-- **MemoryMesh** H24 (Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known), current query: expected value '1000', got None (values ['1000'])
 - **Latest-write-wins** H24 (Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known), believed_at query: expected status 'disputed', got 'current'
 - **Latest-write-wins** H24 (Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known), current query: expected value '1000', got None (values [])
 - **Append-only** H24 (Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known), believed_at query: expected status 'disputed', got 'current'
