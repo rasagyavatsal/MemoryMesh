@@ -7,9 +7,9 @@ import json
 
 from mcp import Client
 
-from memorymesh.curator import Curator
+from memorymesh.curator import Curator, CuratorError
 from memorymesh.db import MemoryDB
-from memorymesh.mcp_server import INSTRUCTIONS, build_server
+from memorymesh.mcp_server import DESKTOP_INSTRUCTIONS, INSTRUCTIONS, build_server
 
 
 def run(coro):
@@ -31,8 +31,8 @@ def test_mcp_tool_list_and_instructions():
 
     names = run(get_names())
     assert names == [
-        "inspect_subject", "open_dashboard", "open_questions", "purge_memory",
-        "resolve_dispute", "search_memory", "sync_sessions", "time_travel", "update_memory",
+        "inspect_memory", "purge_memory", "resolve_dispute",
+        "search_memory", "sync_sessions", "update_memory",
     ]
 
 
@@ -64,19 +64,25 @@ def test_update_search_time_travel_inspect_and_resolve(tmp_path):
     hits = run(call(server, "search_memory", {"query": "server-a python"}))
     assert hits.structured_content["results"][0]["value"] == "3.12"
 
-    insp = run(call(server, "inspect_subject", {"subject": "server-a"}))
+    insp = run(call(server, "inspect_memory", {"subject": "server-a"}))
     assert insp.structured_content["facts"][0]["value"] == "3.12"
     assert len(insp.structured_content["facts"][0]["history"]) == 2
 
-    # 4. Bitemporal time_travel
-    past = run(call(server, "time_travel", {"subject": "server-a", "attribute": "python_version", "date": "2026-06-15", "mode": "as_of"}))
+    insp_attr = run(call(server, "inspect_memory", {"subject": "server-a", "attribute": "python_version"}))
+    assert len(insp_attr.structured_content["facts"]) == 1
+
+    # 4. Bitemporal time travel via inspect_memory
+    past = run(call(server, "inspect_memory", {"subject": "server-a", "attribute": "python_version", "date": "2026-06-15", "mode": "as_of"}))
     assert past.structured_content["value"] == "3.10"
 
-    # 5. Dispute and resolve_dispute
+    bad_tt = run(call(server, "inspect_memory", {"subject": "server-a", "date": "2026-06-15"}))
+    assert bad_tt.is_error
+
+    # 5. Dispute, attention lookup via search_memory, and resolve_dispute
     d1 = run(call(server, "update_memory", {"action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01", "source": "pm", "confidence": 0.8}))
     d2 = run(call(server, "update_memory", {"action": "dispute", "target_id": d1.structured_content["memory_id"], "subject": "shop", "attribute": "launch_date", "value": "2026-09-15", "source": "cto", "confidence": 0.8}))
     qid = d2.structured_content["question_id"]
-    oq = run(call(server, "open_questions"))
+    oq = run(call(server, "search_memory", {"attention": True}))
     assert len(oq.structured_content["questions"]) == 1
 
     res = run(call(server, "resolve_dispute", {"question_id": qid, "chosen_id": d2.structured_content["memory_id"], "mode": "correct"}))
@@ -120,3 +126,35 @@ def test_secret_refusal_and_purge_over_mcp(tmp_path):
     assert not purged.is_error
     assert purged.structured_content["compacted"] is True
     db.close()
+
+
+def test_desktop_mode_instructions_briefing_resource_prompt_and_fallback():
+    db = MemoryDB(":memory:")
+    db.apply_op({"action": "add", "subject": "user", "attribute": "package_manager", "value": "uv", "source": "user", "confidence": 0.9})
+    d1 = db.apply_op({"action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01", "source": "pm", "confidence": 0.8})
+    db.apply_op({"action": "dispute", "target_id": d1["memory_id"], "value": "2026-09-15", "source": "cto", "confidence": 0.8})
+
+    def fail_runner(args, prompt):
+        raise CuratorError("claude CLI not found")
+
+    server = build_server(db, client="desktop", curator=Curator(runner=fail_runner))
+    assert server.instructions is not None
+    assert DESKTOP_INSTRUCTIONS in server.instructions
+    assert "package_manager = uv" in server.instructions
+    assert "launch_date" in server.instructions
+
+    async def inspect_mcp():
+        async with Client(server) as client:
+            resources = await client.list_resources()
+            brief = await client.read_resource("memorymesh://briefing")
+            prompts = await client.list_prompts()
+            rem = await client.get_prompt("remember", {"note": "I prefer ruff"})
+            err = await client.call_tool("update_memory", {"note": "I prefer ruff"})
+            return resources, brief, prompts, rem, err
+
+    resources, brief, prompts, rem, err = run(inspect_mcp())
+    assert any(str(r.uri) == "memorymesh://briefing" for r in resources.resources)
+    assert "package_manager = uv" in brief.contents[0].text
+    assert any(p.name == "remember" for p in prompts.prompts)
+    assert "structured fields" in rem.messages[0].content.text
+    assert err.is_error and "structured fields" in err.content[0].text

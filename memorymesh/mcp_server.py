@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import os
-from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -14,16 +15,31 @@ from pydantic import Field
 
 from . import embeddings, paths, sync
 from .curator import Curator, CuratorError
-from .db import MemoryDB
+from .db import MemoryDB, attr_slug
 
-INSTRUCTIONS = (
+ClientName = Literal["code", "desktop"]
+
+CODE_INSTRUCTIONS = (
     "MemoryMesh is the user's personal bitemporal long-term memory graph across projects. "
     "Facts relevant to the current project and message are injected automatically by hooks, and memory updates automatically after answers and across ~/.claude/ sessions. "
-    "Call `search_memory` or `time_travel` for deeper lookups or past dates, `inspect_subject` for full history and links, "
+    "Call `search_memory` for keyword/semantic lookups (or with `attention=True` to list open disputes and stale facts), "
+    "`inspect_memory` for a subject's full history, links, or bitemporal `as_of`/`believed_at` time travel, "
     "`update_memory` to store/update/retract a fact immediately (either as a plain-English `note` or structured graph op), "
     "`sync_sessions` to extract unsynced ~/.claude/ sessions on demand, and `resolve_dispute` ONLY after the user answers an open dispute. "
     "Never store or quote secrets—store where the secret lives instead. Only call `purge_memory` when the user explicitly asks to wipe a value from history."
 )
+
+DESKTOP_INSTRUCTIONS = (
+    "MemoryMesh is the user's personal bitemporal long-term memory graph shared across all projects and Claude apps. "
+    "Because Claude Desktop does not run automatic lifecycle hooks, YOU are responsible for proactive recall and updates: "
+    "1) Before answering questions involving the user's preferences, setup, projects, tools, servers, or past decisions, proactively call `search_memory` (or `inspect_memory` for version history or past dates, and `search_memory(attention=True)` for open disputes/stale facts). "
+    "2) Whenever the user states a lasting fact, preference, decision, version/config change, or correction, proactively call `update_memory` right away without waiting to be asked. "
+    "Check existing facts first (`search_memory` / `inspect_memory`), pick the right `action` (`add`, `reinforce`, `modify`, `replace`, `correct`, `coexist`, `dispute`, `retract`, or `historical`, with `target_id` when updating an existing fact), and pass structured fields directly (`subject`, `attribute`, `value`, `scope`='global' or `project`) so it works without requiring the `claude` CLI. "
+    "3) Never guess on `[disputed]` or `[stale]` facts—surface them to the user and call `resolve_dispute` ONLY after they confirm. "
+    "4) Never store or quote secrets—store where the secret lives instead. Only call `purge_memory` when explicitly asked."
+)
+
+INSTRUCTIONS = CODE_INSTRUCTIONS
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -47,20 +63,97 @@ def open_db() -> MemoryDB:
     return MemoryDB(paths.personal_db(), embedder=embeddings.from_env())
 
 
+def format_briefing(db: MemoryDB, project: str = "", limit: int = 10) -> str:
+    """Render a compact summary of active facts, recent sessions, open disputes, and stale items."""
+    scope = project or None
+    with suppress(Exception):
+        db.check_files(scope)
+    profile = db.profile(scope, limit=limit)
+    seen = db.attention(scope)
+    questions, stale = seen["questions"], seen["stale"]
+    recent = [
+        s for s in db.list_sessions(scope, limit=3)
+        if s.get("summary") or s.get("open_tasks")
+    ][:2]
+    if not (profile or questions or stale or recent):
+        return ""
+    lines = ["MemoryMesh briefing:"]
+    if profile:
+        lines.append("Active facts:")
+        for p in profile:
+            tag = f"[{p['project']}] " if p["project"] else ""
+            ctx = f" ({p['context']})" if p["context"] else ""
+            note = f" [{p['status']}]" if p["status"] in ("disputed", "stale") else ""
+            lines.append(f"- {tag}{p['subject']}.{p['attribute']}{ctx} = {p['value']}{note}")
+    if recent:
+        lines.append("Recent sessions:")
+        for s in recent:
+            label = s["title"] or s["session_id"][:12]
+            part = s["summary"] or ""
+            if s["open_tasks"]:
+                nxt = f"Next: {'; '.join(s['open_tasks'][:2])}."
+                part = f"{part} {nxt}" if part else nxt
+            lines.append(f"- [{s['project'] or 'global'}] {label}: {part}")
+    if questions:
+        lines.append("Open disputes (ask the user before calling resolve_dispute):")
+        for q in questions[:8]:
+            tag = f"[{q['project']}] " if q["project"] else ""
+            lines.append(f"- #{q['id']} {tag}{q['question']}")
+    if stale:
+        lines.append("Stale facts (re-confirm before relying on them):")
+        for s in stale[:8]:
+            tag = f"[{s['project']}] " if s["project"] else ""
+            ctx = f"@{s['context']}" if s["context"] else ""
+            lines.append(f"- {tag}{s['subject']}.{s['attribute']}{ctx} = {s['value']} ({s['reason']})")
+    return "\n".join(lines)
+
+
 def build_server(
     db: MemoryDB,
     project: str = "",
     folder: str | None = None,
     *,
+    client: ClientName = "code",
     curator: Curator | None = None,
     claude_dir: Path | None = None,
-    graph_path: Path | None = None,
-    dashboard_writer: Callable[[MemoryDB, Path], Path] | None = None,
 ) -> MCPServer:
-    server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=INSTRUCTIONS, version="1.0.0")
+    instructions = DESKTOP_INSTRUCTIONS if client == "desktop" else CODE_INSTRUCTIONS
+    if client == "desktop":
+        if brief := format_briefing(db, project):
+            instructions = f"{instructions}\n\n{brief}"
+    server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=instructions, version="1.0.0")
     cur = curator or Curator()
     here = lambda p: project if p is None else p
     where = lambda scope, p: "" if scope == "global" else (project if p is None else p)
+
+    @server.resource(
+        "memorymesh://briefing",
+        name="briefing",
+        title="MemoryMesh Briefing",
+        description="Live summary of active facts, recent sessions, open disputes, and stale facts.",
+    )
+    def briefing_resource() -> str:
+        return format_briefing(db, project) or "No memories stored yet."
+
+    @server.prompt(
+        name="remember",
+        title="Remember in MemoryMesh",
+        description="Store or reconcile a lasting fact, preference, or update in MemoryMesh.",
+    )
+    def remember_prompt(note: str) -> str:
+        if client == "desktop":
+            return (
+                "Check existing MemoryMesh facts (`search_memory` / `inspect_memory`) and store or reconcile the note below "
+                "using `update_memory` with structured fields (`action`, `subject`, `attribute`, `value`, and `target_id` if updating). "
+                "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
+                f"Note:\n\n{note}"
+            )
+        return (
+            "Pass the note below to MemoryMesh `update_memory` so the Curator reconciles it against existing memory "
+            "(handling changes, corrections, refinements, coexistence, dependencies, and retractions). "
+            "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
+            f"Note:\n\n{note}"
+        )
 
     @server.tool(annotations=WRITE)
     def update_memory(
@@ -89,7 +182,15 @@ def build_server(
         """Store, update, replace, coexist, dispute, or retract a memory (pass `note` for free text or structured fields directly)."""
         proj = where(scope, project)
         if note and not (subject and attribute):
-            return _call(cur.curate, db, note, project=proj, source=source, mode="note")
+            try:
+                return cur.curate(db, note, project=proj, source=source, mode="note")
+            except CuratorError as e:
+                raise ToolError(
+                    f"{e} You can also call `update_memory` directly with structured fields "
+                    "(action, subject, attribute, value, target_id) instead of `note`."
+                ) from e
+            except (ValueError, KeyError) as e:
+                raise ToolError(str(e).strip("'\"")) from e
         resolved_file = paths.resolve(from_file, folder) if from_file else ""
         op = {
             "action": action,
@@ -116,39 +217,47 @@ def build_server(
 
     @server.tool(annotations=READ_ONLY)
     def search_memory(
-        query: str,
+        query: Annotated[str, Field(description="Search text (omit when attention=True to list open disputes and stale facts).")] = "",
+        attention: Annotated[bool, Field(description="If true, include open disputes and stale facts waiting for attention.")] = False,
         context: str | None = None,
         at: Annotated[str | None, Field(description="Optional ISO timestamp to search what was believed then.")] = None,
         limit: Annotated[int, Field(ge=1, le=50)] = 8,
         project: str | None = None,
+        all_projects: bool = False,
     ) -> dict[str, Any]:
-        """Search active, stale, and disputed memories by keyword (and meaning when embeddings are enabled)."""
-        return {"results": _call(db.search, query, here(project) or None, context, at, limit)}
+        """Search active, stale, and disputed memories by keyword/meaning, or list open disputes and stale facts (`attention=True`)."""
+        scope = None if all_projects else (here(project) or None)
+        out: dict[str, Any] = {}
+        if query.strip():
+            out["results"] = _call(db.search, query, scope, context, at, limit)
+        if attention or not query.strip():
+            out.update(db.attention(scope))
+            out["project"] = project
+        return out
 
     @server.tool(annotations=READ_ONLY)
-    def time_travel(
+    def inspect_memory(
         subject: str,
-        attribute: str,
-        date: Annotated[str, Field(description="ISO date or timestamp, e.g. '2026-07-15'.")],
+        attribute: Annotated[str | None, Field(description="snake_case property (required when `date` is set for time-travel lookup).")] = None,
+        date: Annotated[str | None, Field(description="Optional ISO date or timestamp for bitemporal time travel, e.g. '2026-07-15'.")] = None,
         mode: Literal["as_of", "believed_at"] = "as_of",
         valid_at: Annotated[str | None, Field(description="Optional world date when mode='believed_at'.")] = None,
         context: str | None = None,
         project: str | None = None,
     ) -> dict[str, Any]:
-        """Bitemporal lookup: `as_of` asks what was true on `date` (known today); `believed_at` asks what memory thought at `date`."""
+        """Inspect a subject's current facts, full version history, and dependents—or pass `attribute` and `date` for bitemporal `as_of`/`believed_at` time travel."""
         proj = here(project)
-        if mode == "believed_at":
-            return _call(db.believed_at, subject, attribute, date, context, valid_at, proj)
-        return _call(db.as_of, subject, attribute, date, context, proj)
-
-    @server.tool(annotations=READ_ONLY)
-    def inspect_subject(
-        subject: str,
-        context: str | None = None,
-        project: str | None = None,
-    ) -> dict[str, Any]:
-        """Return every current fact, scheduled change, full version history, and dependent for a subject."""
-        return {"subject": subject, "facts": _call(db.describe_subject, subject, context, here(project))}
+        if date:
+            if not attribute:
+                raise ToolError("`attribute` is required when `date` is provided.")
+            if mode == "believed_at":
+                return _call(db.believed_at, subject, attribute, date, context, valid_at, proj)
+            return _call(db.as_of, subject, attribute, date, context, proj)
+        facts = _call(db.describe_subject, subject, context, proj)
+        if attribute:
+            slug = attr_slug(attribute)
+            facts = [f for f in facts if f["attribute"] == slug]
+        return {"subject": subject, "facts": facts}
 
     @server.tool(annotations=WRITE)
     def resolve_dispute(
@@ -179,29 +288,6 @@ def build_server(
             "stale": seen["stale"],
         }
 
-    @server.tool(annotations=READ_ONLY)
-    def open_questions(all_projects: bool = False) -> dict[str, Any]:
-        """List open disputes and stale facts waiting for attention."""
-        scope = None if all_projects or not project else project
-        return {**db.attention(scope), "project": project}
-
-    @server.tool(annotations=WRITE)
-    def open_dashboard(open_browser: bool = True) -> dict[str, Any]:
-        """Export the MemoryMesh memory graph HTML page and optionally open it in the browser."""
-        if graph_path is None:
-            return {"graph": None, "opened": False, "error": "No dashboard output path configured."}
-        try:
-            if dashboard_writer is not None:
-                out = dashboard_writer(db, graph_path).resolve()
-            else:
-                from . import server as srv
-                out = srv.write_dashboard(db, graph_path, "personal memory").resolve()
-                opened = open_browser and srv.open_in_browser(out)
-                return {"graph": str(out), "opened": opened}
-        except Exception as e:
-            return {"graph": None, "opened": False, "error": str(e)}
-        return {"graph": str(out), "opened": open_browser}
-
     @server.tool(annotations=DESTRUCTIVE)
     def purge_memory(
         subject: str,
@@ -216,12 +302,18 @@ def build_server(
     return server
 
 
-def main() -> None:
-    folder = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    db_path = paths.personal_db()
-    graph = Path(db_path).with_suffix(".html") if db_path != ":memory:" else paths.home() / "memory.html"
-    build_server(open_db(), paths.detect_project(folder), folder, graph_path=graph).run("stdio")
+def main(argv: list[str] | None = None, *, client: ClientName | None = None) -> None:
+    if client is None:
+        p = argparse.ArgumentParser(add_help=False)
+        p.add_argument("--client", choices=("code", "desktop"), default=None)
+        parsed, _ = p.parse_known_args(argv if argv is not None else [])
+        env_client = (os.environ.get("MEMORYMESH_CLIENT") or "").strip().lower()
+        client = parsed.client or (env_client if env_client in ("code", "desktop") else "code")  # type: ignore[assignment]
+    folder = os.environ.get("CLAUDE_PROJECT_DIR") or (None if client == "desktop" else os.getcwd())
+    proj = paths.detect_project(folder) if folder else ""
+    build_server(open_db(), proj, folder, client=client).run("stdio")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1:])

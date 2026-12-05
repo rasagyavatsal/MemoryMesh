@@ -214,7 +214,7 @@ def session_start(stdin: str = "", db: str | None = None, *, auto_sync: bool = T
                 for s in stale[:MAX_ITEMS]
             )
         if more := max(0, len(questions) - MAX_ITEMS) + max(0, len(stale) - MAX_ITEMS):
-            lines.append(f"({more} more items waiting — check via search_memory or open_dashboard)")
+            lines.append(f"({more} more items waiting — check via search_memory(attention=True) or run `memorymesh ui`)")
         return "\n".join(lines)
     finally:
         memory.close()
@@ -234,7 +234,7 @@ def prompt(stdin: str = "", db: str | None = None) -> str:
         hits = memory.search(text, project=project, limit=MAX_FACTS)
         if not hits:
             return ""
-        lines = ["MemoryMesh relevant facts (use automatically; call search_memory or time_travel for deeper history):"]
+        lines = ["MemoryMesh relevant facts (use automatically; call search_memory or inspect_memory for deeper history or past dates):"]
         for h in hits:
             vals = h["values"] or ([h["value"]] if h["value"] else [])
             if not vals:
