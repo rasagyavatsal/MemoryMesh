@@ -167,6 +167,7 @@ td.claim { font-family: var(--mono); word-break: break-word; min-width: 160px; }
   <div class="col">
     <div class="panel" style="flex: 3">
       <h2>Memory graph <span class="hint">Click a fact to inspect it. Faded = historical or rejected.</span></h2>
+      <div class="hint" id="focus-hint" style="padding:0 12px 6px" hidden></div>
       <div id="graph"></div>
       <div class="legend">
         <span><span class="dot" style="background:var(--current)"></span> current</span>
@@ -230,6 +231,7 @@ function makeModel(D) {
     bySubject.get(r.subject_norm).add(r.belief_id);
   }
   const multi = new Set(D.multi_valued || []);
+  const factOf = (id) => D.facts[id];
   // Held at transaction time `at`; null is now.
   const held = (r, at) => at == null ? !r.retired_at : r.recorded_at <= at && (!r.retired_at || r.retired_at > at);
   const contains = (r, when) => (!r.valid_from || r.valid_from <= when) && (!r.valid_to || when < r.valid_to);
@@ -324,9 +326,9 @@ function makeModel(D) {
     return [...attrs].map(([a, [slot, attr]]) => current(slot, a, null, name, attr));
   }
 
-  // The graph at moment `at` (memory.snapshot).
-  function graphAt(at) {
-    const present = rows.filter((r) => held(r, at));
+  // The graph at moment `at` (memory.snapshot), optionally of some subjects only.
+  function graphAt(at, subjects = null) {
+    const present = rows.filter((r) => held(r, at) && (!subjects || subjects.has(r.subject_norm)));
     const ids = new Set(present.map((r) => r.belief_id));
     const nodes = [], edges = [], seen = new Set(), slots = new Map();
     for (const r of present) {
@@ -363,7 +365,30 @@ function makeModel(D) {
     return counts;
   }
 
-  return {rows, byBelief, slotVersions, current, believedAt, subjectAnswers, graphAt, countsAt};
+  // Subjects joined to each other by a dependency or a link between their facts.
+  const near = new Map();
+  const join = (x, y) => {
+    if (!x || !y || x === y) return;
+    for (const [p, q] of [[x, y], [y, x]]) { if (!near.has(p)) near.set(p, new Set()); near.get(p).add(q); }
+  };
+  for (const d of D.dependencies) join(factOf(d.dependent_belief)?.subject_norm, d.on_subject_norm);
+  for (const l of D.links) join(factOf(l.from_belief)?.subject_norm, factOf(l.to_belief)?.subject_norm);
+  const lastChange = new Map();
+  for (const r of rows) {
+    const t = r.retired_at && r.retired_at > r.recorded_at ? r.retired_at : r.recorded_at;
+    if (!(lastChange.get(r.subject_norm) >= t)) lastChange.set(r.subject_norm, t);
+  }
+  const neighbours = (s) => [...(near.get(s) || [])].filter((x) => bySubject.has(x))
+    .sort((x, y) => cmp(lastChange.get(y), lastChange.get(x)) || cmp(x, y));
+  // The subject whose facts changed last.
+  function latestSubject() {
+    let best = null;
+    for (const [s, t] of lastChange) if (best === null || t > lastChange.get(best) || (t === lastChange.get(best) && s > best)) best = s;
+    return best;
+  }
+
+  return {rows, byBelief, slotVersions, current, believedAt, subjectAnswers, graphAt, countsAt,
+          neighbours, latestSubject, subjects: () => [...bySubject.keys()]};
 }
 </script>
 
@@ -383,7 +408,9 @@ const slotKey = (s, a, ctx = "") => `${s}|${a}|${ctx || ""}`;
 
 const D = JSON.parse($("memorymesh-data").textContent);
 const M = makeModel(D);
-const S = { times: D.times, log: D.log, at: null, cy: null, selected: null, playing: null };
+const S = { times: D.times, log: D.log, at: null, cy: null, selected: null, playing: null,
+            // In a large memory, the subject the graph is centred on, and what it shows.
+            large: Object.keys(D.facts).length > D.focus_above, focus: null, shown: null };
 
 // Questions as they stood at `at`: not yet asked are left out, later answers undone.
 function questionsAt(at) {
@@ -400,6 +427,7 @@ function start() {
   $("btn-eval").style.display = D.eval ? "" : "none";
   buildSlider();
   buildLog();
+  if (S.large) S.focus = M.latestSubject();
   buildGraph();
   applyTime(null);
   find("");
@@ -469,7 +497,8 @@ function gridPositions(full) {
     if (!bySubject.has(n.parent)) bySubject.set(n.parent, []);
     bySubject.get(n.parent).push(n);
   }
-  const subjects = [...bySubject.keys()];
+  // a focused subject comes first, its neighbours after it
+  const subjects = [...bySubject.keys()].sort((x, y) => (y === "s:" + S.focus) - (x === "s:" + S.focus));
   const cols = Math.max(1, Math.ceil(Math.sqrt(subjects.length * 1.8)));
   const colW = 250, rowGap = 30, item = 32;
   const pos = {};
@@ -486,8 +515,33 @@ function gridPositions(full) {
   }
   return pos;
 }
+// A large memory is drawn one subject at a time, with the subjects its facts
+// depend on, or are linked to, around it.
+const MAX_NEIGHBOURS = 40;
+function focusOn(subject) {
+  if (!S.large || !subject || subject === S.focus || !M.subjects().includes(subject)) return;
+  S.focus = subject;
+  buildGraph();
+  applyTime(S.at);
+}
 function buildGraph() {
-  const full = M.graphAt(null);
+  let hint = "";
+  S.shown = null;
+  if (S.large && S.focus) {
+    const near = M.neighbours(S.focus), shown = near.slice(0, MAX_NEIGHBOURS);
+    S.shown = new Set([S.focus, ...shown]);
+    const [p, name] = splitScope(S.focus);
+    const n = Object.keys(D.facts).length.toLocaleString("en"), subjects = M.subjects().length.toLocaleString("en");
+    const others = !near.length ? ", which no other subject is linked to"
+      : near.length === 1 ? " and the subject linked to it by a dependency or a link"
+      : near.length > shown.length ? ` and the ${shown.length} of the ${near.length} subjects linked to it by dependencies or links that changed last`
+      : ` and the ${near.length} subjects linked to it by dependencies or links`;
+    hint = `${n} facts about ${subjects} subjects are too many to draw at once, so this shows <b>${esc(name)}</b>` +
+      `${p ? ` [${esc(p)}]` : ""}${others}. Find a fact, or click a neighbour, to move there.`;
+  }
+  $("focus-hint").innerHTML = hint;
+  $("focus-hint").hidden = !hint;
+  const full = M.graphAt(null, S.shown);
   if (S.cy) { S.cy.destroy(); S.cy = null; }
   if (!full.nodes.length) {
     $("graph").innerHTML = `<div class="empty">Nothing remembered yet. Facts appear here as Claude stores them with
@@ -528,7 +582,7 @@ function buildGraph() {
   });
 }
 function applyTime(at) {
-  const g = M.graphAt(at), counts = M.countsAt(at);
+  const g = M.graphAt(at, S.shown), counts = M.countsAt(at);
   $("counts").innerHTML = ["current", "disputed", "stale", "historical", "rejected"].map((s) =>
     `<span class="chip"><span class="dot" style="background:var(--${s})"></span>${counts[s] || 0} ${s}</span>`).join("");
   // graph: show only what existed at `at`, restyled with its status then
@@ -619,6 +673,8 @@ function answerCard(a, title) {
 }
 
 function select(kind, id) {
+  // In a large memory, whatever is picked moves the graph to its subject.
+  if (S.large) focusOn(kind === "subject" ? id.slice(2) : D.facts[id]?.subject_norm);
   S.selected = {kind, id};
   if (S.cy) { S.cy.$(":selected").unselect(); S.cy.getElementById(id).select(); }
   if (kind === "subject") return showSubject(id);

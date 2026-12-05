@@ -10,6 +10,10 @@ does, so the file grows with the number of versions and not with the number
 of moments times the size of the graph. It also holds the decision log,
 sources and questions, and what each origin of a claim means.
 
+A memory of more than ``FOCUS_ABOVE`` facts is drawn one subject at a time,
+with the subjects linked to it by dependencies or links, since a graph of
+thousands of facts is neither quick to draw nor readable.
+
 The graph library, Cytoscape.js, is built into the file as well, so the
 page needs no network. The file is a snapshot: run the command again to see
 newer facts. It is read-only, since Claude stores facts and resolves
@@ -33,6 +37,11 @@ TEMPLATE = STATIC / "index.html"
 GRAPH_LIBRARY = STATIC / "cytoscape.min.js"  # Cytoscape.js 3.30.2, MIT licence, from cdnjs
 PLACEHOLDER = "__MEMORYMESH_DATA__"
 LIBRARY_PLACEHOLDER = "__CYTOSCAPE__"
+
+# Above this many facts the graph shows one subject and its neighbours instead of
+# everything: past a few hundred facts the whole graph, fitted to the screen, is
+# too small to read, and redrawing it at every replay step stops feeling instant.
+FOCUS_ABOVE = 300
 
 # What the page needs of each fact and each of its versions. A field left out is
 # empty: null, "" or, for the normalised names, the same as the name itself.
@@ -83,7 +92,7 @@ def build(memory: MemoryMesh, db_label: str, with_eval: Optional[bool] = None) -
     data = {"mode": "demo" if demo else "personal", "db": db_label, "clock": clock,
             # What "now" means to the memory: never earlier than its last observation.
             "now": max(now_ts(), clock or ""),
-            "times": memory.timeline(), "facts": facts,
+            "times": memory.timeline(), "focus_above": FOCUS_ABOVE, "facts": facts,
             "links": [{k: l[k] for k in ("kind", "from_belief", "to_belief", "created_at", "reason")}
                       for l in memory.store.all_links()],
             "dependencies": memory.store.all_dependencies(),

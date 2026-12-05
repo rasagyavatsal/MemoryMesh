@@ -67,6 +67,7 @@ def test_the_page_holds_each_version_once():
     assert not {"graph", "beliefs", "slots", "current", "believed", "subjects"} & data.keys()
     b = data["facts"][m.current("laptop", "python_version")["beliefs"][0]["belief_id"]]
     assert b["subject"] == "laptop" and [v["value"] for v in b["versions"]][-1] == "3.12.4"
+    assert data["focus_above"] == viewer.FOCUS_ABOVE and len(data["facts"]) <= viewer.FOCUS_ABOVE
 
 
 @needs_node
@@ -150,6 +151,23 @@ def _large(n: int) -> MemoryMesh:
             f["depends_on"] = [{"subject": f"svc-{i // len(attrs) - 1}", "attribute": "ip"}]
         m.ingest(f)
     return m
+
+
+@needs_node
+def test_a_large_memory_is_drawn_one_subject_at_a_time(tmp_path):
+    m = _large(viewer.FOCUS_ABOVE + 100)
+    html = viewer.render(viewer.build(m, "big"))
+    data = _embedded(html)
+    assert len(data["facts"]) > data["focus_above"]
+    got = _run_page(html, """
+      const s = M.latestSubject();
+      return {latest: s, near: M.neighbours("svc-10"), nodes: M.graphAt(null, new Set(["svc-10", ...M.neighbours("svc-10")])).nodes.length,
+              edges: M.graphAt(null, new Set(["svc-10", ...M.neighbours("svc-10")])).edges.length};""", tmp_path)
+    last = (viewer.FOCUS_ABOVE + 99) // 8
+    assert got["latest"] == f"svc-{last}"  # the subject changed last
+    # neighbours through dependencies, both ways: svc-10's port needs svc-9's ip, svc-11's port needs svc-10's
+    assert sorted(got["near"]) == ["svc-11", "svc-9"]
+    assert got["nodes"] == 3 + 3 * 8 and got["edges"] == 2
 
 
 def test_the_page_grows_with_the_versions_not_the_moments():
