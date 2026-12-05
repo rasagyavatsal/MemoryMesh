@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.16.0...v0.16.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **engine:** keep a retracted value that other sources still back ([e3750f9](https://github.com/rasagyavatsal/MemoryMesh/commit/e3750f98b7f2a20d084eb3a50b6d9defb7cdd099))
+* **engine:** settle a dispute when a retraction leaves one value ([786e037](https://github.com/rasagyavatsal/MemoryMesh/commit/786e0371b9ff964f297c26e44ff287a53dc099a2))
+
+
+### Documentation
+
+* **judge:** tell the judge how a retraction settles a dispute ([5f09ba0](https://github.com/rasagyavatsal/MemoryMesh/commit/5f09ba09f0c77331a605927fb22a56b38bd06c54))
+* report the held-out set at 66 of 66 now retractions settle disputes ([e52838d](https://github.com/rasagyavatsal/MemoryMesh/commit/e52838d99089eec99716c4e78b5d0132a83f9a14)), closes [#44](https://github.com/rasagyavatsal/MemoryMesh/issues/44)
+
 ## [0.16.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.15.1...v0.16.0) (2026-12-05)
 
 

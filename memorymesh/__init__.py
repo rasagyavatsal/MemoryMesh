@@ -5,4 +5,4 @@ from .memory import MemoryMesh
 from .models import Action, Observation, SlotRef, Status
 
 __all__ = ["MemoryMesh", "EngineConfig", "decide", "Observation", "SlotRef", "Status", "Action"]
-__version__ = "0.16.0"  # x-release-please-version
+__version__ = "0.16.1"  # x-release-please-version
