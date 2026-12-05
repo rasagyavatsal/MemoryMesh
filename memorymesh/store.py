@@ -124,6 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_beliefs_slot   ON beliefs (subject_norm, attribut
 CREATE INDEX IF NOT EXISTS idx_beliefs_id     ON beliefs (belief_id, retired_at);
 CREATE INDEX IF NOT EXISTS idx_beliefs_tx     ON beliefs (recorded_at, retired_at);
 CREATE INDEX IF NOT EXISTS idx_beliefs_subj   ON beliefs (subject_norm);
+CREATE INDEX IF NOT EXISTS idx_beliefs_attr   ON beliefs (attribute_norm, retired_at);
 
 -- Typed edges between beliefs (supersedes, refines, contradicts, coexists).
 CREATE TABLE IF NOT EXISTS links (
