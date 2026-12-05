@@ -21,7 +21,9 @@ ClientName = Literal["code", "desktop"]
 
 CODE_INSTRUCTIONS = (
     "MemoryMesh is the user's personal bitemporal long-term memory graph across projects. "
-    "Facts relevant to the current project and message are injected automatically by hooks, and memory updates automatically after answers and across ~/.claude/ sessions. "
+    "When MemoryMesh hooks are active (Claude Code), relevant facts are injected automatically and updates run in the background; "
+    "if no MemoryMesh context was injected in this session (e.g. Claude Desktop or Cowork plugin mode), proactively call `search_memory` before answering about the user's preferences, setup, projects, or past work, "
+    "and proactively call `update_memory` with structured fields (`action`, `subject`, `attribute`, `value`, `target_id`) whenever the user states a lasting fact, change, or correction. "
     "Call `search_memory` for keyword/semantic lookups (or with `attention=True` to list open disputes and stale facts), "
     "`inspect_memory` for a subject's full history, links, or bitemporal `as_of`/`believed_at` time travel, "
     "`update_memory` to store/update/retract a fact immediately (either as a plain-English `note` or structured graph op), "
