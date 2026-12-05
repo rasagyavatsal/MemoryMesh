@@ -1,0 +1,475 @@
+{
+  "description": "Held-out scenarios written from the README's description of MemoryMesh's policy by an author who did not see the implementation's rules or the existing scenarios. Expected answers follow the policy text as a careful reader would apply it; keys the text does not settle are left out.",
+  "expect_dispute": false,
+  "sources": {
+    "user": 0.9,
+    "terminal": 0.9,
+    "ci": 0.8,
+    "ci-config": 0.9
+  },
+  "scenarios": [
+    {
+      "id": "H01",
+      "category": "basic",
+      "name": "Two services each have their own port, and an attribute nobody mentioned is unknown",
+      "expect_dispute": false,
+      "observations": [
+        {"subject": "acme-api", "attribute": "port", "value": "8443", "source": "user", "learned_at": "2026-02-03", "origin": "user", "quote": "the acme API listens on 8443"},
+        {"subject": "acme-worker", "attribute": "port", "value": "9000", "source": "terminal", "learned_at": "2026-02-04", "origin": "tool", "quote": "worker bound to 0.0.0.0:9000"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "acme-api", "attribute": "port", "expect": {"value": "8443", "status": "current"}},
+        {"type": "current", "subject": "acme-worker", "attribute": "port", "expect": {"value": "9000", "status": "current"}},
+        {"type": "current", "subject": "acme-api", "attribute": "db_region", "expect": {"value": null, "status": "none"}}
+      ]
+    },
+    {
+      "id": "H02",
+      "category": "reinforcement",
+      "name": "A second source confirms the build server's OS, which keeps it fresh, so a weak outdated claim 34 days after the first report (11 after the confirmation) is turned down",
+      "expect_dispute": false,
+      "sources": {"ansible-inventory": 0.7, "old-wiki": 0.4},
+      "observations": [
+        {"subject": "build-server", "attribute": "os", "value": "Ubuntu 24.04", "source": "terminal", "learned_at": "2026-03-02", "origin": "tool", "quote": "Description: Ubuntu 24.04 LTS"},
+        {"subject": "build-server", "attribute": "os", "value": "Ubuntu 24.04", "source": "ansible-inventory", "learned_at": "2026-03-25", "origin": "tool"},
+        {"subject": "build-server", "attribute": "os", "value": "Ubuntu 22.04", "source": "old-wiki", "learned_at": "2026-04-05", "origin": "tool", "quote": "the build box runs Ubuntu 22.04"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "build-server", "attribute": "os", "expect": {"value": "Ubuntu 24.04", "status": "current"}},
+        {"type": "believed_at", "subject": "build-server", "attribute": "os", "at": "2026-03-10", "expect": {"value": "Ubuntu 24.04"}}
+      ]
+    },
+    {
+      "id": "H03",
+      "category": "temporal",
+      "name": "A client's contact changes on a stated date that the memory hears about a week later, and nothing is known before the first contact's start date",
+      "expect_dispute": false,
+      "sources": {"crm": 0.8},
+      "observations": [
+        {"subject": "client-harbor", "attribute": "primary_contact", "value": "Mei Tan", "source": "crm", "learned_at": "2026-03-05", "valid_from": "2026-03-01", "origin": "tool"},
+        {"subject": "client-harbor", "attribute": "primary_contact", "value": "Rafael Ortiz", "source": "crm", "learned_at": "2026-07-22", "valid_from": "2026-07-15", "origin": "tool", "quote": "Rafael Ortiz is primary contact as of 15 July"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "client-harbor", "attribute": "primary_contact", "expect": {"value": "Rafael Ortiz", "status": "current"}},
+        {"type": "as_of", "subject": "client-harbor", "attribute": "primary_contact", "when": "2026-07-01", "expect": {"value": "Mei Tan"}},
+        {"type": "believed_at", "subject": "client-harbor", "attribute": "primary_contact", "at": "2026-07-20", "expect": {"value": "Mei Tan"}},
+        {"type": "as_of", "subject": "client-harbor", "attribute": "primary_contact", "when": "2026-02-15", "expect": {"value": null}}
+      ]
+    },
+    {
+      "id": "H04",
+      "category": "temporal",
+      "name": "Older firmware history with explicit start and end dates arrives after the current version is known and does not displace it",
+      "expect_dispute": false,
+      "sources": {"vendor-portal": 0.85, "it-ticket-history": 0.8},
+      "observations": [
+        {"subject": "office-router", "attribute": "firmware_version", "value": "2.4", "source": "vendor-portal", "learned_at": "2026-05-02", "valid_from": "2026-05-01", "origin": "tool"},
+        {"subject": "office-router", "attribute": "firmware_version", "value": "2.1", "source": "it-ticket-history", "learned_at": "2026-06-10", "valid_from": "2026-02-01", "valid_to": "2026-05-01", "origin": "tool", "quote": "router ran firmware 2.1 from February until the May upgrade"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "office-router", "attribute": "firmware_version", "expect": {"value": "2.4", "status": "current"}},
+        {"type": "as_of", "subject": "office-router", "attribute": "firmware_version", "when": "2026-03-15", "expect": {"value": "2.1"}},
+        {"type": "believed_at", "subject": "office-router", "attribute": "firmware_version", "at": "2026-06-01", "expect": {"value": "2.4"}}
+      ]
+    },
+    {
+      "id": "H05",
+      "category": "temporal",
+      "name": "A maintenance window is announced to move on a future date; before that date the old window is in force and the new one is scheduled",
+      "expect_dispute": false,
+      "sources": {"ops-wiki": 0.7, "ops-lead": 0.8},
+      "observations": [
+        {"subject": "shop-db", "attribute": "maintenance_window", "value": "Saturday 02:00 UTC", "source": "ops-wiki", "learned_at": "2026-03-10", "origin": "tool"},
+        {"subject": "shop-db", "attribute": "maintenance_window", "value": "Sunday 03:00 UTC", "source": "ops-lead", "learned_at": "2026-04-02", "valid_from": "2026-05-03", "kind": "change", "origin": "user", "quote": "from 3 May the shop-db maintenance window moves to Sunday 03:00 UTC"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "shop-db", "attribute": "maintenance_window", "at": "2026-04-15", "expect": {"value": "Saturday 02:00 UTC", "scheduled": ["Sunday 03:00 UTC"]}},
+        {"type": "as_of", "subject": "shop-db", "attribute": "maintenance_window", "when": "2026-04-20", "expect": {"value": "Saturday 02:00 UTC"}},
+        {"type": "as_of", "subject": "shop-db", "attribute": "maintenance_window", "when": "2026-05-10", "expect": {"value": "Sunday 03:00 UTC"}},
+        {"type": "current", "subject": "shop-db", "attribute": "maintenance_window", "expect": {"value": "Sunday 03:00 UTC", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H06",
+      "category": "temporal",
+      "name": "Kubernetes is upgraded twice with dated changes and lagging wiki confirmations, then the wiki repeats the previous version eight days after the latest upgrade and is turned down",
+      "expect_dispute": false,
+      "sources": {"platform-wiki": 0.6},
+      "observations": [
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.28", "source": "terminal", "learned_at": "2026-03-01", "origin": "tool"},
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.28", "source": "platform-wiki", "learned_at": "2026-03-20", "origin": "tool"},
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.29", "source": "terminal", "learned_at": "2026-04-10", "valid_from": "2026-04-08", "origin": "tool"},
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.29", "source": "platform-wiki", "learned_at": "2026-05-03", "origin": "tool"},
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.30", "source": "terminal", "learned_at": "2026-06-02", "valid_from": "2026-05-28", "origin": "tool"},
+        {"subject": "ci-cluster", "attribute": "kubernetes_version", "value": "1.29", "source": "platform-wiki", "learned_at": "2026-06-10", "origin": "tool", "quote": "the CI cluster is on Kubernetes 1.29"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "ci-cluster", "attribute": "kubernetes_version", "expect": {"value": "1.30", "status": "current"}},
+        {"type": "as_of", "subject": "ci-cluster", "attribute": "kubernetes_version", "when": "2026-03-15", "expect": {"value": "1.28"}},
+        {"type": "as_of", "subject": "ci-cluster", "attribute": "kubernetes_version", "when": "2026-04-20", "expect": {"value": "1.29"}},
+        {"type": "believed_at", "subject": "ci-cluster", "attribute": "kubernetes_version", "at": "2026-05-30", "expect": {"value": "1.29"}}
+      ]
+    },
+    {
+      "id": "H07",
+      "category": "change-vs-correction",
+      "name": "A similarly trusted colleague says the marketing site moved hosts, without a date, so the old host is kept as history",
+      "expect_dispute": false,
+      "sources": {"dana": 0.7, "erik": 0.65},
+      "observations": [
+        {"subject": "marketing-site", "attribute": "hosting", "value": "Netlify", "source": "dana", "learned_at": "2026-02-10", "origin": "user"},
+        {"subject": "marketing-site", "attribute": "hosting", "value": "Vercel", "source": "erik", "learned_at": "2026-03-01", "kind": "change", "origin": "user", "quote": "we moved the marketing site over to Vercel"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "marketing-site", "attribute": "hosting", "expect": {"value": "Vercel", "status": "current"}},
+        {"type": "as_of", "subject": "marketing-site", "attribute": "hosting", "when": "2026-02-15", "expect": {"value": "Netlify"}},
+        {"type": "believed_at", "subject": "marketing-site", "attribute": "hosting", "at": "2026-02-20", "expect": {"value": "Netlify"}}
+      ]
+    },
+    {
+      "id": "H08",
+      "category": "change-vs-correction",
+      "name": "A much less trusted source says a client's database region changed, which opens a question instead of replacing the contract's value",
+      "expect_dispute": true,
+      "sources": {"contract-doc": 0.9, "sales-call-notes": 0.6},
+      "observations": [
+        {"subject": "client-orion", "attribute": "db_region", "value": "eu-central-1", "source": "contract-doc", "learned_at": "2026-05-04", "origin": "tool"},
+        {"subject": "client-orion", "attribute": "db_region", "value": "eu-west-1", "source": "sales-call-notes", "learned_at": "2026-05-12", "kind": "change", "origin": "user", "quote": "they said they migrated the database to eu-west-1"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "client-orion", "attribute": "db_region", "expect": {"status": "disputed", "values": ["eu-central-1", "eu-west-1"]}},
+        {"type": "believed_at", "subject": "client-orion", "attribute": "db_region", "at": "2026-05-08", "expect": {"value": "eu-central-1"}}
+      ]
+    },
+    {
+      "id": "H09",
+      "category": "change-vs-correction",
+      "name": "The compose file, much more trusted, says the README's port was wrong, so the README value is rejected but the earlier belief is still on record",
+      "expect_dispute": false,
+      "sources": {"old-readme": 0.6, "docker-compose": 0.9},
+      "observations": [
+        {"subject": "billing-service", "attribute": "api_port", "value": "8080", "source": "old-readme", "learned_at": "2026-03-03", "origin": "tool"},
+        {"subject": "billing-service", "attribute": "api_port", "value": "8081", "source": "docker-compose", "learned_at": "2026-03-09", "kind": "correction", "origin": "tool", "quote": "ports: 8081:8081 (the README's 8080 is wrong)"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "billing-service", "attribute": "api_port", "expect": {"value": "8081", "status": "current"}},
+        {"type": "believed_at", "subject": "billing-service", "attribute": "api_port", "at": "2026-03-05", "expect": {"value": "8080"}}
+      ]
+    },
+    {
+      "id": "H10",
+      "category": "change-vs-correction",
+      "name": "Thirteen days after a fact is stored, an undated contradiction from a source 0.26 less trusted is turned down because the fact is still fresh",
+      "expect_dispute": false,
+      "sources": {"netops": 0.81, "helpdesk-bot": 0.55},
+      "observations": [
+        {"subject": "vpn-gateway", "attribute": "public_ip", "value": "203.0.113.10", "source": "netops", "learned_at": "2026-08-03", "origin": "user"},
+        {"subject": "vpn-gateway", "attribute": "public_ip", "value": "203.0.113.24", "source": "helpdesk-bot", "learned_at": "2026-08-16", "origin": "inferred"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "vpn-gateway", "attribute": "public_ip", "expect": {"value": "203.0.113.10", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H11",
+      "category": "change-vs-correction",
+      "name": "Fifteen days after a fact is stored with no confirmation, an undated contradiction from a much less trusted source asks whether it changed or was wrong",
+      "expect_dispute": true,
+      "sources": {"newsletter": 0.6},
+      "observations": [
+        {"subject": "ci-runner", "attribute": "docker_version", "value": "27.1", "source": "terminal", "learned_at": "2026-06-01", "origin": "tool"},
+        {"subject": "ci-runner", "attribute": "docker_version", "value": "27.3", "source": "newsletter", "learned_at": "2026-06-16", "origin": "tool", "quote": "runners are now on Docker 27.3"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "ci-runner", "attribute": "docker_version", "expect": {"status": "disputed", "values": ["27.1", "27.3"]}},
+        {"type": "believed_at", "subject": "ci-runner", "attribute": "docker_version", "at": "2026-06-10", "expect": {"value": "27.1", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H12",
+      "category": "change-vs-correction",
+      "name": "Custom freshness windows: a 120-day region turns down a weak claim after 63 days, while a 3-day Node version asks about a weak claim after 5 days",
+      "expect_dispute": true,
+      "sources": {"contract": 0.9, "intern-notes": 0.55, "teammate": 0.6},
+      "observations": [
+        {"set_freshness": {"attribute": "aws_region", "days": 120}},
+        {"set_freshness": {"attribute": "node_version", "days": 3}},
+        {"subject": "client-lumen", "attribute": "aws_region", "value": "us-east-2", "source": "contract", "learned_at": "2026-05-01", "origin": "tool"},
+        {"subject": "dev-laptop", "attribute": "node_version", "value": "22.4.0", "source": "terminal", "learned_at": "2026-07-01", "origin": "tool"},
+        {"subject": "client-lumen", "attribute": "aws_region", "value": "us-west-2", "source": "intern-notes", "learned_at": "2026-07-03", "origin": "user"},
+        {"subject": "dev-laptop", "attribute": "node_version", "value": "22.5.1", "source": "teammate", "learned_at": "2026-07-06", "origin": "user"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "client-lumen", "attribute": "aws_region", "expect": {"value": "us-east-2", "status": "current"}},
+        {"type": "current", "subject": "dev-laptop", "attribute": "node_version", "expect": {"status": "disputed", "values": ["22.4.0", "22.5.1"]}}
+      ]
+    },
+    {
+      "id": "H13",
+      "category": "trust",
+      "name": "An undated contradiction from a source exactly 0.25 more trusted corrects a fresh value",
+      "expect_dispute": false,
+      "sources": {"staging-notes": 0.5, "dba": 0.75},
+      "observations": [
+        {"subject": "analytics-db", "attribute": "max_connections", "value": "200", "source": "staging-notes", "learned_at": "2026-04-01", "origin": "tool"},
+        {"subject": "analytics-db", "attribute": "max_connections", "value": "500", "source": "dba", "learned_at": "2026-04-03", "origin": "user"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "analytics-db", "attribute": "max_connections", "expect": {"value": "500", "status": "current"}},
+        {"type": "believed_at", "subject": "analytics-db", "attribute": "max_connections", "at": "2026-04-02", "expect": {"value": "200"}}
+      ]
+    },
+    {
+      "id": "H14",
+      "category": "trust",
+      "name": "An undated contradiction from a source only 0.24 more trusted opens a question",
+      "expect_dispute": true,
+      "sources": {"runbook": 0.5, "platform-lead": 0.74},
+      "observations": [
+        {"subject": "search-cluster", "attribute": "shard_count", "value": "12", "source": "runbook", "learned_at": "2026-04-01", "origin": "tool"},
+        {"subject": "search-cluster", "attribute": "shard_count", "value": "16", "source": "platform-lead", "learned_at": "2026-04-05", "origin": "user"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "search-cluster", "attribute": "shard_count", "expect": {"status": "disputed", "values": ["12", "16"]}}
+      ]
+    },
+    {
+      "id": "H15",
+      "category": "trust",
+      "name": "A heavily hedged claim from an equally trusted source does not overturn a firm one",
+      "expect_dispute": false,
+      "sources": {"finance": 0.8, "designer": 0.8},
+      "observations": [
+        {"subject": "design-team", "attribute": "figma_plan", "value": "Organization", "source": "finance", "learned_at": "2026-09-01", "origin": "user", "quote": "we pay for the Figma Organization plan"},
+        {"subject": "design-team", "attribute": "figma_plan", "value": "Professional", "source": "designer", "learned_at": "2026-09-04", "certainty": 0.4, "origin": "user", "quote": "might be Professional? not really sure"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "design-team", "attribute": "figma_plan", "expect": {"value": "Organization", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H16",
+      "category": "trust",
+      "name": "Lowering a source's trust after it spoke does not weaken the fact it already gave, so a later contradiction from a 0.6 source is turned down",
+      "expect_dispute": false,
+      "sources": {"pm-anna": 0.9, "qa-lead": 0.6},
+      "observations": [
+        {"subject": "mobile-app", "attribute": "min_ios_version", "value": "16.0", "source": "pm-anna", "learned_at": "2026-06-01", "origin": "user"},
+        {"set_trust": {"source": "pm-anna", "trust": 0.5}},
+        {"subject": "mobile-app", "attribute": "min_ios_version", "value": "17.0", "source": "qa-lead", "learned_at": "2026-06-05", "origin": "user"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "mobile-app", "attribute": "min_ios_version", "expect": {"value": "16.0", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H17",
+      "category": "dispute",
+      "name": "Two equally trusted teammates disagree on the CI provider, and the person answers that it changed, so the old provider becomes history",
+      "expect_dispute": false,
+      "sources": {"sam": 0.6, "jo": 0.6},
+      "observations": [
+        {"subject": "recipes-app", "attribute": "ci_provider", "value": "CircleCI", "source": "sam", "learned_at": "2026-02-02", "origin": "user"},
+        {"subject": "recipes-app", "attribute": "ci_provider", "value": "GitHub Actions", "source": "jo", "learned_at": "2026-02-10", "origin": "user"},
+        {"answer": {"subject": "recipes-app", "attribute": "ci_provider", "value": "GitHub Actions", "at": "2026-02-12", "mode": "changed"}}
+      ],
+      "queries": [
+        {"type": "current", "subject": "recipes-app", "attribute": "ci_provider", "expect": {"value": "GitHub Actions", "status": "current"}},
+        {"type": "as_of", "subject": "recipes-app", "attribute": "ci_provider", "when": "2026-02-05", "expect": {"value": "CircleCI"}},
+        {"type": "believed_at", "subject": "recipes-app", "attribute": "ci_provider", "at": "2026-02-11", "expect": {"status": "disputed", "values": ["CircleCI", "GitHub Actions"]}}
+      ]
+    },
+    {
+      "id": "H18",
+      "category": "dispute",
+      "name": "A dispute between two weak sources is settled when the much more trusted RDS console sides with one of them",
+      "expect_dispute": false,
+      "sources": {"support-bot": 0.55, "account-manager": 0.55, "rds-console": 0.9},
+      "observations": [
+        {"subject": "tenant-blue", "attribute": "postgres_version", "value": "15.6", "source": "support-bot", "learned_at": "2026-03-01", "origin": "inferred"},
+        {"subject": "tenant-blue", "attribute": "postgres_version", "value": "16.2", "source": "account-manager", "learned_at": "2026-03-03", "origin": "user"},
+        {"subject": "tenant-blue", "attribute": "postgres_version", "value": "16.2", "source": "rds-console", "learned_at": "2026-03-06", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "tenant-blue", "attribute": "postgres_version", "at": "2026-03-04", "expect": {"status": "disputed", "values": ["15.6", "16.2"]}},
+        {"type": "current", "subject": "tenant-blue", "attribute": "postgres_version", "expect": {"value": "16.2", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H19",
+      "category": "dispute",
+      "name": "A standup-time dispute is settled when three more independent teammates agree with one side",
+      "expect_dispute": false,
+      "sources": {"priya": 0.5, "marco": 0.5, "lena": 0.5, "tomas": 0.5, "ade": 0.5},
+      "observations": [
+        {"subject": "platform-team", "attribute": "standup_time", "value": "09:30", "source": "priya", "learned_at": "2026-04-06", "origin": "user", "quote": "standup is at half nine"},
+        {"subject": "platform-team", "attribute": "standup_time", "value": "10:00", "source": "marco", "learned_at": "2026-04-07", "origin": "user", "quote": "platform standup starts at ten"},
+        {"subject": "platform-team", "attribute": "standup_time", "value": "10:00", "source": "lena", "learned_at": "2026-04-08", "origin": "user", "quote": "I join the 10am platform sync every day"},
+        {"subject": "platform-team", "attribute": "standup_time", "value": "10:00", "source": "tomas", "learned_at": "2026-04-08", "origin": "user", "quote": "our daily is 10:00 sharp"},
+        {"subject": "platform-team", "attribute": "standup_time", "value": "10:00", "source": "ade", "learned_at": "2026-04-09", "origin": "user", "quote": "ten o'clock, same as always"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "platform-team", "attribute": "standup_time", "expect": {"value": "10:00", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H20",
+      "category": "dispute",
+      "name": "Three sources within 0.1 trust of each other give three different GPU driver versions, leaving a three-way question",
+      "expect_dispute": true,
+      "sources": {"setup-script": 0.6, "colleague": 0.65, "admin-notes": 0.7},
+      "observations": [
+        {"subject": "ml-box", "attribute": "gpu_driver_version", "value": "535.183.01", "source": "setup-script", "learned_at": "2026-08-11", "origin": "tool"},
+        {"subject": "ml-box", "attribute": "gpu_driver_version", "value": "550.90.07", "source": "colleague", "learned_at": "2026-08-12", "origin": "user"},
+        {"subject": "ml-box", "attribute": "gpu_driver_version", "value": "560.35.03", "source": "admin-notes", "learned_at": "2026-08-13", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "ml-box", "attribute": "gpu_driver_version", "expect": {"status": "disputed", "values": ["535.183.01", "550.90.07", "560.35.03"]}}
+      ]
+    },
+    {
+      "id": "H21",
+      "category": "independence",
+      "name": "A repeat, a stated copy and a verbatim quote of one side all count as that one source, so the dispute stays open",
+      "expect_dispute": true,
+      "sources": {"ops-a": 0.6, "dev-b": 0.6, "wiki-c": 0.6, "chatbot-d": 0.6},
+      "observations": [
+        {"subject": "staging-cache", "attribute": "eviction_policy", "value": "allkeys-lru", "source": "ops-a", "learned_at": "2026-05-01", "origin": "user", "quote": "staging cache evicts with allkeys-lru"},
+        {"subject": "staging-cache", "attribute": "eviction_policy", "value": "volatile-lru", "source": "dev-b", "learned_at": "2026-05-02", "origin": "user", "quote": "staging redis runs with the volatile-lru eviction policy"},
+        {"subject": "staging-cache", "attribute": "eviction_policy", "value": "volatile-lru", "source": "dev-b", "learned_at": "2026-05-03", "origin": "user", "quote": "staging redis runs with the volatile-lru eviction policy"},
+        {"subject": "staging-cache", "attribute": "eviction_policy", "value": "volatile-lru", "source": "wiki-c", "learned_at": "2026-05-04", "origin": "tool", "derived_from": "dev-b"},
+        {"subject": "staging-cache", "attribute": "eviction_policy", "value": "volatile-lru", "source": "chatbot-d", "learned_at": "2026-05-05", "origin": "inferred", "quote": "staging redis runs with the volatile-lru eviction policy"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "staging-cache", "attribute": "eviction_policy", "expect": {"status": "disputed", "values": ["allkeys-lru", "volatile-lru"]}}
+      ]
+    },
+    {
+      "id": "H22",
+      "category": "refinement",
+      "name": "A patch-level Python version refines a minor version, and a later minor-only report from an equally trusted source does not undo or contest it",
+      "expect_dispute": false,
+      "sources": {"vscode-status": 0.9},
+      "observations": [
+        {"subject": "laptop", "attribute": "python_version", "value": "3.12", "source": "user", "learned_at": "2026-03-01", "origin": "user"},
+        {"subject": "laptop", "attribute": "python_version", "value": "3.12.4", "source": "terminal", "learned_at": "2026-03-05", "origin": "tool", "quote": "Python 3.12.4"},
+        {"subject": "laptop", "attribute": "python_version", "value": "3.12", "source": "vscode-status", "learned_at": "2026-03-08", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "laptop", "attribute": "python_version", "expect": {"value": "3.12.4", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H23",
+      "category": "context",
+      "name": "Staging's deploy branch changes on a stated date while prod keeps its own branch, and asking without a context says it depends",
+      "expect_dispute": false,
+      "observations": [
+        {"subject": "shop", "attribute": "deploy_branch", "value": "develop", "source": "ci-config", "learned_at": "2026-03-01", "context": "staging", "origin": "tool"},
+        {"subject": "shop", "attribute": "deploy_branch", "value": "main", "source": "ci-config", "learned_at": "2026-03-01", "context": "prod", "origin": "tool"},
+        {"subject": "shop", "attribute": "deploy_branch", "value": "release/2026.07", "source": "ci-config", "learned_at": "2026-07-03", "valid_from": "2026-07-01", "kind": "change", "context": "staging", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "shop", "attribute": "deploy_branch", "context": "staging", "expect": {"value": "release/2026.07", "status": "current"}},
+        {"type": "current", "subject": "shop", "attribute": "deploy_branch", "context": "prod", "expect": {"value": "main", "status": "current"}},
+        {"type": "as_of", "subject": "shop", "attribute": "deploy_branch", "context": "staging", "when": "2026-06-15", "expect": {"value": "develop"}},
+        {"type": "current", "subject": "shop", "attribute": "deploy_branch", "expect": {"status": "context_dependent"}}
+      ]
+    },
+    {
+      "id": "H24",
+      "category": "retraction",
+      "name": "Withdrawing one side of a rate-limit dispute settles it, and withdrawing the only claim about an attribute leaves nothing known",
+      "expect_dispute": false,
+      "sources": {"api-docs": 0.7, "gateway-team": 0.7, "sales-bot": 0.5},
+      "observations": [
+        {"subject": "acme-gateway", "attribute": "rate_limit_per_minute", "value": "1000", "source": "api-docs", "learned_at": "2026-03-01", "origin": "tool"},
+        {"subject": "acme-gateway", "attribute": "sdk_language", "value": "Go", "source": "sales-bot", "learned_at": "2026-03-02", "origin": "inferred"},
+        {"subject": "acme-gateway", "attribute": "rate_limit_per_minute", "value": "500", "source": "gateway-team", "learned_at": "2026-03-04", "origin": "user"},
+        {"subject": "acme-gateway", "attribute": "rate_limit_per_minute", "value": "500", "source": "gateway-team", "learned_at": "2026-03-06", "op": "retract", "origin": "user", "quote": "ignore the 500 figure, that was a different gateway"},
+        {"subject": "acme-gateway", "attribute": "sdk_language", "value": "Go", "source": "sales-bot", "learned_at": "2026-03-07", "op": "retract", "origin": "inferred"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "acme-gateway", "attribute": "rate_limit_per_minute", "at": "2026-03-05", "expect": {"status": "disputed", "values": ["1000", "500"]}},
+        {"type": "current", "subject": "acme-gateway", "attribute": "rate_limit_per_minute", "expect": {"value": "1000", "status": "current"}},
+        {"type": "current", "subject": "acme-gateway", "attribute": "sdk_language", "expect": {"value": null}}
+      ]
+    },
+    {
+      "id": "H25",
+      "category": "dependency",
+      "name": "A dated Node upgrade marks two dependent build facts stale; the one CI re-confirms becomes current again and the other stays stale",
+      "expect_dispute": false,
+      "observations": [
+        {"subject": "work-laptop", "attribute": "node_version", "value": "20.11.1", "source": "terminal", "learned_at": "2026-05-04", "origin": "tool"},
+        {"subject": "invoice-tool", "attribute": "build_passes_on_laptop", "value": "yes", "source": "ci", "learned_at": "2026-05-05", "origin": "tool", "depends_on": [{"subject": "work-laptop", "attribute": "node_version"}]},
+        {"subject": "timesheet-app", "attribute": "build_passes_on_laptop", "value": "yes", "source": "ci", "learned_at": "2026-05-05", "origin": "tool", "depends_on": [{"subject": "work-laptop", "attribute": "node_version"}]},
+        {"subject": "work-laptop", "attribute": "node_version", "value": "22.2.0", "source": "terminal", "learned_at": "2026-06-10", "valid_from": "2026-06-08", "origin": "tool"},
+        {"subject": "invoice-tool", "attribute": "build_passes_on_laptop", "value": "yes", "source": "ci", "learned_at": "2026-06-11", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "work-laptop", "attribute": "node_version", "expect": {"value": "22.2.0", "status": "current"}},
+        {"type": "current", "subject": "timesheet-app", "attribute": "build_passes_on_laptop", "expect": {"value": "yes", "status": "stale"}},
+        {"type": "current", "subject": "invoice-tool", "attribute": "build_passes_on_laptop", "expect": {"value": "yes", "status": "current"}},
+        {"type": "believed_at", "subject": "timesheet-app", "attribute": "build_passes_on_laptop", "at": "2026-06-09", "expect": {"value": "yes", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H26",
+      "category": "multi-valued",
+      "name": "A server's services accumulate without conflict, a wrong one is retracted and one is given an end date",
+      "expect_dispute": false,
+      "sources": {"ansible": 0.7, "old-wiki": 0.5},
+      "observations": [
+        {"subject": "web-01", "attribute": "services", "value": "nginx", "source": "terminal", "learned_at": "2026-04-01", "multi_valued": true, "origin": "tool"},
+        {"subject": "web-01", "attribute": "services", "value": "postgres", "source": "terminal", "learned_at": "2026-04-01", "origin": "tool"},
+        {"subject": "web-01", "attribute": "services", "value": "redis", "source": "ansible", "learned_at": "2026-04-02", "origin": "tool"},
+        {"subject": "web-01", "attribute": "services", "value": "memcached", "source": "old-wiki", "learned_at": "2026-04-03", "origin": "tool"},
+        {"subject": "web-01", "attribute": "services", "value": "memcached", "source": "old-wiki", "learned_at": "2026-04-20", "op": "retract", "origin": "tool"},
+        {"subject": "web-01", "attribute": "services", "value": "redis", "source": "terminal", "learned_at": "2026-06-02", "valid_to": "2026-05-31", "origin": "tool", "quote": "redis-server.service inactive (dead) since 2026-05-31"},
+        {"subject": "web-01", "attribute": "services", "value": "node-exporter", "source": "terminal", "learned_at": "2026-06-02", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "web-01", "attribute": "services", "expect": {"values": ["nginx", "postgres", "node-exporter"]}},
+        {"type": "as_of", "subject": "web-01", "attribute": "services", "when": "2026-05-15", "expect": {"values": ["nginx", "postgres", "redis"]}}
+      ]
+    },
+    {
+      "id": "H27",
+      "category": "replay",
+      "name": "Backups move providers twice, each reported after the fact, so what the agent believed lags what was true",
+      "expect_dispute": false,
+      "sources": {"backup-log": 0.95},
+      "observations": [
+        {"subject": "home-server", "attribute": "backup_target", "value": "Backblaze B2", "source": "user", "learned_at": "2026-01-10", "origin": "user"},
+        {"subject": "home-server", "attribute": "backup_target", "value": "Wasabi", "source": "user", "learned_at": "2026-02-15", "valid_from": "2026-02-01", "kind": "change", "origin": "user", "quote": "I switched backups to Wasabi on the first of February"},
+        {"subject": "home-server", "attribute": "backup_target", "value": "Wasabi", "source": "backup-log", "learned_at": "2026-03-01", "origin": "tool"},
+        {"subject": "home-server", "attribute": "backup_target", "value": "Hetzner Storage Box", "source": "user", "learned_at": "2026-04-10", "valid_from": "2026-04-05", "kind": "change", "origin": "user"}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "home-server", "attribute": "backup_target", "at": "2026-02-10", "expect": {"value": "Backblaze B2"}},
+        {"type": "as_of", "subject": "home-server", "attribute": "backup_target", "when": "2026-02-10", "expect": {"value": "Wasabi"}},
+        {"type": "believed_at", "subject": "home-server", "attribute": "backup_target", "at": "2026-04-07", "expect": {"value": "Wasabi"}},
+        {"type": "as_of", "subject": "home-server", "attribute": "backup_target", "when": "2026-04-07", "expect": {"value": "Hetzner Storage Box"}},
+        {"type": "current", "subject": "home-server", "attribute": "backup_target", "expect": {"value": "Hetzner Storage Box", "status": "current"}}
+      ]
+    },
+    {
+      "id": "H28",
+      "category": "matching",
+      "name": "Differently written subject and attribute names and equivalent units and version strings are recognised as the same fact, not a conflict",
+      "expect_dispute": false,
+      "sources": {"inventory": 0.7},
+      "observations": [
+        {"subject": "Server A", "attribute": "RAM", "value": "16GB", "source": "inventory", "learned_at": "2026-03-01", "origin": "tool"},
+        {"subject": "server_a", "attribute": "ram", "value": "16384 MB", "source": "terminal", "learned_at": "2026-03-03", "origin": "tool", "quote": "MemTotal: 16384 MB"},
+        {"subject": "server-a", "attribute": "Python Version", "value": "Python 3.12", "source": "user", "learned_at": "2026-03-04", "origin": "user"},
+        {"subject": "Server A", "attribute": "python_version", "value": "3.12", "source": "terminal", "learned_at": "2026-03-05", "origin": "tool"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "server-a", "attribute": "ram", "expect": {"value": "16GB", "status": "current"}},
+        {"type": "current", "subject": "Server A", "attribute": "Python Version", "expect": {"value": "3.12", "status": "current"}}
+      ]
+    }
+  ]
+}
