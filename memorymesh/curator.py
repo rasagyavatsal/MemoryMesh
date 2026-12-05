@@ -118,10 +118,15 @@ def _run_claude(args: list[str], prompt: str, timeout: float = DEFAULT_TIMEOUT) 
     if binary is None:
         raise CuratorError("Claude Code's 'claude' command was not found on PATH; sign in to Claude Code first.")
     cmd = [binary, *args[1:]] if args and args[0] == "claude" else args
+    env = {
+        **os.environ,
+        "CLAUDE_CODE_SAFE_MODE": "1",
+        "MEMORYMESH_IN_CURATOR": "1",
+    }
     try:
         done = subprocess.run(
             cmd, input=prompt, capture_output=True, text=True,
-            timeout=timeout, cwd=tempfile.gettempdir(),
+            timeout=timeout, cwd=tempfile.gettempdir(), env=env,
         )
     except subprocess.TimeoutExpired as e:
         raise CuratorError(f"claude timed out after {timeout:.0f}s") from e

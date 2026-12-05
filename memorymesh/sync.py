@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -40,6 +41,37 @@ def claude_root(claude_dir: Path | None = None) -> Path:
         return Path(claude_dir).expanduser()
     cfg = os.environ.get("CLAUDE_CONFIG_DIR")
     return Path(cfg).expanduser() if cfg else Path.home() / ".claude"
+
+
+@contextlib.contextmanager
+def sync_lock(lock_path: Path | None = None):
+    """Acquire a non-blocking exclusive lock so only one sync runs at a time."""
+    path = lock_path or (paths.home() / ".sync.lock")
+    fh = None
+    acquired = False
+    try:
+        import fcntl
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fh = path.open("a+")
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquired = True
+        except BlockingIOError:
+            acquired = False
+    except ImportError:
+        acquired = True
+    except OSError:
+        acquired = False
+    try:
+        yield acquired
+    finally:
+        if fh is not None:
+            with suppress(OSError):
+                if acquired:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            with suppress(OSError):
+                fh.close()
 
 
 def is_temporary_folder(folder: str) -> bool:

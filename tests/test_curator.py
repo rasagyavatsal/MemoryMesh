@@ -113,3 +113,22 @@ def test_curator_error_on_bad_json():
     curator = Curator(runner=lambda args, prompt: "not json")
     with pytest.raises(CuratorError):
         curator.curate(db, "hello world fact")
+
+
+def test_run_claude_sets_safe_mode_and_curator_guard(monkeypatch):
+    from types import SimpleNamespace
+
+    from memorymesh import curator
+
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        seen["env"] = kwargs["env"]
+        return SimpleNamespace(returncode=0, stdout='{"structured_output":{}}', stderr="")
+
+    monkeypatch.setattr(curator, "find_claude", lambda: "/usr/bin/claude")
+    monkeypatch.setattr(curator.subprocess, "run", fake_run)
+    curator._run_claude(["claude", "-p"], "hi")
+    assert seen["env"]["CLAUDE_CODE_SAFE_MODE"] == "1"
+    assert seen["env"]["MEMORYMESH_IN_CURATOR"] == "1"

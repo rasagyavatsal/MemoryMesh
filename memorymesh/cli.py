@@ -24,9 +24,14 @@ def cmd_sync(args) -> int:
     from . import sync
     from .curator import Curator
     db_path = args.db or paths.personal_db()
-    with _open_db(db_path) as db:
-        curator = Curator(model=args.model)
-        res = sync.sync_all(db, curator, project=args.project, limit=args.limit, force=args.force)
+    with sync.sync_lock() as acquired:
+        if not acquired:
+            if not args.quiet:
+                print("Another MemoryMesh sync is already running.")
+            return 0
+        with _open_db(db_path) as db:
+            curator = Curator(model=args.model)
+            res = sync.sync_all(db, curator, project=args.project, limit=args.limit, force=args.force)
     if not args.quiet:
         print(
             f"MemoryMesh sync ({db_path}): synced {res['synced']}, skipped {res['skipped']}, "

@@ -19,7 +19,12 @@ from .db import LIVE_STATUSES, MemoryDB, attr_slug
 
 MAX_ITEMS = 8
 MAX_FACTS = 6
-BG_SYNC_COOLDOWN_SEC = 60
+BG_SYNC_COOLDOWN_SEC = 300
+BG_SYNC_LIMIT = 5
+
+
+def _in_curator() -> bool:
+    return os.environ.get("MEMORYMESH_IN_CURATOR") == "1"
 
 _STATING = re.compile(
     r"\b(?:is|are|was|were|isn't|aren't|wasn't|weren't|has|had|uses|used|runs|ran|lives|sits|points|"
@@ -142,18 +147,21 @@ def _open_existing(db: str | None) -> MemoryDB | None:
 
 
 def _maybe_spawn_bg_sync(db_path: str | None, project: str) -> bool:
-    """Trigger a debounced background sync of ~/.claude/ sessions on SessionStart."""
-    if os.environ.get("MEMORYMESH_NO_BG_SYNC") == "1" or (db_path and db_path == ":memory:"):
+    """Trigger a debounced, single-instance background sync of recent ~/.claude/ sessions on SessionStart."""
+    if _in_curator() or os.environ.get("MEMORYMESH_NO_BG_SYNC") == "1" or (db_path and db_path == ":memory:"):
         return False
     if find_claude() is None:
         return False
+    with sync.sync_lock() as free:
+        if not free:
+            return False
     stamp = paths.home() / ".last_sync_spawn"
     with suppress(OSError, ValueError):
         if stamp.exists() and time.time() - float(stamp.read_text().strip() or 0) < BG_SYNC_COOLDOWN_SEC:
             return False
         stamp.parent.mkdir(parents=True, exist_ok=True)
         stamp.write_text(str(time.time()))
-    cmd = [sys.executable, "-m", "memorymesh", "sync", "--quiet"]
+    cmd = [sys.executable, "-m", "memorymesh", "sync", "--quiet", "--limit", str(BG_SYNC_LIMIT)]
     if db_path:
         cmd += ["--db", db_path]
     if project:
@@ -166,6 +174,8 @@ def _maybe_spawn_bg_sync(db_path: str | None, project: str) -> bool:
 
 def session_start(stdin: str = "", db: str | None = None, *, auto_sync: bool = True) -> str:
     """SessionStart hook: check watched files, trigger background sync, inject compact memory briefing."""
+    if _in_curator():
+        return ""
     event = _event(stdin)
     project = paths.detect_project(event.get("cwd") or None)
     if auto_sync:
@@ -222,6 +232,8 @@ def session_start(stdin: str = "", db: str | None = None, *, auto_sync: bool = T
 
 def prompt(stdin: str = "", db: str | None = None) -> str:
     """UserPromptSubmit hook: actively search MemoryMesh and inject matching facts + dependents."""
+    if _in_curator():
+        return ""
     event = _event(stdin)
     text = (event.get("prompt") or "").strip()
     if not text or text.startswith("/"):
@@ -345,6 +357,8 @@ def after_answer(
     curator: Curator | None = None,
 ) -> str:
     """Stop hook: after every Claude reply, check if memory should be updated (zero-lag background worker)."""
+    if _in_curator():
+        return ""
     event = _event(stdin)
     if not event or event.get("stop_hook_active"):
         return ""
@@ -381,6 +395,8 @@ def after_answer(
 
 def tool_output(stdin: str = "", db: str | None = None) -> str:
     """PostToolUse hook: spot lasting facts in Bash output and detect edits to watched files."""
+    if _in_curator():
+        return ""
     event = _event(stdin)
     tool_name = event.get("tool_name") or ""
     tool_input = event.get("tool_input") or {}
@@ -440,6 +456,8 @@ HOOKS = {
 
 
 def main(name: str) -> int:
+    if _in_curator():
+        return 0
     raw = sys.stdin.read() if not sys.stdin.isatty() else ""
     if name == "after-answer-worker":
         with suppress(Exception):

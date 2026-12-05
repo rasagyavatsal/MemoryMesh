@@ -140,3 +140,32 @@ def test_post_tool_use_catches_bash_versions_and_watched_file_edits(db, tmp_path
     ev_edit = {"cwd": repo, "tool_name": "Edit", "tool_input": {"file_path": str(cfg)}, "tool_response": {}}
     out_edit = hook.tool_output(json.dumps(ev_edit), db=path)
     assert "shop.python_version" in out_edit and "stale" in out_edit
+
+
+def test_hooks_short_circuit_inside_curator_and_cap_locked_bg_sync(db, tmp_path, monkeypatch):
+    from memorymesh import cli, sync
+
+    path, repo = db
+    monkeypatch.setenv("MEMORYMESH_IN_CURATOR", "1")
+    assert hook.session_start(json.dumps({"cwd": repo}), db=path) == ""
+    assert hook.prompt(json.dumps({"cwd": repo, "prompt": "staging database port"}), db=path) == ""
+    assert hook.tool_output(json.dumps({"cwd": repo, "tool_name": "Bash", "tool_input": {"command": "node -v"}, "tool_response": "v22.0.0"}), db=path) == ""
+    assert hook.main("prompt") == 0
+    monkeypatch.delenv("MEMORYMESH_IN_CURATOR")
+
+    monkeypatch.setenv("MEMORYMESH_HOME", str(tmp_path / "mm-home"))
+    monkeypatch.setattr(hook, "find_claude", lambda: "/usr/bin/claude")
+    spawned = []
+    monkeypatch.setattr(hook.subprocess, "Popen", lambda cmd, **kw: spawned.append(cmd))
+
+    # Holding the sync lock blocks both background spawn and concurrent CLI sync
+    with sync.sync_lock() as acquired:
+        assert acquired
+        assert hook._maybe_spawn_bg_sync(path, "client-shop") is False
+        assert cli.main(["sync", "--db", path, "--quiet"]) == 0
+    assert spawned == []
+
+    # Once free, background sync spawns once with --limit and respects cooldown
+    assert hook._maybe_spawn_bg_sync(path, "client-shop") is True
+    assert "--limit" in spawned[0] and str(hook.BG_SYNC_LIMIT) in spawned[0]
+    assert hook._maybe_spawn_bg_sync(path, "client-shop") is False
