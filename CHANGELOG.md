@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.0...v0.20.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **hooks:** prevent curator recursion and cap locked background sync ([4b5134e](https://github.com/rasagyavatsal/MemoryMesh/commit/4b5134e9e7f3a1ee26b99e48459c52dbc656175b))
+* **mcp:** fall back to proactive recall and updates when hooks are inactive ([79339c5](https://github.com/rasagyavatsal/MemoryMesh/commit/79339c58d9fea0685fff2635d6652bb9cb830473))
+* **plugin:** avoid concurrent uv builds during plugin install ([33a0ac1](https://github.com/rasagyavatsal/MemoryMesh/commit/33a0ac17b8746ee91aeec711e0861b9ae6e9ade4))
+
+
+### Documentation
+
+* mention Claude Desktop plugin install in README ([f5b7cd0](https://github.com/rasagyavatsal/MemoryMesh/commit/f5b7cd0f27a96ba2eff8e91fe8c4a4a610dc4027))
+
 ## [0.20.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.19.0...v0.20.0) (2026-12-05)
 
 
