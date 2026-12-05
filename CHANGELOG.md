@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.15.1...v0.16.0) (2026-12-05)
+
+
+### Features
+
+* **eval:** score the held-out set and let the judge run on it alone ([3b32f63](https://github.com/rasagyavatsal/MemoryMesh/commit/3b32f63d6bff9fe00a8547308fbdce606f6a110a))
+
+
+### Documentation
+
+* report the held-out set and the Sonnet judge in the README ([f1b8181](https://github.com/rasagyavatsal/MemoryMesh/commit/f1b818179f31abe2d877d9ef143f2d11eeab740d)), closes [#4](https://github.com/rasagyavatsal/MemoryMesh/issues/4)
+
 ## [0.15.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.15.0...v0.15.1) (2026-12-05)
 
 
