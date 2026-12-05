@@ -151,3 +151,23 @@ def test_session_digest_over_mcp_writes_and_opens_the_graph(setup, tmp_path, mon
     assert graph.exists() and d["graph_opened"] is True and opened == [graph.resolve()]
     d = asyncio.run(go(open_graph=False))
     assert d["graph_opened"] is False and len(opened) == 1
+
+
+def test_show_graph_draws_facts_stored_after_the_digest(setup, tmp_path, monkeypatch):
+    from memorymesh import viewer
+    monkeypatch.setattr(viewer, "open_in_browser", lambda page: True)
+    graph = tmp_path / "memory.html"
+
+    async def go():
+        async with Client(build_server(MemoryMesh(":memory:"), "shop", graph=graph)) as client:
+            d = (await client.call_tool("session_digest", {"open_graph": False})).structured_content
+            stored = (await client.call_tool("remember", {
+                "subject": "shop-db", "attribute": "region", "value": "eu-west-1", "source": "user",
+                "origin": "user", "quote": "Move the shop database to eu-west-1",
+                "valid_from": d["sessions"][-1]["started"]})).structured_content
+            return d, stored, (await client.call_tool("show_graph", {})).structured_content
+    d, stored, shown = asyncio.run(go())
+    assert d["graph_opened"] is False and "eu-west-1" not in d.get("graph_error", "")
+    assert stored["action"] == "add"
+    assert shown == {"graph": str(graph.resolve()), "graph_opened": True}
+    assert "eu-west-1" in graph.read_text()

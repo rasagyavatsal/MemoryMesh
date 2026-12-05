@@ -477,16 +477,33 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
             "project": project, "all_projects": all_projects, **found,
             "memory": {"profile": memory.profile(scope, flagged=False),
                        "questions": seen["questions"], "stale": seen["stale"]},
-            "graph": None, "graph_opened": False}
-        if graph is not None:
-            try:
-                page = viewer.write(memory, graph, "personal memory").resolve()
-            except OSError as e:
-                out["graph_error"] = f"Could not write the graph page: {e}"
-            else:
-                out["graph"] = str(page)
-                out["graph_opened"] = open_graph and viewer.open_in_browser(page)
+            **draw(open_graph)}
         return out
+
+    def draw(open_it: bool) -> dict[str, Any]:
+        """Write the memory's web page and, if asked, open it in the user's browser."""
+        out: dict[str, Any] = {"graph": None, "graph_opened": False}
+        if graph is None:
+            out["graph_error"] = "This server has no graph page to write."
+            return out
+        try:
+            page = viewer.write(memory, graph, "personal memory").resolve()
+        except OSError as e:
+            out["graph_error"] = f"Could not write the graph page: {e}"
+            return out
+        out["graph"] = str(page)
+        out["graph_opened"] = open_it and viewer.open_in_browser(page)
+        return out
+
+    @server.tool(annotations=WRITE)
+    def show_graph(
+        open_graph: Annotated[bool, Field(
+            description="Open the page in the user's default browser.")] = True,
+    ) -> dict[str, Any]:
+        """Write the memory's graph page fresh, with everything stored so far, and open it in
+        the user's browser. `graph` is the page's path; give it as plain text, not a file
+        link, since some apps can't open file links. `graph_opened` says whether it opened."""
+        return draw(open_graph)
 
     @server.tool(annotations=READ_ONLY)
     def list_sources(
