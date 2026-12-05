@@ -99,7 +99,10 @@ Rules, checked in this order:
    null). If a retracted belief had replaced an earlier value (that value's valid_to equals its
    valid_from), make that earlier value current again and clear its valid_to. A source may not
    retract a claim it did not make if it is much less trusted than the claim; then reject the
-   retraction and change nothing.
+   retraction and change nothing. A source retracting a value that other sources also back
+   withdraws only its own support: the value keeps its status. If a retraction rejects one side
+   of an open dispute and leaves a single disputed value, that value becomes current again and
+   the dispute is settled; with two or more left, they stay disputed.
 2. No belief in this context: add the value as current (historical if its valid_to is already in
    the past). If other contexts hold values, that is "coexist", not a conflict.
 3. The claim is about an earlier, closed period (its valid_to is before it was learned, or its
