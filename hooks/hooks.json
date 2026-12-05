@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook session-start",
-            "timeout": 60
+            "command": "for P in \"${CLAUDE_PLUGIN_ROOT}/.venv/bin/python\" \"${CLAUDE_PLUGIN_ROOT}/.venv/Scripts/python.exe\"; do [ -x \"$P\" ] && exec \"$P\" -m memorymesh hook session-start; done; exit 0",
+            "timeout": 10
           }
         ]
       }
@@ -17,8 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook prompt",
-            "timeout": 15
+            "command": "for P in \"${CLAUDE_PLUGIN_ROOT}/.venv/bin/python\" \"${CLAUDE_PLUGIN_ROOT}/.venv/Scripts/python.exe\"; do [ -x \"$P\" ] && exec \"$P\" -m memorymesh hook prompt; done; exit 0",
+            "timeout": 10
           }
         ]
       }
@@ -28,8 +28,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook after-answer",
-            "timeout": 15
+            "command": "for P in \"${CLAUDE_PLUGIN_ROOT}/.venv/bin/python\" \"${CLAUDE_PLUGIN_ROOT}/.venv/Scripts/python.exe\"; do [ -x \"$P\" ] && exec \"$P\" -m memorymesh hook after-answer; done; exit 0",
+            "timeout": 10
           }
         ]
       }
@@ -40,8 +40,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook tool-output",
-            "timeout": 15
+            "command": "for P in \"${CLAUDE_PLUGIN_ROOT}/.venv/bin/python\" \"${CLAUDE_PLUGIN_ROOT}/.venv/Scripts/python.exe\"; do [ -x \"$P\" ] && exec \"$P\" -m memorymesh hook tool-output; done; exit 0",
+            "timeout": 10
           }
         ]
       }

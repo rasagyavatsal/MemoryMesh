@@ -17,6 +17,8 @@ def test_claude_plugin_manifests_match_package():
 
     assert plugin["name"] == "memorymesh" and plugin["version"] == __version__
     assert "memorymesh" in plugin["mcpServers"]
+    assert "--frozen" in plugin["mcpServers"]["memorymesh"]["args"]
     assert market["plugins"][0]["name"] == "memorymesh" and market["plugins"][0]["version"] == __version__
     assert set(hooks["hooks"]) == {"SessionStart", "UserPromptSubmit", "Stop", "PostToolUse"}
+    assert "uv run" not in json.dumps(hooks)
     assert "name: remember" in skill and "update_memory" in skill

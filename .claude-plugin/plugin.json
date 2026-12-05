@@ -22,6 +22,7 @@
       "args": [
         "run",
         "--no-dev",
+        "--frozen",
         "--quiet",
         "--project",
         "${CLAUDE_PLUGIN_ROOT}",
