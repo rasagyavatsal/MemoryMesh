@@ -25,6 +25,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -117,6 +120,30 @@ def render(data: dict) -> str:
     library = GRAPH_LIBRARY.read_text(encoding="utf-8")
     return (TEMPLATE.read_text(encoding="utf-8")
             .replace(LIBRARY_PLACEHOLDER, library, 1).replace(PLACEHOLDER, payload, 1))
+
+
+def open_in_browser(path: Path) -> bool:
+    """Open a written page in the default browser; False if that couldn't be done.
+
+    The opener's output goes nowhere, because the MCP server calls this while its
+    own stdout carries the protocol.
+    """
+    target = str(Path(path).resolve())
+    if sys.platform.startswith("win"):
+        try:
+            os.startfile(target)  # type: ignore[attr-defined]
+            return True
+        except OSError:
+            return False
+    command = "open" if sys.platform == "darwin" else "xdg-open"
+    if not shutil.which(command):
+        return False
+    try:
+        subprocess.Popen([command, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
 
 
 def write(memory: MemoryMesh, out: Path, db_label: str) -> Path:

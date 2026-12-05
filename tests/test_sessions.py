@@ -132,17 +132,22 @@ def test_a_worktree_belongs_to_its_repository(tmp_path):
     assert project_of("") == ""
 
 
-def test_session_digest_over_mcp_writes_the_graph(setup, tmp_path):
+def test_session_digest_over_mcp_writes_and_opens_the_graph(setup, tmp_path, monkeypatch):
+    from memorymesh import viewer
+    opened = []
+    monkeypatch.setattr(viewer, "open_in_browser", lambda page: opened.append(page) or True)
     memory = MemoryMesh(":memory:")
     memory.ingest({"subject": "shop-db", "attribute": "region", "value": "eu-west-1",
                    "source": "user", "project": "shop"})
     graph = tmp_path / "out" / "memory.html"
 
-    async def go():
+    async def go(**args):
         async with Client(build_server(memory, "shop", graph=graph)) as client:
-            return (await client.call_tool("session_digest", {})).structured_content
+            return (await client.call_tool("session_digest", args)).structured_content
     d = asyncio.run(go())
     assert [s["id"] for s in d["sessions"]] == ["newer", "older"]
     assert d["memory"]["profile"][0]["value"] == "eu-west-1"
-    assert d["memory"]["questions"] == [] and d["graph"] == graph.resolve().as_uri()
-    assert graph.exists()
+    assert d["memory"]["questions"] == [] and d["graph"] == str(graph.resolve())
+    assert graph.exists() and d["graph_opened"] is True and opened == [graph.resolve()]
+    d = asyncio.run(go(open_graph=False))
+    assert d["graph_opened"] is False and len(opened) == 1
