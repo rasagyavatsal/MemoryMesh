@@ -62,8 +62,9 @@ def render(data: dict) -> str:
     return TEMPLATE.read_text(encoding="utf-8").replace(LIBRARY_PLACEHOLDER, GRAPH_LIBRARY.read_text(encoding="utf-8"), 1).replace(PLACEHOLDER, payload, 1)
 
 
-def open_in_browser(path: Path) -> bool:
-    target = str(Path(path).resolve())
+def open_in_browser(path: Path | str) -> bool:
+    s = str(path)
+    target = s if s.startswith(("http://", "https://")) else str(Path(path).resolve())
     try:
         if sys.platform.startswith("win"):
             os.startfile(target)  # type: ignore[attr-defined]
@@ -75,6 +76,11 @@ def open_in_browser(path: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def write_db(db, out: Path, db_label: str = "personal memory") -> Path:
+    from .server import write_dashboard
+    return write_dashboard(db, out, db_label)
 
 
 def write(memory: MemoryMesh, out: Path, db_label: str) -> Path:

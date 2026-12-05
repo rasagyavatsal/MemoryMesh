@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MemoryMesh — Bitemporal Agent Memory</title>
+<script>/* Cytoscape.js bundled inline by MemoryMesh */__CYTOSCAPE__</script>
+<style>
+:root{
+  --bg:#f5f7fb;--panel:#ffffff;--panel2:#f0f3f8;--border:#dde3ec;--text:#162032;--muted:#5c6b80;
+  --accent:#3b5bdb;--active:#2b8a3e;--historical:#748196;--disputed:#e08e00;--rejected:#d93025;--stale:#8e24aa;
+  --supersedes:#3b5bdb;--refines:#0c8599;--contradicts:#d93025;--coexists:#9c36b5;--depends:#e8590c;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0f141c;--panel:#161c26;--panel2:#1e2634;--border:#2b3546;--text:#e5ebf4;--muted:#8fa0b8;--accent:#748ffc;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header,.replay{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;letter-spacing:-.02em}
+.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
+.badge.live{background:rgba(43,138,62,.15);color:var(--active)}
+.spacer{flex:1}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--panel2);font-size:12px;color:var(--muted);border:1px solid transparent;cursor:default}
+.chip.filter{cursor:pointer}.chip.filter.on{border-color:var(--accent);color:var(--text);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.btn{border:1px solid var(--border);background:var(--panel);padding:5px 11px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:3px 8px;font-size:11.5px}
+.replay .when{min-width:240px;font-size:12.5px}.replay .when b{font-family:var(--mono)}
+.replay .track{flex:1;min-width:220px}
+.replay input[type=range]{width:100%;accent-color:var(--accent)}
+main{display:grid;grid-template-columns:330px minmax(0,1fr) 360px;gap:12px;padding:12px 16px;height:calc(100vh - 108px);min-height:600px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 6px;border-bottom:1px solid var(--border)}
+.panel h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0}
+.scroll{overflow:auto;min-height:0}.pad{padding:10px 12px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font-size:12.5px}
+textarea{resize:vertical;min-height:54px}
+.row{display:flex;gap:6px;margin-top:6px}.row>*{flex:1}
+.tabs{display:flex;gap:4px}.tab{border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--muted)}
+.tab.on{background:var(--panel2);color:var(--text);font-weight:600}
+#graph{flex:1;min-height:220px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;padding:7px 12px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
+.pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.03em}
+.s-active{background:var(--active)}.s-historical{background:var(--historical)}.s-disputed{background:var(--disputed)}.s-rejected{background:var(--rejected)}.s-stale{background:var(--stale)}.s-none,.s-context_dependent{background:var(--muted)}
+.a-add,.a-coexist{background:#4c6ef5}.a-reinforce,.a-resolve{background:var(--active)}.a-replace,.a-modify,.a-correct{background:#0c8599}.a-historical{background:var(--historical)}.a-reject,.a-retract,.a-purge{background:var(--rejected)}.a-dispute{background:var(--disputed)}.a-stale{background:var(--stale)}
+.card{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:7px 0;background:var(--panel2)}
+.card .val{font-size:16px;font-weight:700;font-family:var(--mono);margin:2px 0;word-break:break-word}
+.muted{color:var(--muted);font-size:12px}.mono{font-family:var(--mono)}
+.qcard{border-left:3px solid var(--disputed);background:var(--panel2);padding:8px 10px;border-radius:0 7px 7px 0;margin:7px 0}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding:5px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--border)}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:3px 8px;font-size:12px}.kv dt{color:var(--muted)}.kv dd{margin:0;font-family:var(--mono);word-break:break-word}
+.ver{border-left:2px solid var(--border);padding:4px 0 8px 10px;position:relative;font-size:12.5px}
+.ver::before{content:"";position:absolute;left:-5px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--c,var(--muted))}
+.bar{height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:4px}.bar>div{height:100%;background:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
+.empty{color:var(--muted);padding:16px 8px;text-align:center;font-size:12.5px}
+.toast{font-size:12px;margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--panel2);border-left:3px solid var(--accent);display:none}
+.toast.err{border-left-color:var(--rejected)}
+@media(max-width:1120px){main{grid-template-columns:1fr;height:auto}#graph{height:420px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>MemoryMesh</h1>
+  <span class="badge" id="mode-badge"></span>
+  <span class="muted" id="db-label"></span>
+  <span class="spacer"></span>
+  <div class="chips" id="status-chips"></div>
+  <button class="btn small" id="btn-sync" style="display:none" title="Extract unsynced ~/.claude sessions">Sync ~/.claude</button>
+  <button class="btn small" id="btn-demo" style="display:none" title="Load SNH '26 conflict & bitemporal demo">Load SNH Demo</button>
+</header>
+
+<div class="replay">
+  <button class="btn small" id="btn-play">▶ Replay</button>
+  <div class="when" id="when-label"></div>
+  <div class="track"><input type="range" id="slider" min="0" max="0" value="0" aria-label="Timeline replay"></div>
+  <div class="chips" id="proj-chips"></div>
+</div>
+
+<main>
+  <div class="col">
+    <div class="panel" id="ingest-panel" style="display:none">
+      <div class="panel-head">
+        <h2>Ingest Claim</h2>
+        <div class="tabs">
+          <button class="tab on" data-imode="note">Curator Note</button>
+          <button class="tab" data-imode="op">Direct Op</button>
+        </div>
+      </div>
+      <div class="pad">
+        <div id="ingest-note-box">
+          <textarea id="note-text" placeholder="e.g. Server A migrated to Python 3.12 on 2026-07-01"></textarea>
+          <div class="row">
+            <input type="text" id="note-proj" placeholder="project (blank = global)">
+            <input type="text" id="note-src" value="user" placeholder="source">
+            <button class="btn primary small" id="btn-curate" style="flex:0 0 auto">Curate</button>
+          </div>
+        </div>
+        <div id="ingest-op-box" style="display:none">
+          <div class="row">
+            <select id="op-action">
+              <option value="add">add</option><option value="replace">replace</option><option value="coexist">coexist</option>
+              <option value="modify">modify</option><option value="reinforce">reinforce</option><option value="correct">correct</option>
+              <option value="dispute">dispute</option><option value="reject">reject</option><option value="retract">retract</option>
+            </select>
+            <input type="text" id="op-target" placeholder="target_id (e.g. m1)">
+          </div>
+          <div class="row">
+            <input type="text" id="op-subj" placeholder="subject (server-a)">
+            <input type="text" id="op-attr" placeholder="attribute (python_version)">
+          </div>
+          <div class="row">
+            <input type="text" id="op-val" placeholder="value (3.12)">
+            <input type="text" id="op-proj" placeholder="project (infra)">
+          </div>
+          <div class="row">
+            <input type="text" id="op-src" value="terminal" placeholder="source">
+            <input type="number" id="op-conf" value="0.9" step="0.05" min="0" max="1" title="confidence">
+            <input type="text" id="op-vf" placeholder="valid_from (YYYY-MM-DD)">
+          </div>
+          <div class="row">
+            <input type="text" id="op-reason" placeholder="reason (optional)">
+            <button class="btn primary small" id="btn-apply-op" style="flex:0 0 auto">Apply</button>
+          </div>
+        </div>
+        <div class="toast" id="ingest-toast"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:1.15">
+      <div class="panel-head">
+        <h2>Search &amp; Time Travel</h2>
+        <div class="tabs">
+          <button class="tab on" data-qtab="search">Search</button>
+          <button class="tab" data-qtab="travel">Time Travel</button>
+        </div>
+      </div>
+      <div class="pad scroll">
+        <div id="qtab-search">
+          <input type="text" id="search-input" placeholder="e.g. server-a python, shop region, nginx">
+          <div id="search-results"></div>
+        </div>
+        <div id="qtab-travel" style="display:none">
+          <div class="row">
+            <input type="text" id="tt-subj" placeholder="subject (server-a)">
+            <input type="text" id="tt-attr" placeholder="attribute (python_version)">
+          </div>
+          <div class="row">
+            <select id="tt-mode">
+              <option value="current">Current truth</option>
+              <option value="as_of">True on date (as_of)</option>
+              <option value="believed_at">Believed at (believed_at)</option>
+            </select>
+            <input type="text" id="tt-date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="row">
+            <input type="text" id="tt-proj" placeholder="project (optional)">
+            <button class="btn primary small" id="btn-tt" style="flex:0 0 auto">Query</button>
+          </div>
+          <div id="tt-presets" class="chips" style="margin-top:6px"></div>
+          <div id="tt-result"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:0.85">
+      <div class="panel-head"><h2>Open Disputes</h2><span class="muted" id="q-count"></span></div>
+      <div class="pad scroll" id="questions-box"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel" style="flex:2.6">
+      <div class="panel-head">
+        <h2>Memory Graph <span class="muted" style="text-transform:none;font-weight:400">click any node to inspect timelines &amp; history</span></h2>
+        <button class="btn small" id="btn-fit">Fit</button>
+      </div>
+      <div id="graph"></div>
+      <div class="legend">
+        <span><i style="border-color:var(--supersedes)"></i>supersedes</span>
+        <span><i style="border-color:var(--refines)"></i>refines</span>
+        <span><i style="border-color:var(--contradicts);border-top-style:dashed"></i>contradicts</span>
+        <span><i style="border-color:var(--coexists);border-top-style:dotted"></i>coexists</span>
+        <span><i style="border-color:var(--depends);border-top-style:dashed"></i>depends_on</span>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:1.4">
+      <div class="panel-head">
+        <div class="tabs">
+          <button class="tab on" data-btab="log">Decision Log</button>
+          <button class="tab" data-btab="sessions">Synced Claude Sessions (<span id="sess-count">0</span>)</button>
+        </div>
+      </div>
+      <div class="scroll" id="btab-log">
+        <table><thead><tr><th>Time</th><th>Source</th><th>Fact / Claim</th><th>Action</th><th>Reason</th></tr></thead><tbody id="log-body"></tbody></table>
+      </div>
+      <div class="pad scroll" id="btab-sessions" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="panel scroll">
+    <div class="panel-head"><h2>Inspector</h2><span class="muted mono" id="insp-id"></span></div>
+    <div class="pad" id="inspector"><div class="empty">Select any node in the graph, a log row, or a search hit.</div></div>
+  </div>
+</main>
+
+<script id="memorymesh-data" type="application/json">__MEMORYMESH_DATA__</script>
+<script>
+"use strict";
+let D = JSON.parse(document.getElementById("memorymesh-data").textContent);
+let cy = null, projFilter = "", selectedId = null, playTimer = null;
+
+const COLORS = {active:"#2b8a3e",historical:"#748196",disputed:"#e08e00",rejected:"#d93025",stale:"#8e24aa"};
+const ECOLORS = {supersedes:"#3b5bdb",refines:"#0c8599",contradicts:"#d93025",coexists:"#9c36b5",depends_on:"#e8590c"};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shortTs = (t) => t ? String(t).replace("T", " ").slice(0, 16) : "—";
+const held = (r, at) => at == null ? !r.retired_at : r.recorded_at <= at && (!r.retired_at || r.retired_at > at);
+const contains = (r, w) => (!r.valid_from || r.valid_from <= w) && (!r.valid_to || w < r.valid_to);
+const normDate = (s) => { const t = (s || "").trim(); return t.length === 10 ? t + "T00:00:00" : t; };
+
+function currentAt() {
+  const sl = document.getElementById("slider");
+  const idx = Number(sl.value);
+  return (!D.times.length || idx >= D.times.length - 1) ? null : D.times[idx];
+}
+
+function activeRows(at) {
+  return D.rows.filter((r) => held(r, at) && (!projFilter || r.project === projFilter || (projFilter === "__global__" && !r.project)));
+}
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById("ingest-toast");
+  el.textContent = msg;
+  el.className = "toast" + (isErr ? " err" : "");
+  el.style.display = "block";
+}
+
+function renderHeader() {
+  const badge = document.getElementById("mode-badge");
+  badge.textContent = D.live ? "LIVE" : "SNAPSHOT";
+  badge.className = "badge" + (D.live ? " live" : "");
+  document.getElementById("db-label").textContent = D.db || "";
+  document.getElementById("ingest-panel").style.display = D.live ? "" : "none";
+  document.getElementById("btn-sync").style.display = D.live ? "" : "none";
+  document.getElementById("btn-demo").style.display = D.live ? "" : "none";
+
+  const sl = document.getElementById("slider");
+  const prevMax = Number(sl.max);
+  const wasEnd = Number(sl.value) >= prevMax;
+  sl.max = Math.max(0, D.times.length - 1);
+  if (wasEnd || Number(sl.value) > Number(sl.max)) sl.value = sl.max;
+
+  const projects = [...new Set(D.rows.map((r) => r.project).filter(Boolean))].sort();
+  const pc = document.getElementById("proj-chips");
+  pc.innerHTML = ["", "__global__", ...projects].map((p) => {
+    const label = p === "" ? "All" : p === "__global__" ? "Global" : p;
+    return `<span class="chip filter ${projFilter === p ? "on" : ""}" data-proj="${esc(p)}">${esc(label)}</span>`;
+  }).join("");
+  pc.querySelectorAll("[data-proj]").forEach((el) => el.onclick = () => { projFilter = el.dataset.proj; renderAll(); });
+
+  const presets = document.getElementById("tt-presets");
+  const hasServer = D.rows.some((r) => r.subject === "server-a" && r.attribute === "python_version");
+  const hasShop = D.rows.some((r) => r.subject === "shop-db" && r.attribute === "primary_region");
+  const btns = [];
+  if (hasServer) btns.push(["Server A on Jun 15", "server-a", "python_version", "as_of", "2026-06-15", "infra"]);
+  if (hasShop) {
+    btns.push(["shop-db true Aug 5", "shop-db", "primary_region", "as_of", "2026-08-05", "client-shop"]);
+    btns.push(["shop-db believed Aug 5", "shop-db", "primary_region", "believed_at", "2026-08-05", "client-shop"]);
+  }
+  presets.innerHTML = btns.map((b, i) => `<button class="btn small" data-preset="${i}">${esc(b[0])}</button>`).join("");
+  presets.querySelectorAll("[data-preset]").forEach((el) => el.onclick = () => {
+    const [, s, a, m, dt, pr] = btns[Number(el.dataset.preset)];
+    document.getElementById("tt-subj").value = s;
+    document.getElementById("tt-attr").value = a;
+    document.getElementById("tt-mode").value = m;
+    document.getElementById("tt-date").value = dt;
+    document.getElementById("tt-proj").value = pr;
+    runTimeTravel();
+  });
+}
+
+function renderGraph(at) {
+  const rows = activeRows(at);
+  const counts = {};
+  const ids = new Set(rows.map((r) => r.memory_id));
+  const subjects = new Set();
+  const elements = [];
+
+  for (const r of rows) {
+    counts[r.status] = (counts[r.status] || 0) + 1;
+    const sk = r.project ? `${r.project}/${r.subject}` : r.subject;
+    if (!subjects.has(sk)) {
+      subjects.add(sk);
+      elements.push({data: {id: "s:" + sk, label: r.project ? `${r.subject} (${r.project})` : r.subject, kind: "subject"}});
+    }
+    const lbl = `${r.attribute}${r.context ? "@" + r.context : ""}: ${r.value}`;
+    elements.push({data: {
+      id: r.memory_id, parent: "s:" + sk, label: lbl.length > 36 ? lbl.slice(0, 35) + "…" : lbl,
+      status: r.status, color: COLORS[r.status] || "#748196",
+      faded: (r.status === "historical" || r.status === "rejected") ? 1 : 0,
+    }});
+  }
+  for (const e of D.edges) {
+    if (at && e.created_at > at) continue;
+    if (ids.has(e.from_id) && ids.has(e.to_id) && e.from_id !== e.to_id) {
+      elements.push({data: {
+        id: `e:${e.id}`, source: e.from_id, target: e.to_id, kind: e.kind,
+        color: ECOLORS[e.kind] || "#888",
+        lineStyle: (e.kind === "contradicts" || e.kind === "depends_on") ? "dashed" : e.kind === "coexists" ? "dotted" : "solid",
+      }});
+    }
+  }
+
+  document.getElementById("status-chips").innerHTML = ["active","historical","disputed","stale","rejected"]
+    .map((s) => `<span class="chip"><i class="dot" style="background:${COLORS[s]}"></i>${s}: <b>${counts[s] || 0}</b></span>`).join("");
+
+  const whenEl = document.getElementById("when-label");
+  whenEl.innerHTML = at ? `Viewing belief state at <b>${esc(shortTs(at))}</b>` : `Viewing <b>latest state</b> (${D.times.length} events)`;
+
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: document.getElementById("graph"),
+    elements,
+    style: [
+      {selector: "node[kind='subject']", style: {
+        "background-color": "rgba(120,140,170,0.08)", "border-color": "rgba(120,140,170,0.35)", "border-width": 1,
+        "label": "data(label)", "text-valign": "top", "text-halign": "center", "font-size": 11, "font-weight": 700,
+        "color": "#7b8ba1", "padding": 12, "shape": "round-rectangle",
+      }},
+      {selector: "node[status]", style: {
+        "background-color": "data(color)", "label": "data(label)", "color": "#fff", "font-size": 10.5, "font-weight": 600,
+        "text-valign": "center", "text-halign": "center", "width": "label", "height": "label", "padding": "7px",
+        "shape": "round-rectangle", "text-max-width": 160, "text-wrap": "ellipsis",
+      }},
+      {selector: "node[faded=1]", style: {"opacity": 0.45}},
+      {selector: "node:selected", style: {"border-width": 3, "border-color": "#3b5bdb"}},
+      {selector: "edge", style: {
+        "width": 1.8, "line-color": "data(color)", "target-arrow-color": "data(color)",
+        "target-arrow-shape": "triangle", "curve-style": "bezier", "line-style": "data(lineStyle)",
+        "label": "data(kind)", "font-size": 9, "color": "#7b8ba1", "text-rotation": "autorotate", "text-margin-y": -7,
+      }},
+    ],
+    layout: {name: "cose", animate: false, padding: 24, nodeRepulsion: 9000, idealEdgeLength: 90},
+  });
+  cy.on("tap", "node[status]", (evt) => selectMemory(evt.target.id()));
+}
+
+function renderQuestions(at) {
+  const qs = D.questions.filter((q) => {
+    if (at && q.created_at > at) return false;
+    const isOpen = q.status === "open" || (at && q.resolved_at && q.resolved_at > at);
+    if (!isOpen) return false;
+    return !projFilter || q.project === projFilter || (projFilter === "__global__" && !q.project);
+  });
+  document.getElementById("q-count").textContent = `${qs.length} open`;
+  const box = document.getElementById("questions-box");
+  if (!qs.length) { box.innerHTML = '<div class="empty">No open disputes.</div>'; return; }
+  box.innerHTML = qs.map((q) => {
+    const opts = (q.options || []).map((o) => {
+      const srcs = (o.sources || []).map((s) => s.source).join(", ");
+      const actions = D.live ? `
+        <div style="display:flex;gap:4px">
+          <button class="btn small primary" data-res="${q.id}" data-mid="${esc(o.memory_id)}" data-mode="correct">Correct</button>
+          <button class="btn small" data-res="${q.id}" data-mid="${esc(o.memory_id)}" data-mode="changed">Changed</button>
+        </div>` : "";
+      return `<div class="opt"><div><b class="mono">${esc(o.value)}</b> <span class="muted">(${esc(srcs)})</span></div>${actions}</div>`;
+    }).join("");
+    return `<div class="qcard"><div><b>#${q.id}</b> ${esc(q.question)}</div>${opts}</div>`;
+  }).join("");
+  box.querySelectorAll("[data-res]").forEach((btn) => btn.onclick = () => resolveDispute(Number(btn.dataset.res), btn.dataset.mid, btn.dataset.mode));
+}
+
+function renderLogAndSessions(at) {
+  const tbody = document.getElementById("log-body");
+  const evs = [...D.events].reverse().slice(0, 400);
+  if (!evs.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">No events recorded yet.</td></tr>';
+  } else {
+    tbody.innerHTML = evs.map((e) => {
+      const future = at && e.at > at;
+      return `<tr class="${future ? "future" : ""} ${e.memory_id ? "clickable" : ""}" data-mid="${esc(e.memory_id || "")}">
+        <td class="mono">${esc(shortTs(e.at))}</td>
+        <td>${esc(e.source)}</td>
+        <td class="mono">${esc(e.summary)}</td>
+        <td><span class="pill a-${esc(e.action)}">${esc(e.action)}</span></td>
+        <td>${esc(e.reason)}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll("tr[data-mid]").forEach((tr) => { if (tr.dataset.mid) tr.onclick = () => selectMemory(tr.dataset.mid); });
+  }
+
+  document.getElementById("sess-count").textContent = String(D.sessions.length);
+  const sbox = document.getElementById("btab-sessions");
+  if (!D.sessions.length) {
+    sbox.innerHTML = '<div class="empty">No ~/.claude/ sessions synced yet. Run <code>memorymesh sync</code> or click Sync.</div>';
+  } else {
+    sbox.innerHTML = D.sessions.map((s) => {
+      const tasks = (s.open_tasks || []).length ? `<div class="muted" style="margin-top:4px"><b>Next:</b> ${esc(s.open_tasks.join(" · "))}</div>` : "";
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between;gap:8px">
+          <b>${esc(s.title || s.session_id)}</b>
+          <span class="muted mono">${esc(s.project || "global")} · ${s.facts_count || 0} facts</span>
+        </div>
+        <div class="muted">${esc(shortTs(s.started_at))} -> ${esc(shortTs(s.ended_at))}</div>
+        <div style="margin-top:4px">${esc(s.summary || "(no summary)")}</div>
+        ${tasks}
+      </div>`;
+    }).join("");
+  }
+}
+
+function selectMemory(mid) {
+  selectedId = mid;
+  document.getElementById("insp-id").textContent = mid || "";
+  const el = document.getElementById("inspector");
+  const versions = D.rows.filter((r) => r.memory_id === mid).sort((a, b) => a.version - b.version);
+  if (!versions.length) { el.innerHTML = '<div class="empty">Memory not found.</div>'; return; }
+  const cur = versions[versions.length - 1];
+  const relEdges = D.edges.filter((e) => e.from_id === mid || e.to_id === mid);
+  const edgesHtml = relEdges.length ? relEdges.map((e) => {
+    const other = e.from_id === mid ? e.to_id : e.from_id;
+    const dir = e.from_id === mid ? `-> ${other}` : `<- ${other}`;
+    return `<div class="muted"><b style="color:${ECOLORS[e.kind] || "#888"}">${esc(e.kind)}</b> <a href="#" data-jump="${esc(other)}" class="mono">${esc(dir)}</a> ${esc(e.reason || "")}</div>`;
+  }).join("") : '<div class="muted">No graph edges.</div>';
+
+  const srcsHtml = (cur.sources || []).map((s) => `
+    <div style="margin:6px 0">
+      <div><b>${esc(s.source)}</b> <span class="muted">(${esc(s.origin || "user")}, conf ${Number(s.confidence || 0).toFixed(2)}, ${esc(shortTs(s.learned_at))})</span></div>
+      ${s.quote ? `<div class="muted" style="font-style:italic">"${esc(s.quote)}"</div>` : ""}
+    </div>`).join("");
+
+  const verHtml = versions.map((v) => `
+    <div class="ver" style="--c:${COLORS[v.status] || "#888"}">
+      <div><span class="pill s-${esc(v.status)}">${esc(v.status)}</span> <b class="mono">${esc(v.value)}</b> <span class="muted">v${v.version}</span></div>
+      <div class="muted mono">${esc(shortTs(v.recorded_at))} · ${esc(v.action)}</div>
+      <div>${esc(v.reason)}</div>
+    </div>`).join("");
+
+  el.innerHTML = `
+    <div class="card">
+      <div class="muted">${esc(cur.project || "global")} · ${esc(cur.subject)}.${esc(cur.attribute)}${cur.context ? "@" + esc(cur.context) : ""}</div>
+      <div class="val">${esc(cur.value)}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
+        <span class="pill s-${esc(cur.status)}">${esc(cur.status)}</span>
+        <span class="muted">conf ${(cur.confidence * 100).toFixed(0)}%</span>
+      </div>
+      <div class="bar"><div style="width:${Math.round(cur.confidence * 100)}%"></div></div>
+    </div>
+    <h3 style="font-size:11.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Two Timelines</h3>
+    <dl class="kv">
+      <dt>World from</dt><dd>${esc(shortTs(cur.valid_from))}</dd>
+      <dt>World to</dt><dd>${esc(cur.valid_to ? shortTs(cur.valid_to) : "present")}</dd>
+      <dt>Learned at</dt><dd>${esc(shortTs(versions[0].recorded_at))}</dd>
+      <dt>Last updated</dt><dd>${esc(shortTs(cur.recorded_at))}</dd>
+      <dt>Session</dt><dd>${esc(cur.session_id || "—")}</dd>
+      ${cur.from_file ? `<dt>Source file</dt><dd>${esc(cur.from_file)}</dd>` : ""}
+    </dl>
+    <h3 style="font-size:11.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Sources</h3>
+    ${srcsHtml}
+    <h3 style="font-size:11.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Relationships</h3>
+    ${edgesHtml}
+    <h3 style="font-size:11.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Version History (${versions.length})</h3>
+    ${verHtml}`;
+  el.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => { e.preventDefault(); selectMemory(a.dataset.jump); });
+}
+
+function runSearch() {
+  const q = document.getElementById("search-input").value.trim().toLowerCase();
+  const box = document.getElementById("search-results");
+  if (!q) { box.innerHTML = ""; return; }
+  const words = q.split(/[^a-z0-9]+/).filter(Boolean);
+  const rows = activeRows(currentAt()).filter((r) => ["active","stale","disputed"].includes(r.status));
+  const scored = rows.map((r) => {
+    const hay = `${r.project} ${r.subject} ${r.attribute} ${r.value} ${r.context}`.toLowerCase();
+    const score = words.reduce((acc, w) => acc + (hay.includes(w) ? 1 : 0), 0);
+    return {r, score};
+  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
+  if (!scored.length) { box.innerHTML = '<div class="empty">No matching live facts.</div>'; return; }
+  box.innerHTML = scored.map(({r}) => `
+    <div class="card clickable" data-pick="${esc(r.memory_id)}" style="cursor:pointer">
+      <div class="muted">${esc(r.project || "global")} · ${esc(r.subject)}.${esc(r.attribute)}${r.context ? "@" + esc(r.context) : ""}</div>
+      <div class="val">${esc(r.value)}</div>
+      <span class="pill s-${esc(r.status)}">${esc(r.status)}</span>
+    </div>`).join("");
+  box.querySelectorAll("[data-pick]").forEach((el) => el.onclick = () => selectMemory(el.dataset.pick));
+}
+
+async function runTimeTravel() {
+  const subj = document.getElementById("tt-subj").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const attr = document.getElementById("tt-attr").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const mode = document.getElementById("tt-mode").value;
+  const date = document.getElementById("tt-date").value.trim();
+  const proj = document.getElementById("tt-proj").value.trim();
+  const box = document.getElementById("tt-result");
+  if (!subj || !attr) { box.innerHTML = '<div class="empty">Enter subject and attribute.</div>'; return; }
+
+  let ans;
+  if (D.live) {
+    const params = new URLSearchParams({subject: subj, attribute: attr, mode, date, project: proj});
+    const resp = await fetch("/api/query?" + params.toString());
+    ans = await resp.json();
+  } else {
+    const ts = normDate(date);
+    let rows = D.rows.filter((r) => r.subject === subj && r.attribute === attr && (!proj || r.project === proj));
+    if (mode === "as_of") rows = rows.filter((r) => !r.retired_at && r.status !== "rejected" && contains(r, ts));
+    else if (mode === "believed_at") rows = rows.filter((r) => held(r, ts) && ["active","disputed","stale"].includes(r.status));
+    else rows = rows.filter((r) => !r.retired_at && ["active","disputed","stale"].includes(r.status));
+    ans = {
+      status: rows.length ? (rows.some((r) => r.status === "disputed") ? "disputed" : rows[0].status) : "none",
+      value: rows.length ? [...new Set(rows.map((r) => r.value))].join(", ") : null,
+      note: `${mode}${date ? " @ " + date : ""}`,
+    };
+  }
+  box.innerHTML = `<div class="card">
+    <div class="muted">${esc(subj)}.${esc(attr)} · ${esc(mode)}${date ? " @ " + esc(date) : ""}</div>
+    <div class="val">${esc(ans.value ?? "(none)")}</div>
+    <span class="pill s-${esc(ans.status || "none")}">${esc(ans.status || "none")}</span>
+    ${ans.note ? `<div class="muted" style="margin-top:4px">${esc(ans.note)}</div>` : ""}
+  </div>`;
+}
+
+async function refreshFromServer() {
+  const resp = await fetch("/api/state");
+  D = await resp.json();
+  renderAll();
+}
+
+async function resolveDispute(qid, mid, mode) {
+  const resp = await fetch("/api/resolve", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({question_id: qid, chosen_id: mid, mode}),
+  });
+  const data = await resp.json();
+  if (!resp.ok) { toast(data.error || "Resolve failed", true); return; }
+  toast(data.reason || "Dispute resolved");
+  await refreshFromServer();
+}
+
+function renderAll() {
+  renderHeader();
+  const at = currentAt();
+  renderGraph(at);
+  renderQuestions(at);
+  renderLogAndSessions(at);
+  if (selectedId) selectMemory(selectedId);
+}
+
+// Wire controls
+document.getElementById("slider").oninput = () => {
+  const at = currentAt();
+  renderGraph(at);
+  renderQuestions(at);
+  renderLogAndSessions(at);
+};
+document.getElementById("btn-fit").onclick = () => cy && cy.fit(null, 24);
+document.getElementById("btn-play").onclick = () => {
+  const sl = document.getElementById("slider"), btn = document.getElementById("btn-play");
+  if (playTimer) { clearInterval(playTimer); playTimer = null; btn.textContent = "▶ Replay"; return; }
+  if (Number(sl.value) >= Number(sl.max)) sl.value = 0;
+  btn.textContent = "⏸ Pause";
+  playTimer = setInterval(() => {
+    renderAll();
+    if (Number(sl.value) >= Number(sl.max)) { clearInterval(playTimer); playTimer = null; btn.textContent = "▶ Replay"; return; }
+    sl.value = Number(sl.value) + 1;
+  }, 650);
+};
+document.getElementById("search-input").oninput = runSearch;
+document.getElementById("btn-tt").onclick = runTimeTravel;
+
+document.querySelectorAll("[data-imode]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-imode]").forEach((x) => x.classList.toggle("on", x === b));
+  document.getElementById("ingest-note-box").style.display = b.dataset.imode === "note" ? "" : "none";
+  document.getElementById("ingest-op-box").style.display = b.dataset.imode === "op" ? "" : "none";
+});
+document.querySelectorAll("[data-qtab]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-qtab]").forEach((x) => x.classList.toggle("on", x === b));
+  document.getElementById("qtab-search").style.display = b.dataset.qtab === "search" ? "" : "none";
+  document.getElementById("qtab-travel").style.display = b.dataset.qtab === "travel" ? "" : "none";
+});
+document.querySelectorAll("[data-btab]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-btab]").forEach((x) => x.classList.toggle("on", x === b));
+  document.getElementById("btab-log").style.display = b.dataset.btab === "log" ? "" : "none";
+  document.getElementById("btab-sessions").style.display = b.dataset.btab === "sessions" ? "" : "none";
+});
+
+document.getElementById("btn-curate").onclick = async () => {
+  const note = document.getElementById("note-text").value.trim();
+  if (!note) return;
+  toast("Curating with Claude...");
+  const resp = await fetch("/api/ingest", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({note, project: document.getElementById("note-proj").value.trim(), source: document.getElementById("note-src").value.trim() || "user"}),
+  });
+  const data = await resp.json();
+  if (!resp.ok) { toast(data.error || "Curate failed", true); return; }
+  document.getElementById("note-text").value = "";
+  const count = (data.results || []).length;
+  toast(count ? `Applied ${count} memory update(s): ${data.results.map((r) => r.action.toUpperCase()).join(", ")}` : "No lasting facts extracted.");
+  await refreshFromServer();
+};
+
+document.getElementById("btn-apply-op").onclick = async () => {
+  const op = {
+    action: document.getElementById("op-action").value,
+    target_id: document.getElementById("op-target").value.trim() || null,
+    subject: document.getElementById("op-subj").value.trim(),
+    attribute: document.getElementById("op-attr").value.trim(),
+    value: document.getElementById("op-val").value.trim() || null,
+    project: document.getElementById("op-proj").value.trim(),
+    source: document.getElementById("op-src").value.trim() || "user",
+    confidence: Number(document.getElementById("op-conf").value || 0.8),
+    valid_from: document.getElementById("op-vf").value.trim() || null,
+    reason: document.getElementById("op-reason").value.trim(),
+  };
+  const resp = await fetch("/api/ingest", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({op})});
+  const data = await resp.json();
+  if (!resp.ok) { toast(data.error || "Failed", true); return; }
+  toast(`${data.action.toUpperCase()} ${data.memory_id || ""}: ${data.reason}`);
+  await refreshFromServer();
+  if (data.memory_id) selectMemory(data.memory_id);
+};
+
+document.getElementById("btn-sync").onclick = async () => {
+  toast("Syncing ~/.claude/ sessions...");
+  const resp = await fetch("/api/sync", {method: "POST"});
+  const data = await resp.json();
+  if (!resp.ok) { toast(data.error || "Sync failed", true); return; }
+  toast(`Synced ${data.synced} session(s), skipped ${data.skipped}, extracted ${data.facts} fact(s).`);
+  await refreshFromServer();
+};
+
+document.getElementById("btn-demo").onclick = async () => {
+  const resp = await fetch("/api/demo", {method: "POST"});
+  const data = await resp.json();
+  if (!resp.ok) { toast(data.error || "Demo load failed", true); return; }
+  toast(`Loaded SNH '26 demo (${data.loaded} events).`);
+  await refreshFromServer();
+};
+
+renderAll();
+</script>
+</body>
+</html>
