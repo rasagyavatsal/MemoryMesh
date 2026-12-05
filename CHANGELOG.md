@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.20.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.19.0...v0.20.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** simplify CLI commands and auto-detect Claude clients in install
+* **mcp:** streamline MCP tools and add Claude Desktop mode
+
+### Features
+
+* **plugin:** package MemoryMesh as a Claude Code plugin and marketplace ([20ead6d](https://github.com/rasagyavatsal/MemoryMesh/commit/20ead6d4eb508ef8ecf2dbdfe7d26ffaab143797))
+
+
+### Documentation
+
+* update README for plugin install and simplified CLI ([cb5ae1d](https://github.com/rasagyavatsal/MemoryMesh/commit/cb5ae1d9450e77a438cf03548c23b4b391af619a))
+
+
+### Code Refactoring
+
+* **cli:** simplify CLI commands and auto-detect Claude clients in install ([cf2bd2f](https://github.com/rasagyavatsal/MemoryMesh/commit/cf2bd2f46d0eb5b46c9c12d2250201982f440545))
+* **mcp:** streamline MCP tools and add Claude Desktop mode ([e7e164a](https://github.com/rasagyavatsal/MemoryMesh/commit/e7e164ac75471d93c9fc7324956c4aa7e82f29fd))
+
 ## [0.19.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.18.1...v0.19.0) (2026-12-05)
 
 
