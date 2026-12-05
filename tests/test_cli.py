@@ -8,9 +8,17 @@ from memorymesh import cli
 from memorymesh.db import MemoryDB
 
 
-def test_cli_demo_and_ui_export_html(tmp_path, capsys):
+def test_cli_ui_export_html_and_hidden_plumbing(tmp_path, capsys):
+    help_text = cli.build_parser().format_help()
+    for cmd in ("install", "ui", "sync", "review", "purge"):
+        assert cmd in help_text
+    assert "\n    mcp" not in help_text and "\n    hook" not in help_text
+    assert cli.build_parser().parse_args(["mcp"]).command == "mcp"
+    assert cli.build_parser().parse_args(["mcp", "--client", "desktop"]).client == "desktop"
+    assert cli.build_parser().parse_args(["hook", "prompt"]).command == "hook"
+
     demo_out = tmp_path / "demo.html"
-    assert cli.main(["demo", "--out", str(demo_out), "--no-open"]) == 0
+    assert cli.main(["ui", "--demo", "--export", str(demo_out), "--no-open"]) == 0
     assert demo_out.exists() and "server-a" in demo_out.read_text(encoding="utf-8")
 
     db_path = str(tmp_path / "mem.db")
@@ -19,7 +27,7 @@ def test_cli_demo_and_ui_export_html(tmp_path, capsys):
     db.close()
 
     ui_out = tmp_path / "mem.html"
-    assert cli.main(["ui", "--db", db_path, "--out", str(ui_out), "--no-open"]) == 0
+    assert cli.main(["ui", "--db", db_path, "--export", str(ui_out), "--no-open"]) == 0
     assert ui_out.exists() and "8000" in ui_out.read_text(encoding="utf-8")
 
 
@@ -55,7 +63,7 @@ def test_cli_sync_with_mock_curator(tmp_path, monkeypatch, capsys):
         }),
     )
     db_path = str(tmp_path / "sync.db")
-    assert cli.main(["sync", "--db", db_path, "--all"]) == 0
+    assert cli.main(["sync", "--db", db_path]) == 0
     assert "synced 1" in capsys.readouterr().out
     db = MemoryDB(db_path)
     assert db.current("api", "port", project="app")["value"] == "8080"

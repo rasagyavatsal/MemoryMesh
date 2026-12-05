@@ -35,7 +35,6 @@ Issues = "https://github.com/rasagyavatsal/MemoryMesh/issues"
 
 [project.scripts]
 memorymesh = "memorymesh.cli:main"
-memorymesh-mcp = "memorymesh.mcp_server:main"
 
 [build-system]
 requires = ["setuptools>=77"]

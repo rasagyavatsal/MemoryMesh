@@ -11,7 +11,7 @@
     {
       "name": "memorymesh-demo",
       "runtimeExecutable": ".venv/bin/memorymesh",
-      "runtimeArgs": ["demo", "--port", "8766"],
+      "runtimeArgs": ["ui", "--demo", "--port", "8766"],
       "port": 8766,
       "env": {"MEMORYMESH_HOME": ".memorymesh-dev"}
     }

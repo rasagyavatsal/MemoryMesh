@@ -24,10 +24,9 @@ def cmd_sync(args) -> int:
     from . import sync
     from .curator import Curator
     db_path = args.db or paths.personal_db()
-    project = None if args.all else (args.project if args.project is not None else None)
     with _open_db(db_path) as db:
         curator = Curator(model=args.model)
-        res = sync.sync_all(db, curator, project=project, limit=args.limit, force=args.force)
+        res = sync.sync_all(db, curator, project=args.project, limit=args.limit, force=args.force)
     if not args.quiet:
         print(
             f"MemoryMesh sync ({db_path}): synced {res['synced']}, skipped {res['skipped']}, "
@@ -38,8 +37,24 @@ def cmd_sync(args) -> int:
     return 0 if res["failed"] == 0 else 1
 
 
-def cmd_serve(args) -> int:
+def cmd_ui(args) -> int:
     from . import demo, server
+    if args.export is not None:
+        if args.demo:
+            out = Path(args.export) if args.export else paths.home() / "demo.html"
+            with _open_db(":memory:") as db:
+                demo.load_snh_demo(db)
+                page = server.write_dashboard(db, out, "SNH '26 demo")
+            print(f"MemoryMesh SNH '26 demo: {page}")
+        else:
+            db_path = args.db or paths.personal_db()
+            out = Path(args.export) if args.export else Path(db_path).with_suffix(".html")
+            with _open_db(db_path if Path(db_path).exists() else ":memory:") as db:
+                page = server.write_dashboard(db, out, db_path)
+            print(f"MemoryMesh dashboard snapshot: {page}")
+        if not args.no_open:
+            server.open_in_browser(page)
+        return 0
     if args.demo:
         with _open_db(":memory:") as db:
             demo.load_snh_demo(db)
@@ -48,30 +63,6 @@ def cmd_serve(args) -> int:
     db_path = args.db or paths.personal_db()
     with _open_db(db_path) as db:
         server.serve(db, args.host, args.port, db_label=db_path, open_browser=not args.no_open)
-    return 0
-
-
-def cmd_ui(args) -> int:
-    from . import server
-    db_path = args.db or paths.personal_db()
-    out = Path(args.out) if args.out else Path(db_path).with_suffix(".html")
-    with _open_db(db_path if Path(db_path).exists() else ":memory:") as db:
-        page = server.write_dashboard(db, out, db_path)
-    print(f"MemoryMesh dashboard snapshot: {page}")
-    if not args.no_open:
-        server.open_in_browser(page)
-    return 0
-
-
-def cmd_demo(args) -> int:
-    from . import demo, server
-    out = Path(args.out) if args.out else paths.home() / "demo.html"
-    with _open_db(":memory:") as db:
-        demo.load_snh_demo(db)
-        page = server.write_dashboard(db, out, "SNH '26 demo")
-    print(f"MemoryMesh SNH '26 demo: {page}")
-    if not args.no_open:
-        server.open_in_browser(page)
     return 0
 
 
@@ -134,19 +125,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"memorymesh {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
     specs = [
-        ("sync", "incrementally extract all ~/.claude/ sessions into memory", cmd_sync, [
-            ("--project", {}), ("--all", {"action": "store_true"}), ("--limit", {"type": int}),
-            ("--force", {"action": "store_true"}), ("--model", {}), ("--quiet", {"action": "store_true"}), ("--db", {}),
+        ("install", "set up (or --uninstall) MemoryMesh for Claude Code and Claude Desktop", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(a.uninstall, a.yes, a.dry_run), [
+            ("--uninstall", {"action": "store_true"}), ("--yes", {"action": "store_true"}),
+            ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
         ]),
-        ("serve", "run the live interactive MemoryMesh web dashboard", cmd_serve, [
+        ("ui", "open the interactive web dashboard (or --export static HTML)", cmd_ui, [
+            ("--demo", {"action": "store_true"}), ("--export", {"nargs": "?", "const": "", "metavar": "PATH"}),
             ("--host", {"default": "127.0.0.1"}), ("--port", {"type": int, "default": 8765}),
-            ("--demo", {"action": "store_true"}), ("--no-open", {"action": "store_true"}), ("--db", {}),
+            ("--no-open", {"action": "store_true"}), ("--db", {}),
         ]),
-        ("ui", "export your personal memory as an offline web page", cmd_ui, [
-            ("--db", {}), ("--out", {}), ("--no-open", {"action": "store_true"}),
-        ]),
-        ("demo", "export the SNH '26 demo as an offline web page", cmd_demo, [
-            ("--out", {}), ("--no-open", {"action": "store_true"}),
+        ("sync", "incrementally extract ~/.claude/ sessions into memory", cmd_sync, [
+            ("--project", {}), ("--limit", {"type": int}), ("--force", {"action": "store_true"}),
+            ("--model", {}), ("--quiet", {"action": "store_true"}), ("--db", {}),
         ]),
         ("review", "review open disputes, stale facts, and old facts", cmd_review, [
             ("--list", {"action": "store_true"}), ("--project", {}), ("--all", {"action": "store_true"}),
@@ -156,20 +146,16 @@ def build_parser() -> argparse.ArgumentParser:
             ("subject", {}), ("attribute", {}), ("--value", {}), ("--context", {}), ("--project", {}),
             ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--db", {}),
         ]),
-        ("mcp", "run the MCP server over stdio", lambda a: (__import__("memorymesh.mcp_server", fromlist=["main"]).main(), 0)[1], []),
-        ("install", "set up Claude Code hooks, MCP server, and skills", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(False, a.yes, a.dry_run, desktop=a.desktop), [
-            ("--desktop", {"action": "store_true"}), ("--yes", {"action": "store_true"}),
-            ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
+        # Internal plumbing invoked by Claude Code/Desktop; intentionally omitted from top-level --help.
+        ("mcp", None, lambda a: (__import__("memorymesh.mcp_server", fromlist=["main"]).main(client=a.client), 0)[1], [
+            ("--client", {"choices": ["code", "desktop"], "default": None}),
         ]),
-        ("uninstall", "undo what install set up", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(True, a.yes, a.dry_run), [
-            ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
-        ]),
-        ("hook", "run a Claude Code hook", lambda a: __import__("memorymesh.hook", fromlist=["main"]).main(a.name), [
+        ("hook", None, lambda a: __import__("memorymesh.hook", fromlist=["main"]).main(a.name), [
             ("name", {"choices": ["session-start", "prompt", "after-answer", "after-answer-worker", "tool-output"]}),
         ]),
     ]
     for name, help_text, fn, flags in specs:
-        sp = sub.add_parser(name, help=help_text)
+        sp = sub.add_parser(name, help=help_text) if help_text is not None else sub.add_parser(name)
         for flag, kw in flags:
             sp.add_argument(flag, **kw)
         sp.set_defaults(func=fn)

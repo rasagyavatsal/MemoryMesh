@@ -29,27 +29,20 @@ HOOKS = {
 CLAUDE_MD = (
     f"{MARK_START}\n## MemoryMesh (personal memory)\n\n"
     "MemoryMesh is my personal bitemporal long-term memory across all projects through the `memorymesh` MCP server and automatic hooks. "
-    "Use facts injected into context automatically rather than asking again; call `search_memory` or `time_travel` when deeper history or past dates matter. "
+    "Use facts injected into context automatically rather than asking again; call `search_memory` or `inspect_memory` when deeper history or past dates matter. "
     "Memory updates automatically after each reply and across `~/.claude/` sessions, and you can also call `update_memory` immediately when I ask you to remember or retract something. "
     "Never guess on `[disputed]` or `[stale]` facts—surface them to me and settle disputes with `resolve_dispute` only after I answer.\n"
     f"{MARK_END}\n"
 )
 SKILL = (
     f"---\nname: remember\ndescription: Store or update a note in MemoryMesh.\nargument-hint: <note to remember>\n---\n\n"
-    f"<!-- {SKILL_TAG}; `memorymesh uninstall` removes it -->\n\n"
+    f"<!-- {SKILL_TAG}; `memorymesh install --uninstall` removes it -->\n\n"
     "Pass the note below to MemoryMesh `update_memory` so the Curator reconciles it against existing memory (handling changes, corrections, refinements, coexistence, dependencies, and retractions). "
     "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
     "Note:\n\n$ARGUMENTS\n"
 )
-DIGEST_SKILL = (
-    f"---\nname: memorymesh\ndescription: Sync ~/.claude sessions into MemoryMesh, summarize recent work, and open the graph.\nargument-hint: [all]\n---\n\n"
-    f"<!-- {SKILL_TAG}; `memorymesh uninstall` removes it -->\n\n"
-    "1. Call `sync_sessions` (`all_projects` true if argument is 'all') to extract any unsynced Claude Code sessions.\n"
-    "2. Call `open_dashboard` so I can inspect the live graph.\n"
-    "3. Summarize in plain prose: what you've been working on, recommended next steps, new facts stored, and any open disputes waiting for me.\n\n"
-    "Argument: $ARGUMENTS\n"
-)
-SKILLS = {"remember": (SKILL, "The /remember skill"), "memorymesh": (DIGEST_SKILL, "The /memorymesh skill")}
+SKILLS = {"remember": (SKILL, "The /remember skill")}
+LEGACY_SKILLS = ("memorymesh",)
 
 
 @dataclass
@@ -80,13 +73,34 @@ def _edit_json(path: Path, fn: Callable[[dict], None]) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 
+def _find_claude(home: Path) -> str:
+    if found := shutil.which("claude"):
+        return found
+    for cand in (
+        home / ".local" / "bin" / "claude",
+        home / ".claude" / "local" / "claude",
+        Path("/opt/homebrew/bin/claude"),
+        Path("/usr/local/bin/claude"),
+    ):
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return str(cand)
+    return ""
+
+
 class Installer:
-    def __init__(self, home: Path | None = None, python: str | None = None, claude: str | None = None, desktop: bool = False):
-        self.home, self.python, self.desktop = Path(home or Path.home()), python or sys.executable, desktop
-        self.claude = claude if claude is not None else (shutil.which("claude") or "")
+    def __init__(self, home: Path | None = None, python: str | None = None, claude: str | None = None):
+        self.home, self.python = Path(home or Path.home()), python or sys.executable
+        self.claude = claude if claude is not None else _find_claude(self.home)
         cfg = os.environ.get("CLAUDE_CONFIG_DIR")
         self.claude_dir, self.claude_json = (Path(cfg) if cfg else self.home / ".claude"), (Path(cfg) if cfg else self.home) / ".claude.json"
         self.server_args = ["-m", "memorymesh", "mcp"]
+        self.desktop_server_args = ["-m", "memorymesh", "mcp", "--client", "desktop"]
+
+    def has_code(self) -> bool:
+        return bool(self.claude) or self.claude_dir.exists() or self.claude_json.exists()
+
+    def has_desktop(self) -> bool:
+        return self.desktop_config().parent.exists()
 
     def _run_claude(self, *args: str) -> None:
         out = subprocess.run([self.claude, "mcp", *args], capture_output=True, text=True, env={**os.environ, "HOME": str(self.home)})
@@ -151,28 +165,54 @@ class Installer:
 
     def desktop_step(self, remove: bool = False) -> Step:
         path, what = self.desktop_config(), "Claude Desktop MCP server 'memorymesh'"
-        cur, entry = (_read_json(path).get("mcpServers") or {}).get(SERVER), {"command": self.python, "args": self.server_args}
+        cur, entry = (_read_json(path).get("mcpServers") or {}).get(SERVER), {"command": self.python, "args": self.desktop_server_args}
         if remove:
             return Step(what, str(path), "remove", lambda: _edit_json(path, lambda s: s["mcpServers"].pop(SERVER, None))) if cur is not None else Step(what, str(path), "absent")
         return Step(what, str(path), "ok") if cur == entry else Step(what, str(path), "update" if cur else "add", lambda: _edit_json(path, lambda s: s.setdefault("mcpServers", {}).__setitem__(SERVER, entry)))
 
+    def legacy_skill_steps(self) -> list[Step]:
+        steps = []
+        for name in LEGACY_SKILLS:
+            path = self.claude_dir / "skills" / name / "SKILL.md"
+            if path.exists() and SKILL_TAG in path.read_text():
+                steps.append(Step(
+                    f"The retired /{name} skill", str(path), "remove",
+                    lambda p=path: (p.unlink(), p.parent.rmdir() if not any(p.parent.iterdir()) else None),
+                ))
+        return steps
+
     def plan(self, remove: bool = False) -> list[Step]:
-        steps = [self.mcp_step(remove), self.claude_md_step(remove), *(self.hook_step(e, remove) for e in HOOKS), *(self.skill_step(n, remove) for n in SKILLS)]
-        return steps + ([self.desktop_step(remove)] if self.desktop or (remove and self.desktop_config().exists()) else [])
+        include_desktop = self.desktop_config().exists() if remove else self.has_desktop()
+        include_code = self.has_code() or not include_desktop
+        steps: list[Step] = []
+        if include_code:
+            steps.extend([
+                self.mcp_step(remove),
+                self.claude_md_step(remove),
+                *(self.hook_step(e, remove) for e in HOOKS),
+                *(self.skill_step(n, remove) for n in SKILLS),
+                *self.legacy_skill_steps(),
+            ])
+        if include_desktop:
+            steps.append(self.desktop_step(remove))
+        return steps
 
 
 throwaway_python = lambda python: bool(THROWAWAY.search(python))
 
 
-def run(remove: bool, yes: bool, dry_run: bool, desktop: bool = False, home: Path | None = None,
+def run(remove: bool, yes: bool, dry_run: bool, home: Path | None = None,
         claude: str | None = None, out=None, ask: Callable[[str], str] = input, python: str | None = None) -> int:
-    out, inst = out or sys.stdout, Installer(home=home, python=python, claude=claude, desktop=desktop)
+    out, inst = out or sys.stdout, Installer(home=home, python=python, claude=claude)
     if not remove and throwaway_python(inst.python):
         print(f"memorymesh is running from a temporary environment. Install permanently first:\n    uv tool install {SOURCE}\n    (or: pipx install {SOURCE})", file=out)
         return 2
     steps = inst.plan(remove)
+    include_desktop = inst.desktop_config().exists() if remove else inst.has_desktop()
+    include_code = inst.has_code() or not include_desktop
+    targets = " and ".join(t for t, ok in (("Claude Code", include_code), ("Claude Desktop", include_desktop)) if ok)
     pending, rc = [s for s in steps if s.apply], (0 if all(s.status != "manual" for s in steps) else 1)
-    print("memorymesh uninstall removes what `memorymesh install` set up:" if remove else f"memorymesh install sets up Claude Code ({paths.default_personal_db()}):", file=out)
+    print("memorymesh install --uninstall removes what `memorymesh install` set up:" if remove else f"memorymesh install sets up {targets} ({paths.default_personal_db()}):", file=out)
     for s in steps:
         print(f"  [{LABELS[s.status]}] {s.what}\n      {s.where}" + (f"\n      {s.detail}" if s.detail else ""), file=out)
     if not pending:
@@ -191,5 +231,5 @@ def run(remove: bool, yes: bool, dry_run: bool, desktop: bool = False, home: Pat
         print(f"\nYour memory is still in {paths.home()}; delete that folder to remove it too.", file=out)
     else:
         paths.home().mkdir(parents=True, exist_ok=True)
-        print("\nDone. Start a new Claude Code session to use it. Undo with `memorymesh uninstall`.", file=out)
+        print("\nDone. Start a new Claude session (or restart Claude Desktop) to use it. Undo with `memorymesh install --uninstall`.", file=out)
     return rc

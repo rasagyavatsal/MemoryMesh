@@ -148,7 +148,7 @@ class DashboardApp:
                 if parsed.path == "/api/demo":
                     if self.db.all_rows() and self.db.get_meta("demo") != "1":
                         return self._json(
-                            {"error": "Database already holds personal memories; start `memorymesh serve --demo` for an isolated demo."},
+                            {"error": "Database already holds personal memories; start `memorymesh ui --demo` for an isolated demo."},
                             HTTPStatus.CONFLICT,
                         )
                     return self._json({"loaded": len(load_snh_demo(self.db))})

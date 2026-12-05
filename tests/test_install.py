@@ -3,7 +3,6 @@
 import io
 import json
 import os
-import shutil
 import stat
 import sys
 import textwrap
@@ -58,9 +57,9 @@ def claude(tmp_path):
     return str(path)
 
 
-def run(home, claude, remove=False, dry_run=False, desktop=False, answer="y"):
+def run(home, claude, remove=False, dry_run=False, answer="y"):
     out = io.StringIO()
-    code = install.run(remove=remove, yes=False, dry_run=dry_run, desktop=desktop, home=home,
+    code = install.run(remove=remove, yes=False, dry_run=dry_run, home=home,
                        claude=claude, out=out, ask=lambda _: answer)
     return code, out.getvalue()
 
@@ -72,7 +71,7 @@ def snapshot(home):
 
 def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
     code, out = run(home, claude)
-    assert code == 0 and "will add" in out and "Undo with `memorymesh uninstall`" in out
+    assert code == 0 and "will add" in out and "Undo with `memorymesh install --uninstall`" in out
 
     server = json.loads((home / ".claude.json").read_text())
     assert server["mcpServers"]["memorymesh"]["command"] == sys.executable
@@ -96,8 +95,7 @@ def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
 
     skill = (home / ".claude" / "skills" / "remember" / "SKILL.md").read_text()
     assert "name: remember" in skill and "$ARGUMENTS" in skill and "update_memory" in skill
-    digest = (home / ".claude" / "skills" / "memorymesh" / "SKILL.md").read_text()
-    assert "name: memorymesh" in digest and "sync_sessions" in digest and "$ARGUMENTS" in digest
+    assert not (home / ".claude" / "skills" / "memorymesh").exists()
 
 
 def test_install_twice_changes_nothing_the_second_time(home, claude):
@@ -149,12 +147,26 @@ def test_without_the_claude_command_it_prints_what_to_run(home):
     assert "memorymesh" not in json.loads((home / ".claude.json").read_text())["mcpServers"]
 
 
-def test_desktop_config_is_added_and_removed(home, claude):
-    run(home, claude, desktop=True)
+def test_desktop_config_is_auto_detected_and_removed(home, claude):
     cfg = install.Installer(home=home).desktop_config()
-    assert json.loads(cfg.read_text())["mcpServers"]["memorymesh"]["args"] == ["-m", "memorymesh", "mcp"]
+    cfg.parent.mkdir(parents=True)
+    code, out = run(home, claude)
+    assert code == 0 and "Claude Code and Claude Desktop" in out
+    assert json.loads(cfg.read_text())["mcpServers"]["memorymesh"]["args"] == ["-m", "memorymesh", "mcp", "--client", "desktop"]
     run(home, claude, remove=True)
     assert json.loads(cfg.read_text())["mcpServers"] == {}
+
+
+def test_desktop_only_machine_installs_cleanly_without_claude_cli(tmp_path):
+    h = tmp_path / "desktop-only"
+    cfg = install.Installer(home=h, claude="").desktop_config()
+    cfg.parent.mkdir(parents=True)
+    code, out = run(h, claude="")
+    assert code == 0 and "Claude Desktop" in out and "Claude Code" not in out
+    assert json.loads(cfg.read_text())["mcpServers"]["memorymesh"]["args"] == ["-m", "memorymesh", "mcp", "--client", "desktop"]
+    assert not (h / ".claude").exists()
+    code2, _ = run(h, claude="", remove=True)
+    assert code2 == 0 and json.loads(cfg.read_text())["mcpServers"] == {}
 
 
 def test_broken_settings_are_reported_not_overwritten(home, claude):
@@ -192,11 +204,11 @@ def test_cli_install_dry_run_touches_nothing(home, claude, monkeypatch, capsys):
     assert cli.main(["install", "--yes"]) == 0
     assert cli.main(["install", "--yes"]) == 0
     assert "Already set up" in capsys.readouterr().out
-    assert cli.main(["uninstall", "--yes"]) == 0
+    assert cli.main(["install", "--uninstall", "--yes"]) == 0
     assert os.path.exists(home / ".claude.json")
 
 
-def test_an_earlier_install_gets_the_new_hooks_and_skill(home, claude):
+def test_an_earlier_install_gets_the_new_hooks_and_retires_old_skill(home, claude):
     run(home, claude)
     path = home / ".claude" / "settings.json"
     s = json.loads(path.read_text())
@@ -204,13 +216,14 @@ def test_an_earlier_install_gets_the_new_hooks_and_skill(home, claude):
     del s["hooks"]["PostToolUse"]
     s["hooks"]["Stop"] = [g for g in s["hooks"]["Stop"] if "memorymesh" not in str(g)]
     path.write_text(json.dumps(s))
-    digest = home / ".claude" / "skills" / "memorymesh"
-    shutil.rmtree(digest)
+    old_skill = home / ".claude" / "skills" / "memorymesh" / "SKILL.md"
+    old_skill.parent.mkdir(parents=True)
+    old_skill.write_text(f"<!-- {install.SKILL_TAG} -->\nlegacy\n")
     code, out = run(home, claude)
-    assert code == 0 and out.count("[will add]") == 4 and out.count("[already set up]") == 4
+    assert code == 0 and out.count("[will add]") == 3 and out.count("[will remove]") == 1 and out.count("[already set up]") == 4
     hooks = json.loads(path.read_text())["hooks"]
     assert hooks["UserPromptSubmit"] and hooks["PostToolUse"] and len(hooks["Stop"]) == 2 and len(hooks["SessionStart"]) == 2
-    assert (digest / "SKILL.md").exists()
+    assert not old_skill.exists()
 
 
 def test_a_users_own_bash_hooks_are_kept(home, claude):
