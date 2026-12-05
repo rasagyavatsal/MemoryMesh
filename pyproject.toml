@@ -26,8 +26,8 @@ dependencies = [
     "pydantic>=2.7",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest>=8"]
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.17"]
 
 [project.urls]
 Homepage = "https://github.com/rasagyavatsal/MemoryMesh"
