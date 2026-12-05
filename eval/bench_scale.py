@@ -148,7 +148,7 @@ def run(n: int, versions: int, samples: int, seed: int = 0) -> dict:
             trace = Plans(m.store.conn)
             for _ in range(3):  # what each kind of call runs, on a few different facts
                 method, args = call(name)
-                trace.capture(lambda: method(*args))
+                trace.capture(lambda method=method, args=args: method(*args))
             plans[name] = trace.report()
             times = []
             for _ in range(samples):

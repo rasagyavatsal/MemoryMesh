@@ -176,7 +176,7 @@ class _Asker:
             try:
                 answer = self.ask(prompt).strip()
             except (EOFError, KeyboardInterrupt):
-                raise Quit
+                raise Quit from None
             if answer.lower() in ("q", "quit"):
                 raise Quit
             if choices is None or answer.lower() in choices:

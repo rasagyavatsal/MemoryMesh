@@ -95,8 +95,8 @@ def build(memory: MemoryMesh, db_label: str, with_eval: bool | None = None) -> d
             # What "now" means to the memory: never earlier than its last observation.
             "now": max(now_ts(), clock or ""),
             "times": memory.timeline(), "focus_above": FOCUS_ABOVE, "facts": facts,
-            "links": [{k: l[k] for k in ("kind", "from_belief", "to_belief", "created_at", "reason")}
-                      for l in memory.store.all_links()],
+            "links": [{k: link[k] for k in ("kind", "from_belief", "to_belief", "created_at", "reason")}
+                      for link in memory.store.all_links()],
             "dependencies": memory.store.all_dependencies(),
             "multi_valued": sorted(a for a in attributes if memory.store.is_multi_valued(a)),
             "log": _log(memory), "sources": memory.sources(), "questions": memory.questions(),

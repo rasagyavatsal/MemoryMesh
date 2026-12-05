@@ -1595,10 +1595,10 @@ class MemoryMesh:
                           "recorded_at": r.recorded_at, "reason": r.reason,
                           "sources": [x["source"] for x in r.sources]})
             edges.append({"source": "s:" + r.subject_norm, "target": r.belief_id, "kind": "has"})
-        for l in self.store.links_for(ids, t):
-            if l["from_belief"] in ids and l["to_belief"] in ids and l["from_belief"] != l["to_belief"]:
-                edges.append({"source": l["from_belief"], "target": l["to_belief"], "kind": l["kind"],
-                              "reason": l["reason"]})
+        for link in self.store.links_for(ids, t):
+            if link["from_belief"] in ids and link["to_belief"] in ids and link["from_belief"] != link["to_belief"]:
+                edges.append({"source": link["from_belief"], "target": link["to_belief"], "kind": link["kind"],
+                              "reason": link["reason"]})
         for d in self.store.all_dependencies(t):
             if d["dependent_belief"] not in ids:
                 continue
