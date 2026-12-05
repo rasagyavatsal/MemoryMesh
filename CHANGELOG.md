@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.16.1...v0.17.0) (2026-12-05)
+
+
+### Features
+
+* **viewer:** draw a memory of more than 300 facts one subject at a time ([0e051dc](https://github.com/rasagyavatsal/MemoryMesh/commit/0e051dc881ac727e0af7e172947a2aa5c1e16b02))
+
+
+### Performance Improvements
+
+* **viewer:** embed each fact's versions once and work out each moment in the page ([1f66c83](https://github.com/rasagyavatsal/MemoryMesh/commit/1f66c8390a9093a9a59fb1c2dbdf749851c2d46b))
+* **viewer:** show the newest 1,000 claims of a long decision log ([5f3db3a](https://github.com/rasagyavatsal/MemoryMesh/commit/5f3db3a5e805ff15c08439b65b6c0c9628ee29eb))
+
+
+### Documentation
+
+* report the viewer page's size and speed with versions embedded once ([f50983c](https://github.com/rasagyavatsal/MemoryMesh/commit/f50983c4a64ca9bf96b735d369eeb4253d0053aa)), closes [#15](https://github.com/rasagyavatsal/MemoryMesh/issues/15)
+
 ## [0.16.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.16.0...v0.16.1) (2026-12-05)
 
 
