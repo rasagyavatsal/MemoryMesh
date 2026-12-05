@@ -264,3 +264,23 @@ def test_multi_valued_attribute_adds_instead_of_conflicting():
     d2 = decide(end, [belief("3.10"), belief("3.12", bid="b2")])
     assert d2.action == Action.REPLACE and d2.changes[0].belief_id == "b1"
     assert d2.changes[0].status == Status.HISTORICAL
+
+
+def test_retracting_one_side_of_a_dispute_settles_it():
+    a = belief("1000", status=Status.DISPUTED, conf=0.7, bid="b1", source="api-docs")
+    b = belief("500", status=Status.DISPUTED, conf=0.7, bid="b2", source="gateway-team")
+    d = decide(obs("500", op="retract", trust=0.7, source="gateway-team"), [a, b])
+    assert d.action == Action.RETRACT
+    assert {c.belief_id: c.status for c in d.changes} == {"b2": Status.REJECTED, "b1": Status.CURRENT}
+    assert d.close_question and "retraction" in d.close_question and d.restate_question is None
+
+
+def test_a_retraction_that_leaves_two_disputed_values_keeps_the_question_open():
+    a = belief("1000", status=Status.DISPUTED, conf=0.7, bid="b1", source="api-docs")
+    b = belief("500", status=Status.DISPUTED, conf=0.7, bid="b2", source="gateway-team")
+    c = belief("750", status=Status.DISPUTED, conf=0.7, bid="b3", source="sales")
+    d = decide(obs("500", op="retract", trust=0.7, source="gateway-team"), [a, b, c])
+    assert {c.belief_id: c.status for c in d.changes} == {"b2": Status.REJECTED}
+    assert d.close_question is None
+    ids, text = d.restate_question
+    assert ids == ["b1", "b3"] and "'500'" not in text and "'1000'" in text and "'750'" in text

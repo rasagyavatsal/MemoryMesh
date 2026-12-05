@@ -405,3 +405,45 @@ def test_marking_an_attribute_multi_valued_settles_its_disputes(m):
     now = m.current("server-a", "runs")
     assert now["status"] == "current" and sorted(now["values"]) == ["cron", "nginx", "redis"]
     assert m.questions("open") == []
+
+
+def rate_limit_dispute(m, *extra):
+    for name in ("api-docs", "gateway-team", "sales", *extra):
+        m.set_trust(name, 0.7)
+    m.ingest({"subject": "gateway", "attribute": "rate_limit", "value": "1000",
+              "source": "api-docs", "learned_at": "2026-03-01"})
+    r = m.ingest({"subject": "gateway", "attribute": "rate_limit", "value": "500",
+                  "source": "gateway-team", "learned_at": "2026-03-04"})
+    assert r["action"] == "dispute"
+
+
+def test_retracting_one_side_of_a_dispute_makes_the_other_current(m):
+    rate_limit_dispute(m)
+    r = m.retract("gateway", "rate_limit", "500", "gateway-team", "2026-03-06")
+    assert r["action"] == "retract" and "current again" in r["reason"]
+    now = m.current("gateway", "rate_limit")
+    assert now["value"] == "1000" and now["status"] == "current" and now["question"] is None
+    assert m.questions("open") == []
+    [q] = m.questions("resolved")
+    assert "retraction" in q["resolution"]
+    # What was believed in between is kept: a dispute between both values.
+    then = m.believed_at("gateway", "rate_limit", "2026-03-05")
+    assert then["status"] == "disputed" and sorted(then["values"]) == ["1000", "500"]
+    [b1] = [h["belief_id"] for h in now["history"] if h["value"] == "1000"]
+    assert [v.status.value for v in m.store.versions(b1)] == ["current", "disputed", "current"]
+
+
+def test_a_retraction_that_leaves_two_disputed_values_keeps_asking(m):
+    rate_limit_dispute(m)
+    m.ingest({"subject": "gateway", "attribute": "rate_limit", "value": "750",
+              "source": "sales", "learned_at": "2026-03-05"})
+    m.retract("gateway", "rate_limit", "500", "gateway-team", "2026-03-06")
+    now = m.current("gateway", "rate_limit")
+    assert now["status"] == "disputed" and sorted(now["values"]) == ["1000", "750"]
+    [q] = m.questions("open")
+    assert sorted(o["value"] for o in q["options"]) == ["1000", "750"]
+    assert "'500'" not in q["question"]
+    # Retracting a second side then settles it on the last one.
+    m.retract("gateway", "rate_limit", "750", "sales", "2026-03-07")
+    assert m.current("gateway", "rate_limit")["value"] == "1000"
+    assert m.questions("open") == []

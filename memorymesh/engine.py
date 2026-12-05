@@ -8,7 +8,8 @@ unit-testable and lets the memory apply decisions atomically.
 
 Rules, in the order they are checked
 ------------------------------------
-1. ``op == "retract"``                       -> RETRACT (and restore what it had superseded)
+1. ``op == "retract"``                       -> RETRACT (and restore what it had superseded;
+   a dispute left with one value settles on it)
 2. no belief in the same context             -> ADD, or COEXIST if other contexts exist
 3. the claim is about a closed past period   -> HISTORICAL (or reinforce/contest that history)
 4. same value as a live belief               -> REINFORCE (may re-validate STALE, may settle a DISPUTE)
@@ -96,6 +97,8 @@ class Decision:
     links: list[tuple[LinkKind, str, str, str]] = field(default_factory=list)
     open_question: Optional[str] = None      # text of the question to ask
     close_question: Optional[str] = None     # resolution text, if this settles a dispute
+    # (belief ids left, new text) when the open question loses options but stays open
+    restate_question: Optional[tuple[list[str], str]] = None
     slot_changed: bool = False               # the slot's answer changed -> cascade to dependents
     target: Optional[str] = None             # main existing belief acted on
 
@@ -560,28 +563,64 @@ def _retract(obs: Observation, candidates: list[Belief], cfg: EngineConfig) -> D
                         f"Retraction by {obs.source} refused: it did not make the claim and is much less "
                         f"trusted than {_label(refused[0])}.", target=refused[0].belief_id)
 
-    changes, links = [], []
-    for t in allowed:
-        changes.append(VersionChange(t.belief_id, f"Retracted by {obs.source}.", status=Status.REJECTED))
+    changes: dict[str, VersionChange] = {}
+    notes = []
+    rejected = [(t, None) for t in allowed]
+    for t, _ in rejected:
+        changes[t.belief_id] = VersionChange(t.belief_id, f"Retracted by {obs.source}.", status=Status.REJECTED)
+    gone = [t for t, _ in rejected]
+    restored = ""
+    if len(gone) == 1:
         # Restore what the retracted belief had pushed into history: if
         # "upgraded to 3.12" is retracted, "3.10" becomes current again.
+        t = gone[0]
         prev = next((h for h in candidates if h.status == Status.HISTORICAL and h.context == t.context
                      and h.valid_to and h.valid_to == t.valid_from), None)
-        if prev and len(allowed) == 1:
-            changes.append(VersionChange(prev.belief_id,
-                                         f"Restored: the change that superseded it ('{t.value}') was retracted.",
-                                         status=Status.CURRENT, clear_valid_to=True))
-    restored = " The value it had replaced is current again." if len(changes) > len(allowed) else ""
-    return Decision(Action.RETRACT,
-                    f"{obs.source} retracted {', '.join(_label(t) for t in allowed)}; marked rejected."
-                    + restored, changes=changes, links=links, slot_changed=True,
+        if prev:
+            changes[prev.belief_id] = VersionChange(
+                prev.belief_id, f"Restored: the change that superseded it ('{t.value}') was retracted.",
+                status=Status.CURRENT, clear_valid_to=True)
+            restored = " The value it had replaced is current again."
+    if gone:
+        notes.insert(0, f"{obs.source} retracted {', '.join(_label(t) for t in gone)}; marked rejected."
+                     + restored)
+
+    # A dispute that loses a side to the retraction settles when one value is left,
+    # the way a much more trusted source would settle it; with two or more left it stays open.
+    close = restate = None
+    if any(t.status == Status.DISPUTED for t in gone):
+        left = [c for c in live if c.status == Status.DISPUTED and c.belief_id not in {t.belief_id for t in gone}]
+        if len(left) == 1:
+            w = left[0]
+            ch = changes.setdefault(w.belief_id, VersionChange(w.belief_id, ""))
+            ch.status = Status.CURRENT
+            ch.reason = (ch.reason + " " if ch.reason else "") + \
+                f"Dispute settled: the other side was retracted by {obs.source}."
+            notes.append(f"That leaves {_label(w)} alone in the dispute, so it is current again and the "
+                         f"question is closed.")
+            close = f"auto: settled by retraction ({obs.source} withdrew {', '.join(repr(t.value) for t in gone)})"
+        elif not left:
+            close = f"auto: every option was retracted by {obs.source}"
+        else:
+            notes.append(f"{len(left)} values are still disputed; the question stays open without it.")
+            restate = ([b.belief_id for b in left], _options_text(obs, [(b.value, _sources_of(b)) for b in left]))
+
+    return Decision(Action.RETRACT, " ".join(notes), changes=list(changes.values()),
+                    close_question=close, restate_question=restate, slot_changed=bool(gone),
                     target=allowed[0].belief_id)
 
 
+def _sources_of(b: Belief) -> str:
+    return ", ".join(s["source"] for s in b.sources)
+
+
 def _question_text(obs: Observation, rivals: list[Belief], past: bool = False) -> str:
+    options = [(r.value, _sources_of(r)) for r in rivals] + [(obs.value, obs.source)]
+    return _options_text(obs, options, past)
+
+
+def _options_text(obs: Observation, options: list[tuple[str, str]], past: bool = False) -> str:
     where = f" in {obs.context}" if obs.context else ""
-    options = [f"'{r.value}' ({', '.join(s['source'] for s in r.sources)})" for r in rivals]
-    options.append(f"'{obs.value}' ({obs.source})")
     when = f" during {obs.valid_from[:10] if obs.valid_from else 'that period'}" if past else ""
-    return (f"What is the {obs.attribute} of {obs.subject}{where}{when}? "
-            f"Sources disagree: {' vs '.join(options)}.")
+    listed = " vs ".join(f"'{value}' ({sources})" for value, sources in options)
+    return f"What is the {obs.attribute} of {obs.subject}{where}{when}? Sources disagree: {listed}."

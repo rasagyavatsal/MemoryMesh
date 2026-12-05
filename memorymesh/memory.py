@@ -655,6 +655,11 @@ class MemoryMesh:
                 question = existing["id"]
             else:
                 question = self.store.create_question(*slot, ids, d.open_question, T)
+        if d.restate_question:
+            q = self.store.open_question_for(*slot)
+            if q:
+                self.store.update_question(q["id"], *d.restate_question)
+                question = q["id"]
         if d.close_question:
             q = self.store.open_question_for(*slot)
             if q:
