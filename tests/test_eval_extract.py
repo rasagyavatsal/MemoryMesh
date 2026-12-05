@@ -5,7 +5,7 @@ import json
 import pytest
 
 from memorymesh import MemoryMesh
-from memorymesh.evaluation import run
+from memorymesh.evaluation import format_markdown, format_table, run
 from memorymesh.extract import Extraction, ExtractedFact, ExtractionError, extract_facts
 
 
@@ -24,6 +24,52 @@ def test_eval_memorymesh_beats_baselines():
     assert mm == 1.0
     assert mm > res["totals"]["Latest-write-wins"]["accuracy"]
     assert mm > res["totals"]["Append-only"]["accuracy"]
+
+
+def test_eval_memorymesh_never_asks_what_it_should_settle():
+    d = run()["disputes"]["MemoryMesh"]
+    assert d["should_settle"] >= 30 and d["false_disputes"] == 0
+    assert d["precision"] == 1.0 and d["recall"] == 1.0
+
+
+def test_dispute_rates_count_only_labelled_scenarios(tmp_path):
+    first = {"subject": "db", "attribute": "port", "value": "5432", "source": "alice",
+             "learned_at": "2026-06-01"}
+    contradiction = {**first, "value": "5433", "source": "bob", "learned_at": "2026-06-02"}
+    query = {"type": "current", "subject": "db", "attribute": "port", "expect": {}}
+    sc = lambda id, steps, **kw: {"id": id, "category": "dispute", "name": id,
+                                  "observations": steps, "queries": [query], **kw}
+    scenarios = {"sources": {"alice": 0.7, "bob": 0.7}, "expect_dispute": False, "scenarios": [
+        sc("asked-rightly", [first, contradiction], expect_dispute=True),
+        sc("asked-wrongly", [first, contradiction]),
+        sc("settled", [first, {**contradiction, "kind": "change"}]),
+        sc("missed", [first, {**contradiction, "kind": "change"}], expect_dispute=True),
+    ]}
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps(scenarios))
+    res = run(path)
+    mm = res["disputes"]["MemoryMesh"]
+    assert (mm["should_settle"], mm["false_disputes"], mm["false_dispute_rate"]) == (2, 1, 0.5)
+    assert (mm["questions_asked"], mm["warranted"], mm["precision"]) == (2, 1, 0.5)
+    assert (mm["should_ask"], mm["recall"]) == (2, 0.5)
+    lww = res["disputes"]["Latest-write-wins"]
+    assert lww["false_disputes"] == 0 and lww["precision"] is None and lww["recall"] == 0.0
+    assert res["false_disputes"] == [{"scenario": "asked-wrongly", "name": "asked-wrongly",
+                                      "system": "MemoryMesh"}]
+    md = format_markdown(res)
+    assert "| False dispute rate | 1/2 (50.0%) | 0/2 (0.0%) | 0/2 (0.0%) |" in md
+    assert "| Dispute precision | 1/2 (50.0%) | n/a | n/a |" in md
+    assert "asked-wrongly (asked-wrongly): asked a question it should have settled" in md
+    assert "False dispute rate" in format_table(res)
+
+    del scenarios["expect_dispute"]
+    path.write_text(json.dumps(scenarios))
+    res = run(path)
+    assert res["disputes"]["MemoryMesh"]["should_settle"] == 0
+    scenarios["scenarios"] = scenarios["scenarios"][1:3]
+    path.write_text(json.dumps(scenarios))
+    res = run(path)
+    assert res["disputes"] is None and "False dispute rate" not in format_markdown(res)
 
 
 def test_a_confirmed_alias_counts_only_when_the_system_asked(tmp_path):

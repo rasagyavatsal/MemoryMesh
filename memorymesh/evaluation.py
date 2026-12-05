@@ -32,6 +32,16 @@ slot with that value (``"mode": "changed"`` when the other values were true
 before). An answer only takes effect if the system asked, that is if it has
 an open question there with that value among its options.
 
+A scenario can say whether a question for the person is warranted with
+``"expect_dispute": true`` or ``false``; a file can set it for all its
+scenarios at the top level. For labelled scenarios the results count how
+often a system opened a question it should have settled on its own (the
+false dispute rate), how many of the questions it opened were warranted
+(dispute precision), and how many of the warranted questions it asked. A
+system has opened a question in a scenario if any is on its list by the end,
+open or already answered. The simpler memories never ask, so they never ask
+wrongly either, and never ask when they should.
+
 ``LEARNED_TRUST_SYSTEMS`` adds MemoryMesh with learning turned off, so the
 learned-trust scenarios show what learning from a source's track record adds.
 
@@ -135,7 +145,13 @@ def _answer(system, a: dict) -> None:
             return
 
 
-def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
+def _asked(system) -> bool:
+    """Whether the system opened a question for the person, answered or not."""
+    return bool(system.questions()) if hasattr(system, "questions") else False
+
+
+def _run_scenario(sc: dict, name: str, factory, sources: dict,
+                  expect_dispute: Optional[bool] = None) -> list[dict]:
     system = factory({**sources, **sc.get("sources", {})})
     error = None
     suggested: set[tuple[str, str, str]] = set()
@@ -169,6 +185,8 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
         if name == "MemoryMesh":
             raise
         error = f"{type(e).__name__}: {e}"
+    asked = _asked(system)
+    expected = sc.get("expect_dispute", expect_dispute)
     out = []
     for i, q in enumerate(sc["queries"]):
         if error:
@@ -179,7 +197,7 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict) -> list[dict]:
             sig = _signature(answer, q["attribute"])
         out.append({"scenario": sc["id"], "name": sc["name"], "category": sc["category"],
                     "query": i, "type": q["type"], "system": name, "ok": ok, "why": why,
-                    "answer": sig})
+                    "answer": sig, "asked": asked, "expect_dispute": expected})
     return out
 
 
@@ -188,19 +206,34 @@ def run(path: Path | str = DEFAULT_SCENARIOS, systems: Optional[dict] = None, wo
     systems = systems or SYSTEMS
     data = json.loads(Path(path).read_text())
     sources = data.get("sources", {})
+    default = data.get("expect_dispute")
     jobs = [(sc, name, factory) for sc in data["scenarios"] for name, factory in systems.items()]
     with ThreadPoolExecutor(max(1, workers)) as ex:
-        results = list(ex.map(lambda j: _run_scenario(j[0], j[1], j[2], sources), jobs))
+        results = list(ex.map(lambda j: _run_scenario(j[0], j[1], j[2], sources, default), jobs))
 
     details = [d for r in results for d in r]
     totals = {name: [0, 0] for name in systems}
     by_cat: dict[str, dict[str, list[int]]] = defaultdict(lambda: {n: [0, 0] for n in systems})
     by_scenario = {name: 0 for name in systems}
+    disputes = {name: {"settle": 0, "false": 0, "asked": 0, "warranted": 0, "needed": 0}
+                for name in systems}
+    false_disputes = []
     for r in results:
         name = r[0]["system"] if r else None
         if not r:
             continue
         by_scenario[name] += all(d["ok"] for d in r)
+        first, c = r[0], disputes[name]
+        if first["expect_dispute"] is not None:
+            c["asked"] += first["asked"]
+            if first["expect_dispute"]:
+                c["needed"] += 1
+                c["warranted"] += first["asked"]
+            else:
+                c["settle"] += 1
+                c["false"] += first["asked"]
+                if first["asked"]:
+                    false_disputes.append({k: first[k] for k in ("scenario", "name", "system")})
         for d in r:
             totals[name][0] += d["ok"]
             totals[name][1] += 1
@@ -216,8 +249,35 @@ def run(path: Path | str = DEFAULT_SCENARIOS, systems: Optional[dict] = None, wo
                    for k, v in totals.items()},
         "scenarios_fully_correct": by_scenario,
         "by_category": {c: {k: {"correct": v[0], "total": v[1]} for k, v in d.items()} for c, d in by_cat.items()},
+        "disputes": _dispute_stats(disputes) if any(c["settle"] + c["needed"] for c in disputes.values())
+        else None,
+        "false_disputes": false_disputes,
         "details": details,
     }
+
+
+def _rate(num: int, den: int) -> Optional[float]:
+    return round(num / den, 3) if den else None
+
+
+def _dispute_stats(counts: dict) -> dict:
+    return {name: {"should_settle": c["settle"], "false_disputes": c["false"],
+                   "false_dispute_rate": _rate(c["false"], c["settle"]),
+                   "questions_asked": c["asked"], "warranted": c["warranted"],
+                   "precision": _rate(c["warranted"], c["asked"]),
+                   "should_ask": c["needed"], "recall": _rate(c["warranted"], c["needed"])}
+            for name, c in counts.items()}
+
+
+def _dispute_rows(res: dict) -> list[tuple[str, dict]]:
+    """Rows for the dispute measures, as (label, cell per system), if the scenarios are labelled."""
+    d = res.get("disputes")
+    if not d:
+        return []
+    pct = lambda num, den: f"{num}/{den} ({num / den * 100:.1f}%)" if den else "n/a"
+    return [("False dispute rate", {n: pct(v["false_disputes"], v["should_settle"]) for n, v in d.items()}),
+            ("Dispute precision", {n: pct(v["warranted"], v["questions_asked"]) for n, v in d.items()}),
+            ("Disputes when needed", {n: pct(v["warranted"], v["should_ask"]) for n, v in d.items()})]
 
 
 def judge_comparison(paths: dict[str, Path], judge_factory: Callable[[], object], runs: int = 3,
@@ -324,6 +384,8 @@ def format_table(res: dict) -> str:
         f"{res['totals'][n]['accuracy'] * 100:.1f}%".rjust(20) for n in names))
     lines.append("Scenarios all-correct".ljust(w) + "".join(
         f"{res['scenarios_fully_correct'][n]}/{res['n_scenarios']}".rjust(20) for n in names))
+    for label, cells in _dispute_rows(res):
+        lines.append(label.ljust(w) + "".join(cells[n].rjust(20) for n in names))
     return "\n".join(lines)
 
 
@@ -338,8 +400,17 @@ def format_markdown(res: dict) -> str:
         f"**{res['totals'][n]['accuracy'] * 100:.1f}%**" for n in names) + " |")
     out.append("| Scenarios all-correct | " + " | ".join(
         f"{res['scenarios_fully_correct'][n]}/{res['n_scenarios']}" for n in names) + " |")
+    for label, cells in _dispute_rows(res):
+        out.append(f"| {label} | " + " | ".join(cells[n] for n in names) + " |")
+    if res.get("disputes"):
+        out.append("\nThe false dispute rate is the share of scenarios a system should have settled on "
+                   "its own in which it asked the person instead. Dispute precision is the share of the "
+                   "questions it asked that were warranted, and the last row how many of the warranted "
+                   "questions it asked.")
     out.append("\n## Failures\n")
     for d in res["details"]:
         if not d["ok"]:
             out.append(f"- **{d['system']}** {d['scenario']} ({d['name']}), {d['type']} query: {d['why']}")
+    for d in res.get("false_disputes", []):
+        out.append(f"- **{d['system']}** {d['scenario']} ({d['name']}): asked a question it should have settled")
     return "\n".join(out) + "\n"
