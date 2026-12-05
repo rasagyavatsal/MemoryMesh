@@ -32,24 +32,26 @@ header h1{font-size:17px;margin:0;letter-spacing:-.02em}
 .replay .when{min-width:240px;font-size:12.5px}.replay .when b{font-family:var(--mono)}
 .replay .track{flex:1;min-width:220px}
 .replay input[type=range]{width:100%;accent-color:var(--accent)}
-main{display:grid;grid-template-columns:330px minmax(0,1fr) 360px;gap:12px;padding:12px 16px;height:calc(100vh - 108px);min-height:600px}
+main{display:grid;grid-template-columns:320px minmax(0,1fr) 360px;gap:12px;padding:12px 16px;height:calc(100vh - 108px);min-height:600px}
 .col{display:flex;flex-direction:column;gap:12px;min-height:0}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
-.panel-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 6px;border-bottom:1px solid var(--border)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 6px;border-bottom:1px solid var(--border)}
 .panel h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0}
 .scroll{overflow:auto;min-height:0}.pad{padding:10px 12px}
 input[type=text],input[type=number],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font-size:12.5px}
-textarea{resize:vertical;min-height:54px}
-.row{display:flex;gap:6px;margin-top:6px}.row>*{flex:1}
+textarea{resize:vertical;min-height:76px}
+.row{display:flex;gap:6px;margin-top:8px}.row>*{flex:1}
 .tabs{display:flex;gap:4px}.tab{border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--muted)}
 .tab.on{background:var(--panel2);color:var(--text);font-weight:600}
-#graph{flex:1;min-height:220px}
+#graph{flex:1;min-height:240px}
 .legend{display:flex;flex-wrap:wrap;gap:10px;padding:7px 12px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
 .legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
 .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.03em}
 .s-active{background:var(--active)}.s-historical{background:var(--historical)}.s-disputed{background:var(--disputed)}.s-rejected{background:var(--rejected)}.s-stale{background:var(--stale)}.s-none,.s-context_dependent{background:var(--muted)}
 .a-add,.a-coexist{background:#4c6ef5}.a-reinforce,.a-resolve{background:var(--active)}.a-replace,.a-modify,.a-correct{background:#0c8599}.a-historical{background:var(--historical)}.a-reject,.a-retract,.a-purge{background:var(--rejected)}.a-dispute{background:var(--disputed)}.a-stale{background:var(--stale)}
-.card{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:7px 0;background:var(--panel2)}
+.card{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:7px 0;background:var(--panel2);transition:border-color .15s}
+.card.selectable{cursor:pointer}.card.selectable:hover{border-color:var(--accent)}
+.card.active-sess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .card .val{font-size:16px;font-weight:700;font-family:var(--mono);margin:2px 0;word-break:break-word}
 .muted{color:var(--muted);font-size:12px}.mono{font-family:var(--mono)}
 .qcard{border-left:3px solid var(--disputed);background:var(--panel2);padding:8px 10px;border-radius:0 7px 7px 0;margin:7px 0}
@@ -63,8 +65,18 @@ th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);vert
 th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
 tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
 .empty{color:var(--muted);padding:16px 8px;text-align:center;font-size:12.5px}
-.toast{font-size:12px;margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--panel2);border-left:3px solid var(--accent);display:none}
-.toast.err{border-left-color:var(--rejected)}
+.sess-banner{display:none;align-items:center;gap:6px;font-size:11.5px;padding:2px 8px;border-radius:999px;background:rgba(59,91,219,.16);color:var(--accent)}
+.sess-banner button{border:none;background:none;cursor:pointer;color:inherit;font-weight:700;padding:0 2px}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+.modal-backdrop.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:100%;max-width:500px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+.modal-head h3{margin:0;font-size:14px}
+.modal-body{padding:14px 16px}
+details.adv{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+details.adv summary{cursor:pointer;font-size:12px;color:var(--muted);user-select:none}
+.toast-float{position:fixed;right:18px;bottom:18px;z-index:50;max-width:420px;padding:9px 13px;border-radius:8px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.22);font-size:12.5px;display:none}
+.toast-float.err{border-left-color:var(--rejected)}
 @media(max-width:1120px){main{grid-template-columns:1fr;height:auto}#graph{height:420px}}
 </style>
 </head>
@@ -75,6 +87,7 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
   <span class="muted" id="db-label"></span>
   <span class="spacer"></span>
   <div class="chips" id="status-chips"></div>
+  <button class="btn primary small" id="btn-open-add" style="display:none">+ Add Claim</button>
   <button class="btn small" id="btn-sync" style="display:none" title="Extract unsynced ~/.claude sessions">Sync ~/.claude</button>
   <button class="btn small" id="btn-demo" style="display:none" title="Load SNH '26 conflict & bitemporal demo">Load SNH Demo</button>
 </header>
@@ -88,55 +101,7 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
 
 <main>
   <div class="col">
-    <div class="panel" id="ingest-panel" style="display:none">
-      <div class="panel-head">
-        <h2>Ingest Claim</h2>
-        <div class="tabs">
-          <button class="tab on" data-imode="note">Curator Note</button>
-          <button class="tab" data-imode="op">Direct Op</button>
-        </div>
-      </div>
-      <div class="pad">
-        <div id="ingest-note-box">
-          <textarea id="note-text" placeholder="e.g. Server A migrated to Python 3.12 on 2026-07-01"></textarea>
-          <div class="row">
-            <input type="text" id="note-proj" placeholder="project (optional)">
-            <input type="text" id="note-src" value="user" placeholder="source">
-            <button class="btn primary small" id="btn-curate" style="flex:0 0 auto">Curate</button>
-          </div>
-        </div>
-        <div id="ingest-op-box" style="display:none">
-          <div class="row">
-            <select id="op-action">
-              <option value="add">add</option><option value="replace">replace</option><option value="coexist">coexist</option>
-              <option value="modify">modify</option><option value="reinforce">reinforce</option><option value="correct">correct</option>
-              <option value="dispute">dispute</option><option value="reject">reject</option><option value="retract">retract</option>
-            </select>
-            <input type="text" id="op-target" placeholder="target_id (e.g. m1)">
-          </div>
-          <div class="row">
-            <input type="text" id="op-subj" placeholder="subject (server-a)">
-            <input type="text" id="op-attr" placeholder="attribute (python_version)">
-          </div>
-          <div class="row">
-            <input type="text" id="op-val" placeholder="value (3.12)">
-            <input type="text" id="op-proj" placeholder="project (infra)">
-          </div>
-          <div class="row">
-            <input type="text" id="op-src" value="terminal" placeholder="source">
-            <input type="number" id="op-conf" value="0.9" step="0.05" min="0" max="1" title="confidence">
-            <input type="text" id="op-vf" placeholder="valid_from (YYYY-MM-DD)">
-          </div>
-          <div class="row">
-            <input type="text" id="op-reason" placeholder="reason (optional)">
-            <button class="btn primary small" id="btn-apply-op" style="flex:0 0 auto">Apply</button>
-          </div>
-        </div>
-        <div class="toast" id="ingest-toast"></div>
-      </div>
-    </div>
-
-    <div class="panel" style="flex:1.15">
+    <div class="panel" style="flex:1.2">
       <div class="panel-head">
         <h2>Search &amp; Time Travel</h2>
         <div class="tabs">
@@ -150,7 +115,7 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
           <div id="search-results"></div>
         </div>
         <div id="qtab-travel" style="display:none">
-          <div class="row">
+          <div class="row" style="margin-top:0">
             <input type="text" id="tt-subj" placeholder="subject (server-a)">
             <input type="text" id="tt-attr" placeholder="attribute (python_version)">
           </div>
@@ -166,13 +131,13 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
             <input type="text" id="tt-proj" placeholder="project (optional)">
             <button class="btn primary small" id="btn-tt" style="flex:0 0 auto">Query</button>
           </div>
-          <div id="tt-presets" class="chips" style="margin-top:6px"></div>
+          <div id="tt-presets" class="chips" style="margin-top:8px"></div>
           <div id="tt-result"></div>
         </div>
       </div>
     </div>
 
-    <div class="panel" style="flex:0.85">
+    <div class="panel" style="flex:1">
       <div class="panel-head"><h2>Open Disputes</h2><span class="muted" id="q-count"></span></div>
       <div class="pad scroll" id="questions-box"></div>
     </div>
@@ -182,7 +147,10 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
     <div class="panel" style="flex:2.6">
       <div class="panel-head">
         <h2>Memory Graph <span class="muted" style="text-transform:none;font-weight:400">click any node to inspect timelines &amp; history</span></h2>
-        <button class="btn small" id="btn-fit">Fit</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="sess-banner" id="sess-banner"><span id="sess-banner-text"></span><button id="btn-clear-sess" title="Clear session highlight">×</button></span>
+          <button class="btn small" id="btn-fit">Fit</button>
+        </div>
       </div>
       <div id="graph"></div>
       <div class="legend">
@@ -214,11 +182,59 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
   </div>
 </main>
 
+<div class="modal-backdrop" id="add-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Add or test a claim">
+    <div class="modal-head">
+      <h3>Add / Test Claim</h3>
+      <button class="btn small" id="btn-close-add">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="muted" style="margin-bottom:6px">Write a plain-English update and let the Curator reconcile it against your memory graph.</div>
+      <textarea id="note-text" placeholder="e.g. Server A migrated to Python 3.13 on 2026-09-01"></textarea>
+      <div class="row">
+        <input type="text" id="note-proj" placeholder="project (optional)">
+        <input type="text" id="note-src" value="user" placeholder="source">
+        <button class="btn primary small" id="btn-curate" style="flex:0 0 auto">Curate</button>
+      </div>
+      <details class="adv" id="adv-op">
+        <summary>Advanced: apply a direct graph op (works offline without Claude CLI)</summary>
+        <div class="row">
+          <select id="op-action">
+            <option value="add">add</option><option value="replace">replace</option><option value="coexist">coexist</option>
+            <option value="modify">modify</option><option value="reinforce">reinforce</option><option value="correct">correct</option>
+            <option value="dispute">dispute</option><option value="reject">reject</option><option value="retract">retract</option>
+          </select>
+          <input type="text" id="op-target" placeholder="target_id (e.g. m1)">
+        </div>
+        <div class="row">
+          <input type="text" id="op-subj" placeholder="subject (server-a)">
+          <input type="text" id="op-attr" placeholder="attribute (python_version)">
+        </div>
+        <div class="row">
+          <input type="text" id="op-val" placeholder="value (3.12)">
+          <input type="text" id="op-proj" placeholder="project (infra)">
+        </div>
+        <div class="row">
+          <input type="text" id="op-src" value="terminal" placeholder="source">
+          <input type="number" id="op-conf" value="0.9" step="0.05" min="0" max="1" title="confidence">
+          <input type="text" id="op-vf" placeholder="valid_from (YYYY-MM-DD)">
+        </div>
+        <div class="row">
+          <input type="text" id="op-reason" placeholder="reason (optional)">
+          <button class="btn primary small" id="btn-apply-op" style="flex:0 0 auto">Apply</button>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="toast-float" id="toast"></div>
+
 <script id="memorymesh-data" type="application/json">__MEMORYMESH_DATA__</script>
 <script>
 "use strict";
 let D = JSON.parse(document.getElementById("memorymesh-data").textContent);
-let cy = null, projFilter = "", selectedId = null, playTimer = null;
+let cy = null, projFilter = "", selectedId = null, selectedSessionId = null, playTimer = null, toastTimer = null;
 
 const COLORS = {active:"#2b8a3e",historical:"#748196",disputed:"#e08e00",rejected:"#d93025",stale:"#8e24aa"};
 const ECOLORS = {supersedes:"#3b5bdb",refines:"#0c8599",contradicts:"#d93025",coexists:"#9c36b5",depends_on:"#e8590c"};
@@ -227,6 +243,11 @@ const shortTs = (t) => t ? String(t).replace("T", " ").slice(0, 16) : "—";
 const held = (r, at) => at == null ? !r.retired_at : r.recorded_at <= at && (!r.retired_at || r.retired_at > at);
 const contains = (r, w) => (!r.valid_from || r.valid_from <= w) && (!r.valid_to || w < r.valid_to);
 const normDate = (s) => { const t = (s || "").trim(); return t.length === 10 ? t + "T00:00:00" : t; };
+
+function rowInSession(r, sid) {
+  if (!sid) return false;
+  return r.session_id === sid || (r.sources || []).some((s) => s.session_id === sid);
+}
 
 function currentAt() {
   const sl = document.getElementById("slider");
@@ -239,10 +260,12 @@ function activeRows(at) {
 }
 
 function toast(msg, isErr = false) {
-  const el = document.getElementById("ingest-toast");
+  const el = document.getElementById("toast");
   el.textContent = msg;
-  el.className = "toast" + (isErr ? " err" : "");
+  el.className = "toast-float" + (isErr ? " err" : "");
   el.style.display = "block";
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = "none"; }, 4500);
 }
 
 function renderHeader() {
@@ -250,9 +273,9 @@ function renderHeader() {
   badge.textContent = D.live ? "LIVE" : "SNAPSHOT";
   badge.className = "badge" + (D.live ? " live" : "");
   document.getElementById("db-label").textContent = D.db || "";
-  document.getElementById("ingest-panel").style.display = D.live ? "" : "none";
+  document.getElementById("btn-open-add").style.display = D.live ? "" : "none";
   document.getElementById("btn-sync").style.display = D.live ? "" : "none";
-  document.getElementById("btn-demo").style.display = D.live ? "" : "none";
+  document.getElementById("btn-demo").style.display = (D.live && !D.rows.length) ? "" : "none";
 
   const sl = document.getElementById("slider");
   const prevMax = Number(sl.max);
@@ -296,6 +319,15 @@ function renderGraph(at) {
   const subjects = new Set();
   const elements = [];
 
+  const banner = document.getElementById("sess-banner");
+  if (selectedSessionId) {
+    const sess = D.sessions.find((s) => s.session_id === selectedSessionId);
+    document.getElementById("sess-banner-text").textContent = `Session: ${sess ? (sess.title || sess.session_id) : selectedSessionId}`;
+    banner.style.display = "inline-flex";
+  } else {
+    banner.style.display = "none";
+  }
+
   for (const r of rows) {
     counts[r.status] = (counts[r.status] || 0) + 1;
     const sk = r.project ? `${r.project}/${r.subject}` : r.subject;
@@ -304,10 +336,12 @@ function renderGraph(at) {
       elements.push({data: {id: "s:" + sk, label: r.project ? `${r.subject} (${r.project})` : r.subject, kind: "subject"}});
     }
     const lbl = `${r.attribute}${r.context ? "@" + r.context : ""}: ${r.value}`;
+    const inSess = selectedSessionId ? rowInSession(r, selectedSessionId) : false;
+    const dim = selectedSessionId ? (inSess ? 0 : 1) : ((r.status === "historical" || r.status === "rejected") ? 1 : 0);
     elements.push({data: {
       id: r.memory_id, parent: "s:" + sk, label: lbl.length > 36 ? lbl.slice(0, 35) + "…" : lbl,
       status: r.status, color: COLORS[r.status] || "#748196",
-      faded: (r.status === "historical" || r.status === "rejected") ? 1 : 0,
+      faded: dim, sessHit: inSess ? 1 : 0,
     }});
   }
   for (const e of D.edges) {
@@ -343,7 +377,8 @@ function renderGraph(at) {
         "text-valign": "center", "text-halign": "center", "width": "label", "height": "label", "padding": "7px",
         "shape": "round-rectangle", "text-max-width": 160, "text-wrap": "ellipsis",
       }},
-      {selector: "node[faded=1]", style: {"opacity": 0.45}},
+      {selector: "node[faded=1]", style: {"opacity": 0.25}},
+      {selector: "node[sessHit=1]", style: {"border-width": 3, "border-color": "#748ffc", "opacity": 1}},
       {selector: "node:selected", style: {"border-width": 3, "border-color": "#3b5bdb"}},
       {selector: "edge", style: {
         "width": 1.8, "line-color": "data(color)", "target-arrow-color": "data(color)",
@@ -407,7 +442,8 @@ function renderLogAndSessions(at) {
   } else {
     sbox.innerHTML = D.sessions.map((s) => {
       const tasks = (s.open_tasks || []).length ? `<div class="muted" style="margin-top:4px"><b>Next:</b> ${esc(s.open_tasks.join(" · "))}</div>` : "";
-      return `<div class="card">
+      const active = selectedSessionId === s.session_id ? " active-sess" : "";
+      return `<div class="card selectable${active}" data-sid="${esc(s.session_id)}" title="Click to highlight facts from this session in the graph">
         <div style="display:flex;justify-content:space-between;gap:8px">
           <b>${esc(s.title || s.session_id)}</b>
           <span class="muted mono">${esc(s.project || "global")} · ${s.facts_count || 0} facts</span>
@@ -417,6 +453,12 @@ function renderLogAndSessions(at) {
         ${tasks}
       </div>`;
     }).join("");
+    sbox.querySelectorAll("[data-sid]").forEach((el) => el.onclick = () => {
+      const sid = el.dataset.sid;
+      selectedSessionId = selectedSessionId === sid ? null : sid;
+      renderGraph(currentAt());
+      renderLogAndSessions(currentAt());
+    });
   }
 }
 
@@ -488,7 +530,7 @@ function runSearch() {
   }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
   if (!scored.length) { box.innerHTML = '<div class="empty">No matching live facts.</div>'; return; }
   box.innerHTML = scored.map(({r}) => `
-    <div class="card clickable" data-pick="${esc(r.memory_id)}" style="cursor:pointer">
+    <div class="card selectable" data-pick="${esc(r.memory_id)}">
       <div class="muted">${esc(r.project || "global")} · ${esc(r.subject)}.${esc(r.attribute)}${r.context ? "@" + esc(r.context) : ""}</div>
       <div class="val">${esc(r.value)}</div>
       <span class="pill s-${esc(r.status)}">${esc(r.status)}</span>
@@ -556,6 +598,17 @@ function renderAll() {
   if (selectedId) selectMemory(selectedId);
 }
 
+// Modal controls
+const addModal = document.getElementById("add-modal");
+const closeModal = () => addModal.classList.remove("open");
+document.getElementById("btn-open-add").onclick = () => { addModal.classList.add("open"); document.getElementById("note-text").focus(); };
+document.getElementById("btn-close-add").onclick = closeModal;
+addModal.onclick = (e) => { if (e.target === addModal) closeModal(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+// Clear session highlight
+document.getElementById("btn-clear-sess").onclick = () => { selectedSessionId = null; renderGraph(currentAt()); renderLogAndSessions(currentAt()); };
+
 // Wire controls
 document.getElementById("slider").oninput = () => {
   const at = currentAt();
@@ -578,11 +631,6 @@ document.getElementById("btn-play").onclick = () => {
 document.getElementById("search-input").oninput = runSearch;
 document.getElementById("btn-tt").onclick = runTimeTravel;
 
-document.querySelectorAll("[data-imode]").forEach((b) => b.onclick = () => {
-  document.querySelectorAll("[data-imode]").forEach((x) => x.classList.toggle("on", x === b));
-  document.getElementById("ingest-note-box").style.display = b.dataset.imode === "note" ? "" : "none";
-  document.getElementById("ingest-op-box").style.display = b.dataset.imode === "op" ? "" : "none";
-});
 document.querySelectorAll("[data-qtab]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("[data-qtab]").forEach((x) => x.classList.toggle("on", x === b));
   document.getElementById("qtab-search").style.display = b.dataset.qtab === "search" ? "" : "none";
@@ -605,6 +653,7 @@ document.getElementById("btn-curate").onclick = async () => {
   const data = await resp.json();
   if (!resp.ok) { toast(data.error || "Curate failed", true); return; }
   document.getElementById("note-text").value = "";
+  closeModal();
   const count = (data.results || []).length;
   toast(count ? `Applied ${count} memory update(s): ${data.results.map((r) => r.action.toUpperCase()).join(", ")}` : "No lasting facts extracted.");
   await refreshFromServer();
@@ -626,6 +675,7 @@ document.getElementById("btn-apply-op").onclick = async () => {
   const resp = await fetch("/api/ingest", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({op})});
   const data = await resp.json();
   if (!resp.ok) { toast(data.error || "Failed", true); return; }
+  closeModal();
   toast(`${data.action.toUpperCase()} ${data.memory_id || ""}: ${data.reason}`);
   await refreshFromServer();
   if (data.memory_id) selectMemory(data.memory_id);
