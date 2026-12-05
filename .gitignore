@@ -11,5 +11,6 @@ memorymesh.db*
 CLAUDE.md
 .DS_Store
 .memorymesh-dev/
-memorymesh.egg-info/
 *.egg-info/
+build/
+dist/
