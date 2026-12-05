@@ -1,0 +1,35 @@
+{
+  "name": "memorymesh",
+  "version": "0.19.0",
+  "description": "Personal, conflict-aware bitemporal long-term memory across all your projects.",
+  "author": {
+    "name": "Rasagya Vatsal"
+  },
+  "homepage": "https://github.com/rasagyavatsal/MemoryMesh",
+  "repository": "https://github.com/rasagyavatsal/MemoryMesh",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "bitemporal",
+    "knowledge-graph",
+    "mcp",
+    "hooks",
+    "long-term-memory"
+  ],
+  "mcpServers": {
+    "memorymesh": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--no-dev",
+        "--quiet",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "python",
+        "-m",
+        "memorymesh",
+        "mcp"
+      ]
+    }
+  }
+}

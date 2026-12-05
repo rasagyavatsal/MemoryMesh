@@ -1,0 +1,50 @@
+{
+  "description": "Automatic session sync, per-prompt recall, after-answer memory extraction, and tool/file watchers.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook session-start",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook prompt",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook after-answer",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-dev --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" python -m memorymesh hook tool-output",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
