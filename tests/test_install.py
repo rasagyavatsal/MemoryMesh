@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import shutil
 import stat
 import sys
 import textwrap
@@ -89,6 +90,8 @@ def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
         {"hooks": [{"type": "command", "command": "say done"}]}]
     skill = (home / ".claude" / "skills" / "remember" / "SKILL.md").read_text()
     assert "name: remember" in skill and "$ARGUMENTS" in skill and "derived_from" in skill
+    digest = (home / ".claude" / "skills" / "memorymesh" / "SKILL.md").read_text()
+    assert "name: memorymesh" in digest and "session_digest" in digest and "$ARGUMENTS" in digest
 
 
 def test_install_twice_changes_nothing_the_second_time(home, claude):
@@ -119,6 +122,7 @@ def test_uninstall_removes_only_what_install_added(home, claude):
     assert json.loads(after[".claude/settings.json"]) == json.loads(before[".claude/settings.json"])
     assert after[".claude/CLAUDE.md"] == before[".claude/CLAUDE.md"]
     assert not (home / ".claude" / "skills" / "remember").exists()
+    assert not (home / ".claude" / "skills" / "memorymesh").exists()
     code, out = run(home, claude, remove=True)
     assert "Nothing to change." in out
 
@@ -192,17 +196,20 @@ def test_cli_install_dry_run_touches_nothing(home, claude, monkeypatch, capsys):
     assert os.path.exists(home / ".claude.json")
 
 
-def test_an_earlier_install_gets_the_new_hook(home, claude):
+def test_an_earlier_install_gets_the_new_hooks_and_skill(home, claude):
     run(home, claude)
     path = home / ".claude" / "settings.json"
     s = json.loads(path.read_text())
     del s["hooks"]["UserPromptSubmit"]  # as installed before the prompt hook existed
     del s["hooks"]["PostToolUse"]       # and before the tool-output one
     path.write_text(json.dumps(s))
+    digest = home / ".claude" / "skills" / "memorymesh"
+    shutil.rmtree(digest)               # and before the /memorymesh skill
     code, out = run(home, claude)
-    assert code == 0 and out.count("[will add]") == 2 and out.count("[already set up]") == 4
+    assert code == 0 and out.count("[will add]") == 3 and out.count("[already set up]") == 4
     hooks = json.loads(path.read_text())["hooks"]
     assert hooks["UserPromptSubmit"] and hooks["PostToolUse"] and len(hooks["SessionStart"]) == 2
+    assert (digest / "SKILL.md").exists()
 
 
 def test_a_users_own_bash_hooks_are_kept(home, claude):
