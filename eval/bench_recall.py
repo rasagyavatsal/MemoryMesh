@@ -31,14 +31,31 @@ KINDS = ["laptop", "api", "worker", "cache", "queue", "gateway", "billing", "sea
 QUERIES = ["api-42 python", "gateway port", "who owns ledger-31", "cache-7 region", "zebra"]
 
 
-def facts(n: int):
-    start = datetime(2026, 7, 1)
+START = datetime(2026, 7, 1)
+
+
+def slot(s: int) -> tuple[str, str]:
+    """The subject and attribute of the ``s``-th fact: eight attributes per subject."""
+    j = s // len(ATTRIBUTES)
+    return f"{KINDS[j % len(KINDS)]}-{j // len(KINDS)}", ATTRIBUTES[s % len(ATTRIBUTES)]
+
+
+def facts(n: int, versions: int = 1):
+    """``n`` observations, one a minute from ``START``.
+
+    With ``versions`` above 1 they cover ``n // versions`` facts, and each later
+    round says every fact's value changed, so the memory keeps a history to replay.
+    """
+    slots = max(1, n // versions)
     for i in range(n):
-        j = i // len(ATTRIBUTES)
-        yield {"subject": f"{KINDS[j % len(KINDS)]}-{j // len(KINDS)}",
-               "attribute": ATTRIBUTES[i % len(ATTRIBUTES)],
-               "value": f"value {i % 97}", "source": "cmdb",
-               "learned_at": (start + timedelta(minutes=i)).isoformat()}
+        s, v = i % slots, i // slots
+        subject, attribute = slot(s)
+        at = (START + timedelta(minutes=i)).isoformat()
+        f = {"subject": subject, "attribute": attribute, "value": f"value {(s + v) % 97}",
+             "source": "cmdb", "learned_at": at}
+        if v:
+            f.update(kind="change", valid_from=at)
+        yield f
 
 
 def time_recall(m: MemoryMesh, rounds: int = 20) -> float:
