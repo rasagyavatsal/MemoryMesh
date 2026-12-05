@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -99,11 +99,11 @@ DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempote
 
 Subject = Annotated[str, Field(description="Thing the fact is about, e.g. 'laptop', 'shop-db'.")]
 Attribute = Annotated[str, Field(description="Property name in snake_case, e.g. 'python_version'.")]
-Context = Annotated[Optional[str], Field(
+Context = Annotated[str | None, Field(
     description="Scope such as 'prod' or 'staging'. Omit for the global value.")]
 
 
-Project = Annotated[Optional[str], Field(
+Project = Annotated[str | None, Field(
     description="Project to look in, e.g. 'client-api'. Omit for the current project; global "
                 "facts are always included after it.")]
 
@@ -112,7 +112,7 @@ class Dependency(BaseModel):
     subject: str
     attribute: str
     context: str = ""
-    project: Optional[str] = Field(
+    project: str | None = Field(
         None, description="Project of the fact depended on; omit to use this fact's project "
                           "if it has that fact, else the global one. '' means global.")
 
@@ -134,18 +134,18 @@ def _call(fn, *args, **kwargs):
         raise ToolError(str(e).strip("'\"")) from e
 
 
-def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = None,
-                 graph: Optional[Path] = None) -> MCPServer:
+def build_server(memory: MemoryMesh, project: str = "", folder: str | None = None,
+                 graph: Path | None = None) -> MCPServer:
     """Tools over ``memory``. ``project`` is the project the agent works in ('' for none);
     ``folder`` is where it works, which relative ``from_file`` paths start from; ``graph``
     is where ``session_digest`` writes the memory's web page (none if not given)."""
     server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=INSTRUCTIONS,
                        version="0.1.0")
 
-    def here(p: Optional[str]) -> str:
+    def here(p: str | None) -> str:
         return project if p is None else p
 
-    def where(scope: str, p: Optional[str]) -> str:
+    def where(scope: str, p: str | None) -> str:
         return "" if scope == "global" else here(p)
 
     # ---------------------------------------------------------------- writes
@@ -159,9 +159,9 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
                         "Trust is per source.")] = "user",
         context: Annotated[str, Field(
             description="Scope such as 'prod' or 'staging'; empty for a global fact.")] = "",
-        valid_from: Annotated[Optional[str], Field(
+        valid_from: Annotated[str | None, Field(
             description="ISO date the fact became true, only if the source says so.")] = None,
-        valid_to: Annotated[Optional[str], Field(
+        valid_to: Annotated[str | None, Field(
             description="ISO date the fact stopped being true, if known.")] = None,
         certainty: Annotated[float, Field(
             ge=0.0, le=1.0, description="1.0 for plain statements, lower for hedged ones.")] = 1.0,
@@ -192,14 +192,14 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
             description="The file the value was read from, e.g. 'docker-compose.yml' (relative "
                         "to the project folder, or absolute). The memory keeps a hash of it and "
                         "marks the fact stale when the file changes.")] = "",
-        learned_at: Annotated[Optional[str], Field(
+        learned_at: Annotated[str | None, Field(
             description="When the memory was told; defaults to now. Only set it when "
                         "replaying older notes, in time order.")] = None,
         scope: Annotated[Literal["project", "global"], Field(
             description="'project' for a fact about the project being worked on; 'global' for "
                         "a fact about the user, their machines or their preferences, which "
                         "every project should see.")] = "project",
-        project: Annotated[Optional[str], Field(
+        project: Annotated[str | None, Field(
             description="With scope 'project': the project, if not the current one.")] = None,
     ) -> dict[str, Any]:
         """Store a fact. The memory decides whether it adds, reinforces, replaces, refines,
@@ -245,13 +245,13 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         subject: Subject,
         attribute: Attribute,
         source: Annotated[str, Field(description="The source withdrawing its claim.")],
-        value: Annotated[Optional[str], Field(
+        value: Annotated[str | None, Field(
             description="The value being withdrawn; omit to withdraw every value "
                         "from this source.")] = None,
         context: Annotated[str, Field(description="Context of the claim, e.g. 'staging'; "
                                                   "empty if none.")] = "",
         scope: Literal["project", "global"] = "project",
-        project: Annotated[Optional[str], Field(
+        project: Annotated[str | None, Field(
             description="With scope 'project': the project, if not the current one.")] = None,
     ) -> dict[str, Any]:
         """Withdraw a claim a source made earlier ("ignore what I said about X")."""
@@ -263,9 +263,9 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     def purge(
         subject: Subject,
         attribute: Attribute,
-        value: Annotated[Optional[str], Field(
+        value: Annotated[str | None, Field(
             description="Purge only this value; omit to purge every value the fact held.")] = None,
-        context: Annotated[Optional[str], Field(
+        context: Annotated[str | None, Field(
             description="Purge only values in this context, e.g. 'prod'.")] = None,
         project: Project = None,
     ) -> dict[str, Any]:
@@ -317,7 +317,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     @server.tool(annotations=WRITE)
     def set_freshness(
         attribute: Attribute,
-        days: Annotated[Optional[float], Field(
+        days: Annotated[float | None, Field(
             gt=0, description="Days a value may go unconfirmed before a contradiction may be a "
                               "change rather than a mistake. Omit to return to the default.")] = None,
     ) -> dict[str, Any]:
@@ -345,7 +345,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
     def recall(
         query: Annotated[str, Field(description="Keywords or a question, e.g. 'laptop python'.")],
         context: Context = None,
-        at: Annotated[Optional[str], Field(
+        at: Annotated[str | None, Field(
             description="Answer as the memory would have at this past moment.")] = None,
         limit: Annotated[int, Field(ge=1, le=50)] = 5,
         project: Project = None,
@@ -383,7 +383,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
         attribute: Attribute,
         at: Annotated[str, Field(description="The past moment to replay, as an ISO date.")],
         context: Context = None,
-        valid_at: Annotated[Optional[str], Field(
+        valid_at: Annotated[str | None, Field(
             description="Optional: ask what the memory, at `at`, thought was true on this "
                         "date.")] = None,
         project: Project = None,
@@ -507,7 +507,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: Optional[str] = 
 
     @server.tool(annotations=READ_ONLY)
     def list_sources(
-        source: Annotated[Optional[str], Field(
+        source: Annotated[str | None, Field(
             description="Name one source to also get its `history`: every change to its "
                         "trust, with the trust before and after and why.")] = None,
     ) -> dict[str, Any]:

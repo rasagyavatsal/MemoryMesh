@@ -29,7 +29,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 from .demo import is_demo
 from .memory import MemoryMesh
@@ -56,7 +55,7 @@ SOURCE_FIELDS = ("source", "trust", "certainty", "learned_at", "origin", "quote"
 CLAIM_FIELDS = ("op", "project", "subject", "attribute", "context", "value", "resolve_question")
 
 
-def _lean(d: dict, fields, same: Optional[dict] = None) -> dict:
+def _lean(d: dict, fields, same: dict | None = None) -> dict:
     """``fields`` of ``d`` that are not empty, nor equal to the field ``same`` names."""
     same = same or {}
     return {k: d[k] for k in fields
@@ -86,7 +85,7 @@ def _log(memory: MemoryMesh) -> list[dict]:
     return out
 
 
-def build(memory: MemoryMesh, db_label: str, with_eval: Optional[bool] = None) -> dict:
+def build(memory: MemoryMesh, db_label: str, with_eval: bool | None = None) -> dict:
     """Everything the page shows, as one JSON-ready dict."""
     demo = is_demo(memory)
     facts = _facts(memory)

@@ -2,8 +2,7 @@
 
 from memorymesh.engine import EngineConfig, combined_confidence, decide, noisy_or
 from memorymesh.models import Action, Belief, Observation, Status
-from memorymesh.normalize import (normalize_attribute, normalize_subject, normalize_value,
-                                  refines)
+from memorymesh.normalize import normalize_attribute, normalize_subject, normalize_value, refines
 
 
 def belief(value, status=Status.CURRENT, conf=0.9, context="", valid_from="2026-06-01T00:00:00",

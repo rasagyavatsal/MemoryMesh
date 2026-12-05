@@ -18,8 +18,8 @@ import json
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 Runner = Callable[[list[str], str], str]
 
@@ -48,8 +48,8 @@ def _run(args: list[str], prompt: str, timeout: float = 900) -> str:
     return done.stdout
 
 
-def ask(system: str, prompt: str, schema: dict, model: Optional[str] = None,
-        effort: Optional[str] = None, runner: Optional[Runner] = None) -> Answer:
+def ask(system: str, prompt: str, schema: dict, model: str | None = None,
+        effort: str | None = None, runner: Runner | None = None) -> Answer:
     """One question to the signed-in Claude Code model; returns JSON matching ``schema``."""
     args = ["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(schema),
             "--system-prompt", system, "--tools", "", "--no-session-persistence",

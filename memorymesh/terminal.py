@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import dataclass
-from typing import Optional
 
 # Tool -> (attribute name, the arguments that make it print its version).
 # Flags are listed per tool because `-v` means verbose for some (python -v
@@ -73,7 +72,7 @@ class Fact:
         return "global" if self.where == "machine" else "project"
 
 
-def _version(text: str) -> Optional[str]:
+def _version(text: str) -> str | None:
     """The first version number in the first few lines, unless the output reads as a failure."""
     if FAILED.search(text):
         return None
@@ -84,7 +83,7 @@ def _version(text: str) -> Optional[str]:
     return None
 
 
-def _words(command: str) -> Optional[list[str]]:
+def _words(command: str) -> list[str] | None:
     """The command's words, or None for anything but one plain command (pipes, subshells, $vars)."""
     command = REDIRECT.sub("", command).strip()
     if not command or re.search(r"[|&;<>`$()\\\n]", command):
@@ -98,7 +97,7 @@ def _words(command: str) -> Optional[list[str]]:
     return words or None
 
 
-def _read_one(command: str, output: str) -> Optional[Fact]:
+def _read_one(command: str, output: str) -> Fact | None:
     words = _words(command)
     if not words:
         return None
@@ -135,7 +134,7 @@ def _read_one(command: str, output: str) -> Optional[Fact]:
     return None
 
 
-def _brew_info(args: list[str], output: str, command: str) -> Optional[Fact]:
+def _brew_info(args: list[str], output: str, command: str) -> Fact | None:
     """``brew info <formula>``: the installed version, from its "Installed Versions" line or Cellar path."""
     names = [a for a in args if not a.startswith("-")]
     if len(names) != 1 or FAILED.search(output) or re.search(r"^Not installed$", output, re.M):
@@ -153,7 +152,7 @@ def _brew_info(args: list[str], output: str, command: str) -> Optional[Fact]:
     return Fact(attribute, version, "machine", command.strip())
 
 
-def _git_config(args: list[str], output: str, command: str) -> Optional[Fact]:
+def _git_config(args: list[str], output: str, command: str) -> Fact | None:
     """``git config [--global] [--get] user.name`` or ``user.email``."""
     flags = {a for a in args if a.startswith("--")}
     keys = [a for a in args if not a.startswith("--")]

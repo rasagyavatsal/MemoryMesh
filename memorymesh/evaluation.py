@@ -56,9 +56,9 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Optional
 
 from .baselines import AppendOnlyMemory, LatestWriteWinsMemory
 from .memory import MemoryMesh
@@ -151,7 +151,7 @@ def _asked(system) -> bool:
 
 
 def _run_scenario(sc: dict, name: str, factory, sources: dict,
-                  expect_dispute: Optional[bool] = None) -> list[dict]:
+                  expect_dispute: bool | None = None) -> list[dict]:
     system = factory({**sources, **sc.get("sources", {})})
     error = None
     suggested: set[tuple[str, str, str]] = set()
@@ -201,7 +201,7 @@ def _run_scenario(sc: dict, name: str, factory, sources: dict,
     return out
 
 
-def run(path: Path | str = DEFAULT_SCENARIOS, systems: Optional[dict] = None, workers: int = 1) -> dict:
+def run(path: Path | str = DEFAULT_SCENARIOS, systems: dict | None = None, workers: int = 1) -> dict:
     """Run every scenario against every system. Scenarios are independent, so they can run in parallel."""
     systems = systems or SYSTEMS
     data = json.loads(Path(path).read_text())
@@ -256,7 +256,7 @@ def run(path: Path | str = DEFAULT_SCENARIOS, systems: Optional[dict] = None, wo
     }
 
 
-def _rate(num: int, den: int) -> Optional[float]:
+def _rate(num: int, den: int) -> float | None:
     return round(num / den, 3) if den else None
 
 
@@ -290,7 +290,7 @@ class JudgeBudgetExceeded(RuntimeError):
 
 
 def judge_comparison(paths: dict[str, Path], judge_factory: Callable[[], object], runs: int = 3,
-                     workers: int = 6, budget_usd: Optional[float] = None) -> dict:
+                     workers: int = 6, budget_usd: float | None = None) -> dict:
     """Run the rules once and the Claude judge ``runs`` times on each scenario file.
 
     ``judge_factory`` returns a fresh judge per run, so cost is counted per run.
@@ -349,7 +349,7 @@ def judge_comparison(paths: dict[str, Path], judge_factory: Callable[[], object]
 
 
 def format_judge_markdown(res: dict, title: str = "Rules vs. a Claude judge",
-                          command: Optional[str] = None) -> str:
+                          command: str | None = None) -> str:
     runs = res["runs"]
     command = command or f"python eval/run_eval.py --judge {runs}"
     lines = [f"# {title}", "",

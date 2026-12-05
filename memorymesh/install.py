@@ -29,9 +29,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
 
 from . import paths
 
@@ -179,7 +179,7 @@ class Step:
     what: str        # one line a person can read
     where: str       # the file or command it touches
     status: str      # "add", "update", "ok", "remove", "absent", "skip", "manual"
-    apply: Optional[Callable[[], None]] = None
+    apply: Callable[[], None] | None = None
     detail: str = ""
 
 
@@ -201,8 +201,8 @@ def _write_json(path: Path, data: dict) -> None:
 
 
 class Installer:
-    def __init__(self, home: Optional[Path] = None, python: Optional[str] = None,
-                 claude: Optional[str] = None, desktop: bool = False):
+    def __init__(self, home: Path | None = None, python: str | None = None,
+                 claude: str | None = None, desktop: bool = False):
         self.home = Path(home or Path.home())
         self.python = python or sys.executable
         self.claude = claude if claude is not None else (shutil.which("claude") or "")
@@ -219,7 +219,7 @@ class Installer:
     def hook_command_for(self, name: str) -> str:
         return f"{shlex.quote(self.python)} -m memorymesh hook {name}"
 
-    def _registered(self) -> Optional[dict]:
+    def _registered(self) -> dict | None:
         return (_read_json(self.claude_json).get("mcpServers") or {}).get(SERVER)
 
     def _run_claude(self, *args: str) -> None:
@@ -407,9 +407,9 @@ def _show(steps: list[Step], out) -> None:
             print(f"      {s.detail}", file=out)
 
 
-def run(remove: bool, yes: bool, dry_run: bool, desktop: bool = False, home: Optional[Path] = None,
-        claude: Optional[str] = None, out=None, ask: Callable[[str], str] = input,
-        python: Optional[str] = None) -> int:
+def run(remove: bool, yes: bool, dry_run: bool, desktop: bool = False, home: Path | None = None,
+        claude: str | None = None, out=None, ask: Callable[[str], str] = input,
+        python: str | None = None) -> int:
     out = out or sys.stdout
     inst = Installer(home=home, python=python, claude=claude, desktop=desktop)
     if not remove and throwaway_python(inst.python):

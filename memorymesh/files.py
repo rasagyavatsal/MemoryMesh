@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 
-def resolve(path: str, base: Optional[str] = None) -> str:
+def resolve(path: str, base: str | None = None) -> str:
     """The absolute path of ``path``; a relative one is taken from ``base`` (default: here)."""
     p = Path(path).expanduser()
     if not p.is_absolute():
@@ -28,7 +28,7 @@ def resolve(path: str, base: Optional[str] = None) -> str:
     return str(p.resolve())
 
 
-def fingerprint(path: str) -> Optional[str]:
+def fingerprint(path: str) -> str | None:
     """SHA-256 of the file's bytes, or None when it can't be read (gone, a folder, no access)."""
     h = hashlib.sha256()
     try:
@@ -40,7 +40,7 @@ def fingerprint(path: str) -> Optional[str]:
     return h.hexdigest()
 
 
-def latest_reads(sources: Iterable[dict]) -> dict[str, Optional[str]]:
+def latest_reads(sources: Iterable[dict]) -> dict[str, str | None]:
     """For each file a belief was read from, the hash its latest read recorded."""
     reads = sorted((s for s in sources if s.get("file")), key=lambda s: s.get("learned_at") or "")
     return {s["file"]: s.get("file_sha256") for s in reads}

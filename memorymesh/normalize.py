@@ -14,10 +14,10 @@ The one exception is a value that is plainly a quantity with a unit, such as
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from decimal import Decimal
 from difflib import SequenceMatcher
 from itertools import permutations
-from typing import Iterable
 
 # Attribute synonyms -> canonical attribute name. Extend freely; the memory
 # also accepts runtime aliases (see MemoryMesh.add_alias).

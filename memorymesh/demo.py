@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
 
 from .memory import MemoryMesh
 
@@ -29,7 +28,7 @@ def can_hold_demo(memory: MemoryMesh) -> bool:
     return is_demo(memory) or not (memory.store.subjects() or memory.log(1))
 
 
-def load_demo(memory: MemoryMesh, use_claude: bool = False, path: Optional[Path] = None) -> list[dict]:
+def load_demo(memory: MemoryMesh, use_claude: bool = False, path: Path | None = None) -> list[dict]:
     """Feed every note to ``memory`` in date order. Returns one log entry per fact.
 
     With ``use_claude=True`` the facts are re-extracted from each note's text

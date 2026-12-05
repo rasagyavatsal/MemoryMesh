@@ -42,8 +42,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
 
+from bench_recall import QUERIES, START, facts, slot  # noqa: E402
+
 from memorymesh import MemoryMesh  # noqa: E402
-from bench_recall import ATTRIBUTES, QUERIES, START, facts, slot  # noqa: E402
 
 DEFAULT_SIZES = [10_000, 25_000]
 FULL_SIZES = [10_000, 25_000, 50_000, 100_000]

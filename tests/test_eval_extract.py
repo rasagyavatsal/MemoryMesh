@@ -6,7 +6,7 @@ import pytest
 
 from memorymesh import MemoryMesh
 from memorymesh.evaluation import format_markdown, format_table, run
-from memorymesh.extract import Extraction, ExtractedFact, ExtractionError, extract_facts
+from memorymesh.extract import ExtractedFact, Extraction, ExtractionError, extract_facts
 
 
 def test_the_demo_never_goes_into_a_memory_with_other_facts():
@@ -138,6 +138,7 @@ def test_extract_facts_reports_errors():
 def test_concurrent_reads_are_safe():
     # The MCP server may answer from several threads; they share one SQLite connection.
     from concurrent.futures import ThreadPoolExecutor
+
     from memorymesh.demo import load_demo
     m = MemoryMesh()
     load_demo(m)

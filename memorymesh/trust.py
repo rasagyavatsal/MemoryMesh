@@ -36,8 +36,6 @@ memory decided before.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .engine import Decision, origin_of, source_entry
 from .models import Action, Belief, Observation, Status
 
@@ -106,14 +104,14 @@ def _what(b: Belief) -> str:
 
 
 def outcomes(obs: Observation, d: Decision, before: dict[str, Belief],
-             new_id: Optional[str]) -> list[tuple[str, str, Optional[str], str]]:
+             new_id: str | None) -> list[tuple[str, str, str | None, str]]:
     """What a decision by the rules says about the sources involved.
 
     Returns (source, outcome, belief_id, why) for each source whose record it
     changes. ``before`` holds the beliefs of the slot as they were, by id, and
     ``new_id`` is the belief the decision created, if any.
     """
-    out: list[tuple[str, str, Optional[str], str]] = []
+    out: list[tuple[str, str, str | None, str]] = []
     failed = {Action.RETRACT: "retracted", Action.REPLACE: "corrected", Action.RESOLVE: "overruled"}
     for ch in d.changes:
         b = before.get(ch.belief_id)

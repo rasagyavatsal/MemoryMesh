@@ -17,16 +17,22 @@ would cost more than that many dollars at list price.
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 EVAL = ROOT / "eval"
 sys.path.insert(0, str(ROOT))
 
-from memorymesh.evaluation import (LEARNED_TRUST_SYSTEMS, JudgeBudgetExceeded,  # noqa: E402
-                                   format_judge_markdown, format_markdown, format_table,
-                                   judge_comparison, run)
+from memorymesh.evaluation import (  # noqa: E402
+    LEARNED_TRUST_SYSTEMS,
+    JudgeBudgetExceeded,
+    format_judge_markdown,
+    format_markdown,
+    format_table,
+    judge_comparison,
+    run,
+)
 
 # What the judge runs on, the files its results go to, and the heading they get.
 JUDGE_SETS = {
@@ -55,7 +61,7 @@ def judge_command(args: argparse.Namespace) -> str:
     return cmd
 
 
-def main(argv: Optional[list[str]] = None, judge_factory: Optional[Callable[[], object]] = None,
+def main(argv: list[str] | None = None, judge_factory: Callable[[], object] | None = None,
          out_dir: Path = EVAL) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--scenarios", default=str(EVAL / "scenarios.json"))

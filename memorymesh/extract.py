@@ -22,7 +22,7 @@ Design decisions
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -37,14 +37,14 @@ class ExtractedDependency(BaseModel):
 class ExtractedFact(BaseModel):
     subject: str
     attribute: str
-    value: Optional[str]
+    value: str | None
     context: str
-    valid_from: Optional[str]
-    valid_to: Optional[str]
+    valid_from: str | None
+    valid_to: str | None
     certainty: float
     op: Literal["assert", "retract"]
     kind: Literal["change", "correction", "unknown"]
-    derived_from: Optional[str]
+    derived_from: str | None
     multi_valued: bool
     quote: str
     depends_on: list[ExtractedDependency]
@@ -88,8 +88,8 @@ Extract only facts about the state of systems, people and processes. Skip opinio
 """
 
 
-def extract_facts(text: str, note_date: Optional[str] = None,
-                  vocabulary: Optional[dict] = None, runner: Optional[Runner] = None) -> list[dict]:
+def extract_facts(text: str, note_date: str | None = None,
+                  vocabulary: dict | None = None, runner: Runner | None = None) -> list[dict]:
     """Return a list of observation dicts (without source/learned_at) extracted from ``text``."""
     vocab = vocabulary or {}
     user = (

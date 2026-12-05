@@ -31,7 +31,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class Status(str, Enum):
@@ -84,7 +84,7 @@ class LinkKind(str, Enum):
 # ("2026-07-14T00:00:00"), so SQLite can compare them lexicographically.
 # ---------------------------------------------------------------------------
 
-def to_ts(value: Any) -> Optional[str]:
+def to_ts(value: Any) -> str | None:
     """Normalise a date/datetime/ISO string to 'YYYY-MM-DDTHH:MM:SS' (or None)."""
     if value is None or value == "":
         return None
@@ -125,7 +125,7 @@ class SlotRef:
     subject: str
     attribute: str
     context: str = ""
-    project: Optional[str] = None  # None: the dependent's project if the slot is there, else global
+    project: str | None = None  # None: the dependent's project if the slot is there, else global
 
 
 @dataclass
@@ -133,11 +133,11 @@ class Observation:
     """One incoming claim, before the conflict engine has looked at it."""
     subject: str
     attribute: str
-    value: Optional[str]
+    value: str | None
     source: str
-    learned_at: Optional[str] = None        # when the memory was told (transaction time)
-    valid_from: Optional[str] = None        # when it became true, if the source said so
-    valid_to: Optional[str] = None          # when it stopped being true, if known
+    learned_at: str | None = None        # when the memory was told (transaction time)
+    valid_from: str | None = None        # when it became true, if the source said so
+    valid_to: str | None = None          # when it stopped being true, if known
     context: str = ""                       # e.g. "staging"; "" means global
     project: str = ""                       # project the fact belongs to; "" for facts about the person
     certainty: float = 1.0                  # the source's own hedging ("I think..." -> 0.6)
@@ -158,8 +158,8 @@ class Observation:
     valid_from_explicit: bool = False       # did the source state a date, or did we assume one?
     valid_from_day_only: bool = False       # did it give only a day, with no time of day?
     file_sha256: str = ""                   # hash of ``from_file`` when it was read
-    freshness_days: Optional[float] = None  # the attribute's own freshness window, if it has one
-    observation_id: Optional[int] = None
+    freshness_days: float | None = None  # the attribute's own freshness window, if it has one
+    observation_id: int | None = None
 
     @property
     def confidence(self) -> float:
@@ -167,7 +167,7 @@ class Observation:
         return round(self.trust * self.certainty, 4)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Observation":
+    def from_dict(cls, d: dict) -> Observation:
         deps = [SlotRef(**x) if isinstance(x, dict) else x for x in d.get("depends_on", []) or []]
         return cls(
             subject=d["subject"],
@@ -204,16 +204,16 @@ class Belief:
     attribute_norm: str
     value_norm: str
     context: str
-    valid_from: Optional[str]
-    valid_to: Optional[str]
+    valid_from: str | None
+    valid_to: str | None
     recorded_at: str
-    retired_at: Optional[str]
+    retired_at: str | None
     status: Status
     confidence: float
     sources: list[dict]
     reason: str
     action: str
-    observation_id: Optional[int]
+    observation_id: int | None
 
     @property
     def project(self) -> str:
@@ -226,7 +226,7 @@ class Belief:
         return max(times) if times else self.recorded_at
 
     @classmethod
-    def from_row(cls, row) -> "Belief":
+    def from_row(cls, row) -> Belief:
         return cls(
             row_id=row["row_id"], belief_id=row["belief_id"], version=row["version"],
             subject=row["subject"], attribute=row["attribute"], value=row["value"],

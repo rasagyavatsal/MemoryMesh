@@ -7,9 +7,8 @@ import os
 import pytest
 from mcp import Client
 
-from memorymesh import MemoryMesh
+from memorymesh import MemoryMesh, sessions
 from memorymesh.mcp_server import build_server
-from memorymesh import sessions
 from memorymesh.sessions import MAX_PROMPT, digest, project_of
 
 # Built from parts so no scanner mistakes this file for a leak.

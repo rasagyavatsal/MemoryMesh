@@ -17,8 +17,6 @@ identically.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .models import to_ts
 from .normalize import normalize_attribute, normalize_subject, normalize_value
 
@@ -66,7 +64,7 @@ class LatestWriteWinsMemory:
 
     def __init__(self):
         self.kv: dict[tuple, dict] = {}
-        self.log: list[tuple[str, tuple, Optional[dict]]] = []  # for believed_at replay
+        self.log: list[tuple[str, tuple, dict | None]] = []  # for believed_at replay
 
     def ingest(self, d: dict) -> None:
         a = normalize_attribute(d["attribute"])

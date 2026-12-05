@@ -46,10 +46,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 
-from .models import (LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status,
-                     days_between)
+from .models import LIVE_STATUSES, Action, Belief, LinkKind, Observation, Status, days_between
 from .normalize import refines
 
 NEW = "__new__"  # placeholder for the belief the decision creates
@@ -70,8 +68,8 @@ def freshness_window(obs: Observation, cfg: EngineConfig) -> float:
 @dataclass
 class NewBelief:
     status: Status
-    valid_from: Optional[str]
-    valid_to: Optional[str]
+    valid_from: str | None
+    valid_to: str | None
 
 
 @dataclass
@@ -79,30 +77,30 @@ class VersionChange:
     """Write a new version of an existing belief. ``None`` fields are carried over."""
     belief_id: str
     reason: str
-    status: Optional[Status] = None
-    value: Optional[str] = None
-    value_norm: Optional[str] = None
-    valid_from: Optional[str] = None
-    valid_to: Optional[str] = None
+    status: Status | None = None
+    value: str | None = None
+    value_norm: str | None = None
+    valid_from: str | None = None
+    valid_to: str | None = None
     clear_valid_to: bool = False
     add_source: bool = False     # append this observation to the belief's sources
-    drop_source: Optional[str] = None  # remove this source's entries (it withdrew its claim)
+    drop_source: str | None = None  # remove this source's entries (it withdrew its claim)
 
 
 @dataclass
 class Decision:
     action: Action
     reason: str
-    new_belief: Optional[NewBelief] = None
+    new_belief: NewBelief | None = None
     changes: list[VersionChange] = field(default_factory=list)
     # (kind, from_belief, to_belief, reason); NEW stands for the created belief.
     links: list[tuple[LinkKind, str, str, str]] = field(default_factory=list)
-    open_question: Optional[str] = None      # text of the question to ask
-    close_question: Optional[str] = None     # resolution text, if this settles a dispute
+    open_question: str | None = None      # text of the question to ask
+    close_question: str | None = None     # resolution text, if this settles a dispute
     # (belief ids left, new text) when the open question loses options but stays open
-    restate_question: Optional[tuple[list[str], str]] = None
+    restate_question: tuple[list[str], str] | None = None
     slot_changed: bool = False               # the slot's answer changed -> cascade to dependents
-    target: Optional[str] = None             # main existing belief acted on
+    target: str | None = None             # main existing belief acted on
 
 
 def noisy_or(*confidences: float) -> float:
@@ -449,7 +447,7 @@ def _conflict(obs: Observation, top: Belief, cfg: EngineConfig) -> Decision:
         elif obs.kind == "change":
             why = f"{obs.source} says the value changed"
         elif stale:
-            why = f"existing value was stale (a dependency changed)"
+            why = "existing value was stale (a dependency changed)"
         else:
             why = (f"existing value was last confirmed {gap_days:.0f} days earlier "
                    f"(> {window:g}-day freshness window) and {obs.source} is much "

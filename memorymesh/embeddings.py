@@ -24,7 +24,8 @@ from __future__ import annotations
 import logging
 import math
 import os
-from typing import Optional, Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ class LocalEmbedder:
         return [list(map(float, v)) for v in self.model.encode(list(texts))]
 
 
-def from_env() -> Optional[Embedder]:
+def from_env() -> Embedder | None:
     """The embedder ``MEMORYMESH_EMBEDDINGS`` asks for, or None for keyword-only recall."""
     choice = os.environ.get("MEMORYMESH_EMBEDDINGS", "").strip().lower()
     model = os.environ.get("MEMORYMESH_EMBED_MODEL")

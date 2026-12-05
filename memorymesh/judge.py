@@ -27,7 +27,7 @@ is signed in to, through ``agent_model.ask``.
 from __future__ import annotations
 
 import json
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -41,16 +41,16 @@ StatusName = Literal["current", "historical", "disputed", "rejected", "stale"]
 
 class JudgeNewBelief(BaseModel):
     status: Literal["current", "historical", "disputed", "rejected"]
-    valid_from: Optional[str]
-    valid_to: Optional[str]
+    valid_from: str | None
+    valid_to: str | None
 
 
 class JudgeChange(BaseModel):
     belief_id: str
-    status: Optional[StatusName]
-    valid_to: Optional[str]
+    status: StatusName | None
+    valid_to: str | None
     clear_valid_to: bool
-    new_value: Optional[str]
+    new_value: str | None
     add_source: bool
     reason: str
 
@@ -59,9 +59,9 @@ class JudgeDecision(BaseModel):
     action: Literal["add", "reinforce", "replace", "modify", "coexist", "historical", "reject",
                     "dispute", "retract", "resolve"]
     reason: str
-    new_belief: Optional[JudgeNewBelief]
+    new_belief: JudgeNewBelief | None
     changes: list[JudgeChange]
-    open_question: Optional[str]
+    open_question: str | None
     settles_dispute: bool
 
 
@@ -231,8 +231,8 @@ def to_decision(j: JudgeDecision, obs: Observation, candidates: list[Belief]) ->
 class ClaudeJudge:
     """A drop-in for ``engine.decide`` that asks Claude. Keeps count of its calls and cost."""
 
-    def __init__(self, model: Optional[str] = None, effort: Optional[str] = None,
-                 runner: Optional[Runner] = None):
+    def __init__(self, model: str | None = None, effort: str | None = None,
+                 runner: Runner | None = None):
         self.model, self.effort, self.runner = model, effort, runner
         self.calls, self.cost_usd, self.models_used = 0, 0.0, set()
 

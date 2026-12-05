@@ -26,7 +26,6 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from typing import Optional
 
 # Prefix, then the characters that follow it, as each issuer formats its keys.
 _PREFIXED = [
@@ -105,7 +104,7 @@ def _secret_attribute(attribute: str) -> bool:
     return words[-1] in _SECRET_WORDS or "_".join(words[-2:]) in _SECRET_WORDS
 
 
-def find_secret(text: Optional[str], attribute: str = "") -> Optional[str]:
+def find_secret(text: str | None, attribute: str = "") -> str | None:
     """What kind of secret ``text`` looks like ("a GitHub token"), or None for an ordinary value.
 
     With ``attribute``, ``text`` is that attribute's value, and a single word stored
@@ -165,7 +164,7 @@ class SecretRefused(ValueError):
     """A claim was turned away because it looks like it holds a secret."""
 
 
-def check(value: Optional[str], attribute: str, quote: str = "", derived_from: str = "") -> None:
+def check(value: str | None, attribute: str, quote: str = "", derived_from: str = "") -> None:
     """Raise ``SecretRefused`` if the value or the text given with it looks like a secret.
 
     The message says what was found, shows only a masked hint of it, and says what

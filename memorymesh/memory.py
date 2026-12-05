@@ -35,18 +35,36 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from typing import Callable, Iterable, Optional, Union
+from collections.abc import Callable, Iterable
 
 from . import files, sensitive
 from . import trust as track_record
 from .embeddings import Embedder, cosine, fuse
-from .engine import (NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide,
-                     source_entry)
-from .models import (LIVE_STATUSES, ORIGINS, Action, Belief, LinkKind, Observation, Status,
-                     days_between, is_day_only, now_ts, to_ts)
-from .normalize import (normalize_attribute, normalize_context, normalize_project,
-                        normalize_subject, normalize_value, scoped, similar_attributes,
-                        similar_subjects, split_scope)
+from .engine import NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide, source_entry
+from .models import (
+    LIVE_STATUSES,
+    ORIGINS,
+    Action,
+    Belief,
+    LinkKind,
+    Observation,
+    Status,
+    days_between,
+    is_day_only,
+    now_ts,
+    to_ts,
+)
+from .normalize import (
+    normalize_attribute,
+    normalize_context,
+    normalize_project,
+    normalize_subject,
+    normalize_value,
+    scoped,
+    similar_attributes,
+    similar_subjects,
+    split_scope,
+)
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -146,9 +164,9 @@ def _locked(fn):
 
 
 class MemoryMesh:
-    def __init__(self, path: str = ":memory:", config: Optional[EngineConfig] = None,
-                 learn_trust: bool = True, embedder: Optional[Embedder] = None,
-                 decider: Optional[Callable[[Observation, list[Belief], EngineConfig], Decision]] = None):
+    def __init__(self, path: str = ":memory:", config: EngineConfig | None = None,
+                 learn_trust: bool = True, embedder: Embedder | None = None,
+                 decider: Callable[[Observation, list[Belief], EngineConfig], Decision] | None = None):
         self.store = Store(path)
         self.config = config or EngineConfig()
         # What decides each conflict: the rules in engine.py, unless the eval swaps
@@ -179,7 +197,7 @@ class MemoryMesh:
                                        row["trust"] if row else None, trust, "set by the user")
             self.store.commit()
 
-    def trust_of(self, source: str, origin: str = "", at: Optional[str] = None) -> float:
+    def trust_of(self, source: str, origin: str = "", at: str | None = None) -> float:
         """A source's trust. One seen for the first time is registered with a starting
         trust that depends on how its first claim was obtained (``STARTING_TRUST``)."""
         row = self.store.get_source(source)
@@ -196,8 +214,8 @@ class MemoryMesh:
             return value
         return row["trust"]
 
-    def _learn(self, source: str, outcome: str, belief_id: Optional[str], T: str,
-               oid: Optional[int], why: str) -> None:
+    def _learn(self, source: str, outcome: str, belief_id: str | None, T: str,
+               oid: int | None, why: str) -> None:
         """Count one outcome in a source's record and move its trust (``trust.py``)."""
         row = self.store.get_source(source)
         if row is None or not self.learn_trust:
@@ -309,7 +327,7 @@ class MemoryMesh:
             multi_valued=self.store.is_multi_valued(a), freshness_days=self.store.freshness_days(a))
 
     def set_multi_valued(self, attribute: str, multi_valued: bool = True,
-                         at: Optional[str] = None) -> dict:
+                         at: str | None = None) -> dict:
         """Mark an attribute as holding several values at once, or one value.
 
         Marking it settles what it made look like a conflict: values that were
@@ -346,7 +364,7 @@ class MemoryMesh:
         return {"attribute": a, "multi_valued": multi_valued, "settled": settled,
                 "closed_questions": closed}
 
-    def set_freshness(self, attribute: str, days: Optional[float]) -> dict:
+    def set_freshness(self, attribute: str, days: float | None) -> dict:
         """Give an attribute its own freshness window, in days; None returns it to the default.
 
         The window is how long a value may go unconfirmed before a contradiction that
@@ -368,19 +386,19 @@ class MemoryMesh:
         with self._lock:
             return {"default": self.config.freshness_days, "attributes": self.store.freshness_windows()}
 
-    def _norm_slot(self, subject: str, attribute: Optional[str],
-                   project: str = "") -> tuple[str, Optional[str]]:
+    def _norm_slot(self, subject: str, attribute: str | None,
+                   project: str = "") -> tuple[str, str | None]:
         s = scoped(normalize_subject(subject, self.store.aliases("subject")), normalize_project(project))
         a = normalize_attribute(attribute, self.store.aliases("attribute")) if attribute else None
         return s, a
 
-    def _has_slot(self, s: str, a: Optional[str]) -> bool:
+    def _has_slot(self, s: str, a: str | None) -> bool:
         if a is None:
             return bool(self.store.rows_for_subject_any(s))
         return bool(self.store.rows_for_slot_all_versions(s, a))
 
-    def _resolve(self, subject: str, attribute: Optional[str],
-                 project: Optional[str]) -> tuple[str, Optional[str], str]:
+    def _resolve(self, subject: str, attribute: str | None,
+                 project: str | None) -> tuple[str, str | None, str]:
         """Find the slot a read means: the project's own first, then the global one.
 
         Without a project, a name only known inside one project is found there;
@@ -419,7 +437,7 @@ class MemoryMesh:
         return sorted({split_scope(s)[0] for s in self.store.subjects()} - {""})
 
     # ----------------------------------------------------------------- ingest
-    def ingest(self, item: Union[dict, Observation]) -> dict:
+    def ingest(self, item: dict | Observation) -> dict:
         """Process one observation and return what the engine decided and why."""
         obs = Observation.from_dict(item) if isinstance(item, dict) else item
         with self._lock:
@@ -431,11 +449,11 @@ class MemoryMesh:
                 self.store.rollback()
                 raise
 
-    def ingest_many(self, items: Iterable[Union[dict, Observation]]) -> list[dict]:
+    def ingest_many(self, items: Iterable[dict | Observation]) -> list[dict]:
         return [self.ingest(i) for i in items]
 
-    def retract(self, subject: str, attribute: str, value: Optional[str], source: str,
-                learned_at: Optional[str] = None, context: str = "") -> dict:
+    def retract(self, subject: str, attribute: str, value: str | None, source: str,
+                learned_at: str | None = None, context: str = "") -> dict:
         return self.ingest({"subject": subject, "attribute": attribute, "value": value,
                             "source": source, "learned_at": learned_at, "context": context,
                             "op": "retract"})
@@ -587,7 +605,7 @@ class MemoryMesh:
         return attributes, found[:3]
 
     def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
-               merged: Optional[Belief] = None, at: Optional[str] = None) -> dict:
+               merged: Belief | None = None, at: str | None = None) -> dict:
         """Write a decision. Normally ``obs`` is a new observation, recorded at its learned_at.
 
         After an alias merge, ``merged`` is a stored belief restated as ``obs`` and ``at``
@@ -694,8 +712,8 @@ class MemoryMesh:
             "question_id": question,
         }
 
-    def _write_version(self, ch: VersionChange, T: str, oid: Optional[int], action: str,
-                       src: Optional[Union[dict, list[dict]]]) -> Optional[Belief]:
+    def _write_version(self, ch: VersionChange, T: str, oid: int | None, action: str,
+                       src: dict | list[dict] | None) -> Belief | None:
         """Retire the belief's active row and insert version N+1 with the changes applied."""
         old = self.store.active_row(ch.belief_id)  # always re-read: it may have changed this transaction
         if old is None:
@@ -718,7 +736,7 @@ class MemoryMesh:
             sources=sources, reason=ch.reason, action=action, observation_id=oid)
         return old
 
-    def _cascade(self, s: str, a: str, ctx: str, T: str, oid: Optional[int], cause: str,
+    def _cascade(self, s: str, a: str, ctx: str, T: str, oid: int | None, cause: str,
                  visited: set) -> list[str]:
         """Mark beliefs that depend on slot (s, a, ctx) as STALE, recursively.
 
@@ -740,7 +758,7 @@ class MemoryMesh:
                                  f"{row.subject}.{row.attribute} became stale", visited)
         return out
 
-    def check_files(self, project: Optional[str] = None) -> list[dict]:
+    def check_files(self, project: str | None = None) -> list[dict]:
         """Mark current facts stale whose file changed since they were read from it.
 
         A fact stored with ``from_file`` keeps the file's hash (``files.py``). Each
@@ -751,7 +769,7 @@ class MemoryMesh:
         """
         p = normalize_project(project) if project is not None else None
         with self._lock:
-            hashes: dict[str, Optional[str]] = {}
+            hashes: dict[str, str | None] = {}
             changed: list[tuple[Belief, str]] = []
             for r in self.store.rows_at(None):
                 if r.status != Status.CURRENT or (p is not None and r.project not in (p, "")):
@@ -794,9 +812,9 @@ class MemoryMesh:
             return out
 
     # ------------------------------------------------------------------ purge
-    def purge(self, subject: str, attribute: str, value: Optional[str] = None,
-              context: Optional[str] = None, project: Optional[str] = None,
-              dry_run: bool = False, at: Optional[str] = None) -> dict:
+    def purge(self, subject: str, attribute: str, value: str | None = None,
+              context: str | None = None, project: str | None = None,
+              dry_run: bool = False, at: str | None = None) -> dict:
         """Remove a fact's value from everywhere the memory keeps it, history included.
 
         For a value that should never have been stored, such as a password. Unlike
@@ -847,8 +865,8 @@ class MemoryMesh:
                                   "log may still hold the old value until it closes.")
             return result
 
-    def _purge_targets(self, s: str, a: str, value: Optional[str],
-                       context: Optional[str]) -> list[Belief]:
+    def _purge_targets(self, s: str, a: str, value: str | None,
+                       context: str | None) -> list[Belief]:
         """Every version of the beliefs to purge: in the slot, holding ``value`` and in
         ``context`` when given, and not purged already. A belief's versions under other
         names (before an alias moved it) are included."""
@@ -867,7 +885,7 @@ class MemoryMesh:
         return out
 
     def _purge(self, s: str, a: str, versions: list[Belief], ids: list[str],
-               at: Optional[str]) -> dict:
+               at: str | None) -> dict:
         T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
         purged = set(ids)
         values = {v.value for v in versions} - {PURGED}
@@ -935,7 +953,7 @@ class MemoryMesh:
 
     # -------------------------------------------------------------- disputes
     @_locked
-    def questions(self, status: Optional[str] = None, project: Optional[str] = None) -> list[dict]:
+    def questions(self, status: str | None = None, project: str | None = None) -> list[dict]:
         """Questions, each with its options. With a project: that project's first, then
         global ones; other projects' questions are left out."""
         out = self.store.list_questions(status)
@@ -948,7 +966,7 @@ class MemoryMesh:
         return out
 
     @_locked
-    def attention(self, project: Optional[str] = None) -> dict:
+    def attention(self, project: str | None = None) -> dict:
         """What needs a person before the memory can be relied on: open questions and
         stale facts, for one project (and global facts) or everywhere."""
         p = normalize_project(project) if project is not None else None
@@ -960,7 +978,7 @@ class MemoryMesh:
         return {"project": p, "questions": self.questions("open", project), "stale": stale}
 
     @_locked
-    def review(self, project: Optional[str] = None,
+    def review(self, project: str | None = None,
                unconfirmed_days: float = REVIEW_AFTER_DAYS) -> dict:
         """Housekeeping waiting for a person, gathered so it can be gone through in a sitting.
 
@@ -984,7 +1002,7 @@ class MemoryMesh:
         declined = set(json.loads(self.store.get_meta("review_declined") or "[]"))
         questions = sorted(self.questions("open", project), key=lambda q: (q["created_at"], q["id"]))
         now = max(now_ts(), self.store.get_meta("clock") or "")
-        hashes: dict[str, Optional[str]] = {}
+        hashes: dict[str, str | None] = {}
 
         def unchanged_file(r: Belief) -> bool:
             reads = files.latest_reads(r.sources)
@@ -1122,7 +1140,7 @@ class MemoryMesh:
         return list(out.values())
 
     def resolve_question(self, qid: int, belief_id: str, mode: str = "correct",
-                         at: Optional[str] = None, note: str = "") -> dict:
+                         at: str | None = None, note: str = "") -> dict:
         """A person answers an open question.
 
         mode="correct": the other values were simply wrong -> rejected.
@@ -1189,7 +1207,7 @@ class MemoryMesh:
                 raise
 
     # --------------------------------------------------------------- queries
-    def _pick_context(self, rows: list[Belief], context: Optional[str]) -> tuple[list[Belief], str, list[Belief]]:
+    def _pick_context(self, rows: list[Belief], context: str | None) -> tuple[list[Belief], str, list[Belief]]:
         """Context-aware selection. Returns (chosen rows, note, rows from other contexts)."""
         if context is not None:
             ctx = normalize_context(context)
@@ -1210,9 +1228,9 @@ class MemoryMesh:
             return rows, "", []
         return [], "", rows  # value depends on context; caller reports alternatives
 
-    def _answer(self, subject: str, attribute: str, rows: list[Belief], context: Optional[str],
-                mode: str, s_norm: str, a_norm: str, extra: Optional[dict] = None,
-                scheduled: Optional[list[Belief]] = None, note: str = "") -> dict:
+    def _answer(self, subject: str, attribute: str, rows: list[Belief], context: str | None,
+                mode: str, s_norm: str, a_norm: str, extra: dict | None = None,
+                scheduled: list[Belief] | None = None, note: str = "") -> dict:
         chosen, ctx_note, others = self._pick_context(rows, context)
         note = " ".join(x for x in (note, ctx_note) if x)
         upcoming = sorted(self._pick_context(scheduled or [], context)[0], key=lambda b: b.valid_from)
@@ -1262,13 +1280,13 @@ class MemoryMesh:
         return ans
 
     @_locked
-    def current(self, subject: str, attribute: str, context: Optional[str] = None,
-                project: Optional[str] = None) -> dict:
+    def current(self, subject: str, attribute: str, context: str | None = None,
+                project: str | None = None) -> dict:
         """What is true now. With a project, its own value first, else the global one."""
         s, a, note = self._resolve(subject, attribute, project)
         return self._current_at(s, a, subject, attribute, context, note)
 
-    def _current_at(self, s: str, a: str, subject: str, attribute: str, context: Optional[str],
+    def _current_at(self, s: str, a: str, subject: str, attribute: str, context: str | None,
                     note: str = "", history: bool = True) -> dict:
         held = self.store.rows_at(None, s, a)
         # Never earlier than the last observation, so data dated ahead of the
@@ -1282,8 +1300,8 @@ class MemoryMesh:
         return ans
 
     @_locked
-    def as_of(self, subject: str, attribute: str, when: str, context: Optional[str] = None,
-              project: Optional[str] = None) -> dict:
+    def as_of(self, subject: str, attribute: str, when: str, context: str | None = None,
+              project: str | None = None) -> dict:
         """Valid time: what was true on ``when``, according to everything known now."""
         s, a, note = self._resolve(subject, attribute, project)
         w = to_ts(when)
@@ -1292,8 +1310,8 @@ class MemoryMesh:
         return self._answer(subject, attribute, rows, context, "as_of", s, a, {"as_of": w}, note=note)
 
     @_locked
-    def believed_at(self, subject: str, attribute: str, at: str, context: Optional[str] = None,
-                    valid_at: Optional[str] = None, project: Optional[str] = None) -> dict:
+    def believed_at(self, subject: str, attribute: str, at: str, context: str | None = None,
+                    valid_at: str | None = None, project: str | None = None) -> dict:
         """Transaction time: what the memory would have answered at moment ``at``.
 
         With ``valid_at`` it is fully bitemporal: "on ``at``, what did we think
@@ -1303,7 +1321,7 @@ class MemoryMesh:
         return self._believed_at(s, a, subject, attribute, at, context, valid_at, note)
 
     def _believed_at(self, s: str, a: str, subject: str, attribute: str, at: str,
-                     context: Optional[str], valid_at: Optional[str] = None, note: str = "") -> dict:
+                     context: str | None, valid_at: str | None = None, note: str = "") -> dict:
         t = to_ts(at)
         held = self.store.rows_at(t, s, a)
         scheduled: list[Belief] = []
@@ -1316,8 +1334,8 @@ class MemoryMesh:
                             {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled, note=note)
 
     @_locked
-    def subject(self, subject: str, context: Optional[str] = None,
-                project: Optional[str] = None) -> list[dict]:
+    def subject(self, subject: str, context: str | None = None,
+                project: str | None = None) -> list[dict]:
         """Everything currently known about a subject, one answer per attribute.
 
         With a project, its own facts come first and global facts fill in the rest.
@@ -1343,8 +1361,8 @@ class MemoryMesh:
         return out
 
     @_locked
-    def recall(self, query: str, context: Optional[str] = None, at: Optional[str] = None,
-               limit: int = 5, project: Optional[str] = None) -> list[dict]:
+    def recall(self, query: str, context: str | None = None, at: str | None = None,
+               limit: int = 5, project: str | None = None) -> list[dict]:
         """Context-aware retrieval: keyword search, plus search by meaning with an embedder.
 
         The full-text index finds the facts that share a word with the query;
@@ -1408,7 +1426,7 @@ class MemoryMesh:
             out.append(fact)
         return out
 
-    def _dependents(self, ans: dict, at: Optional[str], skip: set = frozenset()) -> list[dict]:
+    def _dependents(self, ans: dict, at: str | None, skip: set = frozenset()) -> list[dict]:
         """Facts that depend directly on the value an answer gives, as the memory held them at ``at``.
 
         Dependencies point at a slot in one context, so these are the dependents
@@ -1435,7 +1453,7 @@ class MemoryMesh:
         return out
 
     @_locked
-    def profile(self, project: Optional[str] = None, limit: int = PROFILE_SIZE,
+    def profile(self, project: str | None = None, limit: int = PROFILE_SIZE,
                 flagged: bool = True) -> list[dict]:
         """A short profile of the facts most likely to matter when work starts.
 
@@ -1479,7 +1497,7 @@ class MemoryMesh:
         everyone = everyone[:max(limit // 2, limit - len(mine))]
         return mine[:limit - len(everyone)] + everyone
 
-    def _live_slots(self, at: Optional[str]) -> tuple[dict, dict]:
+    def _live_slots(self, at: str | None) -> tuple[dict, dict]:
         """Names and values of every live slot at ``at``, for ranking by meaning."""
         names: dict[tuple, tuple] = {}
         values: dict[tuple, list[str]] = defaultdict(list)
@@ -1528,7 +1546,7 @@ class MemoryMesh:
                  "reason": b.reason} for b in latest.values()]
 
     @_locked
-    def slot_versions(self, subject: str, attribute: str, project: Optional[str] = None) -> dict:
+    def slot_versions(self, subject: str, attribute: str, project: str | None = None) -> dict:
         """Every version of every belief in a slot - the data for the bitemporal timeline."""
         s, a, _ = self._resolve(subject, attribute, project)
         rows = self.store.rows_for_slot_all_versions(s, a)
@@ -1554,7 +1572,7 @@ class MemoryMesh:
                                and d["on_context"] == versions[-1].context]}
 
     @_locked
-    def snapshot(self, at: Optional[str] = None) -> dict:
+    def snapshot(self, at: str | None = None) -> dict:
         """The memory graph as it stood at transaction time ``at`` (None = now)."""
         t = to_ts(at) if at else None
         rows = self.store.rows_at(t)

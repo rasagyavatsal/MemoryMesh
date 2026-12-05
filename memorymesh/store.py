@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Callable, Iterable, Optional
+from collections.abc import Callable, Iterable
 
 from .models import LIVE_STATUSES, Belief
 
@@ -254,7 +254,7 @@ class Store:
         self.conn.commit()
         return True
 
-    def search(self, words: Iterable[str], at: Optional[str] = None) -> list[sqlite3.Row]:
+    def search(self, words: Iterable[str], at: str | None = None) -> list[sqlite3.Row]:
         """Live facts held at transaction time ``at`` (None = now) that contain any of ``words``.
 
         A word matches a whole token of the subject, attribute, value, context
@@ -283,7 +283,7 @@ class Store:
         return self.conn.execute(sql + " ORDER BY b.row_id", args).fetchall()
 
     # -- meta / clock --------------------------------------------------------
-    def get_meta(self, key: str) -> Optional[str]:
+    def get_meta(self, key: str) -> str | None:
         row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else None
 
@@ -320,7 +320,7 @@ class Store:
 
     # -- sources & aliases ---------------------------------------------------
     def set_source(self, name: str, trust: float, description: str = "", anchored_by: str = "set",
-                   at: Optional[str] = None) -> None:
+                   at: str | None = None) -> None:
         """Anchor a source's trust at ``trust``: learning starts over from there."""
         self.conn.execute(
             "INSERT INTO sources (name, trust, description, anchor, anchored_by, anchored_at, good, bad) "
@@ -343,14 +343,14 @@ class Store:
         return [dict(r) for r in self.conn.execute("SELECT * FROM sources ORDER BY trust DESC, name")]
 
     def add_trust_event(self, source: str, at: str, event: str, weight: float,
-                        belief_id: Optional[str], obs_id: Optional[int], before: Optional[float],
+                        belief_id: str | None, obs_id: int | None, before: float | None,
                         after: float, reason: str) -> None:
         self.conn.execute(
             "INSERT INTO trust_events (source, at, event, weight, belief_id, observation_id, "
             "trust_before, trust_after, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (source, at, event, weight, belief_id, obs_id, before, after, reason))
 
-    def trust_events(self, source: Optional[str] = None) -> list[dict]:
+    def trust_events(self, source: str | None = None) -> list[dict]:
         """Why trust changed, oldest first: every source's, or one source's."""
         sql, args = "SELECT * FROM trust_events", ()
         if source is not None:
@@ -393,14 +393,14 @@ class Store:
                                 (attribute_norm,)).fetchone()
         return bool(row and row["multi_valued"])
 
-    def set_freshness(self, attribute_norm: str, days: Optional[float]) -> None:
+    def set_freshness(self, attribute_norm: str, days: float | None) -> None:
         """Give an attribute its own freshness window; None returns it to the default."""
         self.conn.execute(
             "INSERT INTO attributes (attribute_norm, freshness_days) VALUES (?, ?) "
             "ON CONFLICT(attribute_norm) DO UPDATE SET freshness_days = excluded.freshness_days",
             (attribute_norm, days))
 
-    def freshness_days(self, attribute_norm: str) -> Optional[float]:
+    def freshness_days(self, attribute_norm: str) -> float | None:
         row = self.conn.execute("SELECT freshness_days FROM attributes WHERE attribute_norm = ?",
                                 (attribute_norm,)).fetchone()
         return row["freshness_days"] if row else None
@@ -447,12 +447,12 @@ class Store:
         return cur.lastrowid
 
     def finish_observation(self, obs_id: int, action: str, reason: str,
-                           belief_id: Optional[str], affected: list) -> None:
+                           belief_id: str | None, affected: list) -> None:
         self.conn.execute(
             "UPDATE observations SET action = ?, reason = ?, belief_id = ?, affected = ? WHERE id = ?",
             (action, reason, belief_id, json.dumps(affected), obs_id))
 
-    def observation_payloads(self, ids: Iterable[Optional[int]]) -> list[dict]:
+    def observation_payloads(self, ids: Iterable[int | None]) -> list[dict]:
         wanted = [i for i in ids if i is not None]
         if not wanted:
             return []
@@ -503,12 +503,12 @@ class Store:
                     f"UPDATE {table} SET {col} = substr({col}, 1, length({col}) - ?) || ? "
                     f"WHERE {col} LIKE ?", (len(old_norm), new_norm, "%/" + old_norm))
 
-    def active_row(self, belief_id: str) -> Optional[Belief]:
+    def active_row(self, belief_id: str) -> Belief | None:
         r = self.conn.execute(
             "SELECT * FROM beliefs WHERE belief_id = ? AND retired_at IS NULL", (belief_id,)).fetchone()
         return Belief.from_row(r) if r else None
 
-    def row_at(self, belief_id: str, at: Optional[str]) -> Optional[Belief]:
+    def row_at(self, belief_id: str, at: str | None) -> Belief | None:
         """The version of a belief the memory held at transaction time ``at`` (None = now)."""
         if at is None:
             return self.active_row(belief_id)
@@ -530,9 +530,9 @@ class Store:
             f"SELECT (SELECT min({column}) FROM beliefs WHERE {column} > n.x) FROM n "
             f"WHERE n.x IS NOT NULL) SELECT x FROM n WHERE x IS NOT NULL")]
 
-    def live_values(self, project: str, attribute_norm: Optional[str] = None,
-                    subject_norm: Optional[str] = None, other_than: Optional[str] = None,
-                    limit: Optional[int] = None) -> list[sqlite3.Row]:
+    def live_values(self, project: str, attribute_norm: str | None = None,
+                    subject_norm: str | None = None, other_than: str | None = None,
+                    limit: int | None = None) -> list[sqlite3.Row]:
         """subject_norm, attribute_norm and value of live facts in reach of ``project``, oldest first.
 
         In reach are the project's own facts and global ones. Narrowed to one
@@ -580,8 +580,8 @@ class Store:
             "SELECT * FROM beliefs WHERE belief_id = ? ORDER BY version", (belief_id,))
         return [Belief.from_row(r) for r in rows]
 
-    def rows_at(self, at: Optional[str], subject_norm: Optional[str] = None,
-                attribute_norm: Optional[str] = None) -> list[Belief]:
+    def rows_at(self, at: str | None, subject_norm: str | None = None,
+                attribute_norm: str | None = None) -> list[Belief]:
         """Rows the memory held at transaction time ``at`` (None = now)."""
         sql = "SELECT * FROM beliefs WHERE 1=1"
         args: list = []
@@ -629,15 +629,15 @@ class Store:
             "SELECT DISTINCT learned_at FROM observations ORDER BY 1")]
 
     # -- links & dependencies -----------------------------------------------
-    def add_link(self, kind: str, from_belief: str, to_belief: str, at: str, obs_id: Optional[int],
-                 reason: str = "", from_version: Optional[int] = None,
-                 to_version: Optional[int] = None) -> None:
+    def add_link(self, kind: str, from_belief: str, to_belief: str, at: str, obs_id: int | None,
+                 reason: str = "", from_version: int | None = None,
+                 to_version: int | None = None) -> None:
         self.conn.execute(
             "INSERT INTO links (kind, from_belief, from_version, to_belief, to_version, created_at, "
             "observation_id, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (kind, from_belief, from_version, to_belief, to_version, at, obs_id, reason))
 
-    def links_for(self, belief_ids: Iterable[str], at: Optional[str] = None) -> list[dict]:
+    def links_for(self, belief_ids: Iterable[str], at: str | None = None) -> list[dict]:
         ids = list(belief_ids)
         if not ids:
             return []
@@ -660,7 +660,7 @@ class Store:
             (dependent, s_norm, a_norm, ctx, subject, attribute, at))
 
     def dependents_of(self, s_norm: str, a_norm: str, ctx: str,
-                      at: Optional[str] = None) -> list[str]:
+                      at: str | None = None) -> list[str]:
         """Beliefs that depend on slot (s_norm, a_norm, ctx), as recorded by ``at`` (None = now)."""
         sql = ("SELECT dependent_belief FROM dependencies WHERE on_subject_norm = ? "
                "AND on_attribute_norm = ? AND on_context = ?")
@@ -674,7 +674,7 @@ class Store:
         rows = self.conn.execute("SELECT * FROM dependencies WHERE dependent_belief = ?", (belief_id,))
         return [dict(r) for r in rows]
 
-    def all_dependencies(self, at: Optional[str] = None) -> list[dict]:
+    def all_dependencies(self, at: str | None = None) -> list[dict]:
         sql, args = "SELECT * FROM dependencies", []
         if at is not None:
             sql += " WHERE created_at <= ?"
@@ -707,7 +707,7 @@ class Store:
     def get_question(self, qid: int):
         return self.conn.execute("SELECT * FROM questions WHERE id = ?", (qid,)).fetchone()
 
-    def list_questions(self, status: Optional[str] = None) -> list[dict]:
+    def list_questions(self, status: str | None = None) -> list[dict]:
         sql, args = "SELECT * FROM questions", []
         if status:
             sql += " WHERE status = ?"

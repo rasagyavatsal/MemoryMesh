@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Optional
 
 from .normalize import slug
 
@@ -46,7 +45,7 @@ def same_file(a: str, b: str) -> bool:
     return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
 
 
-def detect_project(folder: Optional[str] = None) -> str:
+def detect_project(folder: str | None = None) -> str:
     """The project an agent works in: the git repository's folder name, else the folder's name.
 
     Facts about a project are kept apart from the same names in other

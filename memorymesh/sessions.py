@@ -22,9 +22,9 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator, Optional
 
 from . import paths
 from .sensitive import redact
@@ -96,7 +96,7 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
 
 
-def _records(path: Path, limit: Optional[int] = None) -> Iterator[dict]:
+def _records(path: Path, limit: int | None = None) -> Iterator[dict]:
     try:
         with path.open(encoding="utf-8", errors="replace") as f:
             for n, line in enumerate(f):
@@ -196,7 +196,7 @@ def read(path: Path, project: str = "") -> Session:
     return session
 
 
-def transcripts(claude: Optional[Path] = None) -> list[Path]:
+def transcripts(claude: Path | None = None) -> list[Path]:
     """Every saved session's transcript, newest first. Subagents' transcripts are left out."""
     root = (claude or claude_dir()) / "projects"
     try:
@@ -229,7 +229,7 @@ def _memories(folder: Path, project: str) -> list[dict]:
     return out
 
 
-def digest(project: Optional[str], sessions: int = SESSIONS, claude: Optional[Path] = None,
+def digest(project: str | None, sessions: int = SESSIONS, claude: Path | None = None,
            budget: int = BUDGET) -> dict:
     """The newest ``sessions`` sessions of ``project`` (``None`` for every project), cut down
     to what says what the work was about, and Claude's own memory files for them.

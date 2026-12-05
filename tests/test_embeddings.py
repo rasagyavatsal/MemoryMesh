@@ -2,8 +2,7 @@
 
 import pytest
 
-from memorymesh import MemoryMesh
-from memorymesh import embeddings
+from memorymesh import MemoryMesh, embeddings
 from memorymesh.embeddings import cosine, fuse
 
 # Each word maps to a concept; a text's vector counts its concepts.

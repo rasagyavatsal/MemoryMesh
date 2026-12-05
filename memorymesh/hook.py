@@ -38,7 +38,6 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Optional
 
 from . import paths, terminal
 from .memory import MemoryMesh
@@ -110,7 +109,7 @@ def _words(text: str) -> set[str]:
 
 
 def fact_line(project: str, subject: str, attribute: str, context: str, values: list,
-              status: Optional[str]) -> str:
+              status: str | None) -> str:
     """One fact as a context line, with disputed and stale values flagged as uncertain."""
     tag = f"[{project}] " if project else ""
     at = f" ({context})" if context else ""
@@ -166,14 +165,14 @@ def _event(stdin: str) -> dict:
     return event if isinstance(event, dict) else {}
 
 
-def _open(db: Optional[str]) -> Optional[MemoryMesh]:
+def _open(db: str | None) -> MemoryMesh | None:
     db = db or paths.personal_db()
     if db != ":memory:" and not Path(db).exists():
         return None  # nothing remembered yet; don't create the database from a hook
     return MemoryMesh(db)
 
 
-def session_start(stdin: str = "", db: Optional[str] = None) -> str:
+def session_start(stdin: str = "", db: str | None = None) -> str:
     event = _event(stdin)
     memory = _open(db)
     if memory is None:
@@ -254,7 +253,7 @@ def _remind(session_id: object) -> bool:
     return True
 
 
-def prompt(stdin: str = "", db: Optional[str] = None) -> str:
+def prompt(stdin: str = "", db: str | None = None) -> str:
     """The facts a message mentions, then the reminder to store new ones; "" for slash commands.
 
     The reminder is left out when the message states nothing that could be stored
@@ -276,7 +275,7 @@ def prompt(stdin: str = "", db: Optional[str] = None) -> str:
     return "\n".join(part for part in (facts, reminder) if part)
 
 
-def _held(memory: MemoryMesh, project: str, fact: terminal.Fact) -> Optional[list[str]]:
+def _held(memory: MemoryMesh, project: str, fact: terminal.Fact) -> list[str] | None:
     """None when memory already holds this value; else the other values it holds for the attribute."""
     a = normalize_attribute(fact.attribute, memory.store.aliases("attribute"))
     v = normalize_value(fact.value, a)
@@ -309,7 +308,7 @@ def suggestion_text(facts: list[tuple[terminal.Fact, list[str]]]) -> str:
             "one line; otherwise say nothing about it.")
 
 
-def tool_output(stdin: str = "", db: Optional[str] = None) -> str:
+def tool_output(stdin: str = "", db: str | None = None) -> str:
     """After a Bash command: a suggestion to store the lasting facts its output states, or ""."""
     event = _event(stdin)
     if event.get("tool_name") != "Bash":

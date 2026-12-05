@@ -17,7 +17,7 @@ different values together) comes up in the same sitting.
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from . import files
 from .memory import REVIEW_AFTER_DAYS, MemoryMesh
@@ -114,9 +114,9 @@ def print_list(found: dict, say: Callable[[str], None] = print) -> int:
     return len(listed)
 
 
-def run(memory: MemoryMesh, project: Optional[str] = None,
+def run(memory: MemoryMesh, project: str | None = None,
         unconfirmed_days: float = REVIEW_AFTER_DAYS, list_only: bool = False,
-        ask: Optional[Callable[[str], str]] = None, say: Callable[[str], None] = print) -> dict:
+        ask: Callable[[str], str] | None = None, say: Callable[[str], None] = print) -> dict:
     """Go through the review with a person, or only print it. Returns what was done.
 
     ``ask`` reads one answer (default: ``input``) and ``say`` writes a line, so a
@@ -171,7 +171,7 @@ class _Asker:
     def __init__(self, ask: Callable[[str], str]):
         self.ask = ask
 
-    def __call__(self, prompt: str, choices: Optional[set[str]] = None) -> str:
+    def __call__(self, prompt: str, choices: set[str] | None = None) -> str:
         while True:
             try:
                 answer = self.ask(prompt).strip()
