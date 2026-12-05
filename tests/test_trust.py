@@ -1,13 +1,10 @@
 """Learned trust: each source's trust moves with its track record, from an anchor a person controls."""
 
-import asyncio
 import sqlite3
 
 import pytest
-from mcp import Client
 
 from memorymesh import MemoryMesh, review
-from memorymesh.mcp_server import build_server
 from memorymesh.store import Store
 from memorymesh.trust import DRIFT_NOTICE, SET_WEIGHT, START_WEIGHT, learned
 
@@ -183,24 +180,6 @@ def test_trust_drift_comes_up_in_the_review_and_can_be_kept_reset_or_left():
     learned_value = trust(m3, "wiki")["trust"]
     review.run(m3, ask=on_trust("k"), say=lambda s: None)
     assert (trust(m3, "wiki")["anchor"], trust(m3, "wiki")["anchored_by"]) == (learned_value, "set")
-
-
-def test_list_sources_over_mcp_shows_drift_and_history():
-    m = MemoryMesh()
-    wrong_three_times(m)
-
-    async def go():
-        async with Client(build_server(m)) as client:
-            every = await client.call_tool("list_sources", {})
-            one = await client.call_tool("list_sources", {"source": "wiki"})
-            declined = await client.call_tool("decline_suggestion",
-                                              {"key": m.review()["trust"][0]["key"]})
-            return every, one, declined
-    every, one, declined = asyncio.run(go())
-    wiki = next(s for s in every.structured_content["sources"] if s["name"] == "wiki")
-    assert wiki["drifted"] and wiki["anchor"] == 0.7
-    assert len(one.structured_content["source"]["history"]) == 4
-    assert not declined.is_error and m.review()["trust"] == []
 
 
 def test_a_memory_from_before_learning_keeps_its_trust_as_the_anchor(tmp_path):

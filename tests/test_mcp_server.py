@@ -1,180 +1,122 @@
-"""MCP server tests: an in-process MCP client calls the tools over the real protocol."""
+"""Tests for the streamlined agent-first MCP server (memorymesh.mcp_server)."""
+
+from __future__ import annotations
 
 import asyncio
+import json
 
 from mcp import Client
 
-from memorymesh import MemoryMesh
-from memorymesh.demo import load_demo
-from memorymesh.mcp_server import build_server
+from memorymesh.curator import Curator
+from memorymesh.db import MemoryDB
+from memorymesh.mcp_server import INSTRUCTIONS, build_server
 
 
 def run(coro):
     return asyncio.run(coro)
 
 
-async def call(server, name, **args):
+async def call(server, tool: str, args: dict | None = None):
     async with Client(server) as client:
-        return await client.call_tool(name, args)
+        return await client.call_tool(tool, args or {})
 
 
-def demo_server():
-    memory = MemoryMesh(":memory:")
-    load_demo(memory)
-    return build_server(memory)
+def test_mcp_tool_list_and_instructions():
+    server = build_server(MemoryDB(":memory:"))
+    assert "purge_memory" in INSTRUCTIONS and "secrets" in INSTRUCTIONS
+
+    async def get_names():
+        async with Client(server) as client:
+            return sorted(t.name for t in (await client.list_tools()).tools)
+
+    names = run(get_names())
+    assert names == [
+        "inspect_subject", "open_dashboard", "open_questions", "purge_memory",
+        "resolve_dispute", "search_memory", "sync_sessions", "time_travel", "update_memory",
+    ]
 
 
-def test_lists_tools_with_read_only_hints():
-    async def go():
-        async with Client(build_server(MemoryMesh(":memory:"))) as client:
-            return (await client.list_tools()).tools
-    tools = {t.name: t for t in run(go())}
-    assert {"remember", "retract", "recall", "current_value", "value_on", "believed_at",
-            "describe_subject", "open_questions", "resolve_question", "list_sources",
-            "set_trust", "add_alias", "set_multi_valued", "set_freshness", "review", "decline_suggestion",
-            "session_digest", "show_graph"} <= set(tools)
-    assert tools["recall"].annotations.read_only_hint is True
-    assert tools["remember"].annotations.read_only_hint is False
+def test_update_search_time_travel_inspect_and_resolve(tmp_path):
+    db = MemoryDB(":memory:")
+    repo = tmp_path / "infra"
+    repo.mkdir()
+    cfg = repo / ".python-version"
+    cfg.write_text("3.10\n")
+    server = build_server(db, project="infra", folder=str(repo))
 
+    # 1. Direct structured write with relative from_file
+    r1 = run(call(server, "update_memory", {
+        "action": "add", "subject": "server-a", "attribute": "python_version", "value": "3.10",
+        "source": "file", "origin": "file", "from_file": ".python-version", "valid_from": "2026-06-01",
+    }))
+    assert not r1.is_error
+    m1 = r1.structured_content["memory_id"]
+    assert r1.structured_content["memory"]["from_file"] == str(cfg.resolve())
 
-def test_both_timelines_over_mcp():
-    server = demo_server()
-    now = run(call(server, "current_value", subject="laptop", attribute="python_version"))
-    assert not now.is_error and now.structured_content["value"] == "3.12.4"
-    then = run(call(server, "value_on", subject="laptop", attribute="python_version",
-                    date="2026-07-01"))
-    assert then.structured_content["value"] == "3.11"
-    believed = run(call(server, "believed_at", subject="laptop", attribute="python_version",
-                        at="2026-07-13"))
-    assert believed.structured_content["value"] == "3.11"
-    hits = run(call(server, "recall", query="laptop python"))
-    assert hits.structured_content["results"][0]["value"] == "3.12.4"
-    moved = run(call(server, "believed_at", subject="shop-db", attribute="region", at="2026-08-05",
-                     valid_at="2026-08-05", project="client-shop"))
-    assert moved.structured_content["value"] == "eu-west-1"
+    # 2. Replace with newer version
+    r2 = run(call(server, "update_memory", {
+        "action": "replace", "target_id": m1, "subject": "server-a", "attribute": "python_version",
+        "value": "3.12", "source": "terminal", "origin": "tool", "valid_from": "2026-07-01",
+    }))
+    assert not r2.is_error
 
+    # 3. Search & inspect
+    hits = run(call(server, "search_memory", {"query": "server-a python"}))
+    assert hits.structured_content["results"][0]["value"] == "3.12"
 
-def test_remember_reports_decisions_and_disputes_reach_the_user():
-    server = build_server(MemoryMesh(":memory:"))
-    first = run(call(server, "remember", subject="api", attribute="port", value="8080",
-                     source="alice", learned_at="2026-08-01"))
-    assert first.structured_content["action"] == "add"
-    again = run(call(server, "remember", subject="API", attribute="Port", value="8080",
-                     source="bob", learned_at="2026-08-02"))
-    assert again.structured_content["action"] == "reinforce"
-    clash = run(call(server, "remember", subject="api", attribute="port", value="9090",
-                     source="carol", learned_at="2026-08-02"))
-    assert clash.structured_content["action"] in ("dispute", "reject")
+    insp = run(call(server, "inspect_subject", {"subject": "server-a"}))
+    assert insp.structured_content["facts"][0]["value"] == "3.12"
+    assert len(insp.structured_content["facts"][0]["history"]) == 2
 
-    run(call(server, "set_trust", source="dave", trust=0.5))
-    rival = run(call(server, "remember", subject="cache", attribute="ttl", value="60",
-                     source="dave", learned_at="2026-08-03"))
-    other = run(call(server, "remember", subject="cache", attribute="ttl", value="90",
-                     source="erin", learned_at="2026-08-03"))
-    assert other.structured_content["action"] == "dispute"
-    qs = run(call(server, "open_questions")).structured_content["questions"]
-    q = next(q for q in qs if q["subject_norm"] == "cache")
-    pick = rival.structured_content["belief_id"]
-    res = run(call(server, "resolve_question", question_id=q["id"], belief_id=pick))
+    # 4. Bitemporal time_travel
+    past = run(call(server, "time_travel", {"subject": "server-a", "attribute": "python_version", "date": "2026-06-15", "mode": "as_of"}))
+    assert past.structured_content["value"] == "3.10"
+
+    # 5. Dispute and resolve_dispute
+    d1 = run(call(server, "update_memory", {"action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01", "source": "pm", "confidence": 0.8}))
+    d2 = run(call(server, "update_memory", {"action": "dispute", "target_id": d1.structured_content["memory_id"], "subject": "shop", "attribute": "launch_date", "value": "2026-09-15", "source": "cto", "confidence": 0.8}))
+    qid = d2.structured_content["question_id"]
+    oq = run(call(server, "open_questions"))
+    assert len(oq.structured_content["questions"]) == 1
+
+    res = run(call(server, "resolve_dispute", {"question_id": qid, "chosen_id": d2.structured_content["memory_id"], "mode": "correct"}))
     assert not res.is_error
-    now = run(call(server, "current_value", subject="cache", attribute="ttl"))
-    assert now.structured_content["value"] == "60"
+    assert db.current("shop", "launch_date", project="infra")["value"] == "2026-09-15"
 
 
-def test_remember_suggests_an_alias_for_a_new_attribute_name():
-    server = build_server(MemoryMesh(":memory:"))
-    run(call(server, "remember", subject="server-a", attribute="python_version", value="3.10",
-             source="cmdb", learned_at="2026-06-01"))
-    new = run(call(server, "remember", subject="server-a", attribute="interpreter",
-                   value="Python 3.12", source="deploy-log", learned_at="2026-07-14",
-                   kind="change"))
-    out = new.structured_content
-    assert out["similar_attributes"][0]["attribute"] == "python_version"
-    assert "add_alias" in out["hint"] and "interpreter" in out["hint"]
+def test_update_memory_with_free_text_note_and_sync_sessions(tmp_path):
+    claude_dir = tmp_path / ".claude"
+    sess = claude_dir / "projects" / "app" / "s1.jsonl"
+    sess.parent.mkdir(parents=True)
+    sess.write_text(json.dumps({"type": "user", "cwd": "/Users/demo/code/app", "timestamp": "2026-07-01T10:00:00Z", "message": {"content": "App uses Postgres 16."}}) + "\n")
 
-    # Once the user confirms, the alias brings both facts into one slot and the rules
-    # decide between them: the deploy log said the value changed, so 3.10 becomes history.
-    merged = run(call(server, "add_alias", kind="attribute", alias="interpreter",
-                      canonical="python_version"))
-    assert merged.structured_content["decisions"][0]["action"] == "replace"
-    now = run(call(server, "current_value", subject="server-a", attribute="interpreter"))
-    assert now.structured_content["value"] == "Python 3.12"
-    assert now.structured_content["status"] == "current"
+    responses = iter([
+        {"summary": "", "open_tasks": [], "operations": [{"action": "add", "subject": "api", "attribute": "port", "value": "8080", "project": "app", "source": "user", "origin": "user", "confidence": 0.85}]},
+        {"summary": "App uses Postgres 16.", "open_tasks": [], "operations": [{"action": "add", "subject": "db", "attribute": "engine", "value": "Postgres 16", "project": "app", "source": "user", "origin": "user", "confidence": 0.85}]},
+    ])
+    curator = Curator(runner=lambda args, prompt: json.dumps({"structured_output": next(responses), "total_cost_usd": 0.001, "modelUsage": {"haiku": {}}}))
+    db = MemoryDB(":memory:")
+    server = build_server(db, project="app", curator=curator, claude_dir=claude_dir)
 
+    r_note = run(call(server, "update_memory", {"note": "The API listens on port 8080"}))
+    assert not r_note.is_error
+    assert db.current("api", "port", project="app")["value"] == "8080"
 
-def test_copies_from_one_origin_cannot_outvote_a_person():
-    server = build_server(MemoryMesh(":memory:"))
-    run(call(server, "remember", subject="billing-api", attribute="owner", value="team-x",
-             source="alice", learned_at="2026-06-01"))
-    for i, page in enumerate("abcde"):
-        out = run(call(server, "remember", subject="billing-api", attribute="owner", value="team-y",
-                       source=f"wiki-{page}", learned_at=f"2026-06-0{i + 2}",
-                       derived_from="2025 org chart")).structured_content
-    assert out["action"] == "reinforce" and "not independent" in out["reason"]
-    now = run(call(server, "current_value", subject="billing-api", attribute="owner"))
-    assert now.structured_content["status"] == "disputed"
+    r_sync = run(call(server, "sync_sessions"))
+    assert not r_sync.is_error
+    assert r_sync.structured_content["sync"]["synced"] == 1
+    assert db.current("db", "engine", project="app")["value"] == "Postgres 16"
 
 
-def test_bad_input_comes_back_as_a_readable_tool_error():
-    server = build_server(MemoryMesh(":memory:"))
-    run(call(server, "remember", subject="x", attribute="y", value="1", learned_at="2026-08-02"))
-    late = run(call(server, "remember", subject="x", attribute="y", value="2",
-                    learned_at="2026-08-01"))
-    assert late.is_error and "time order" in late.content[0].text
-    missing = run(call(server, "resolve_question", question_id=999, belief_id="b1"))
-    assert missing.is_error and "not open" in missing.content[0].text
+def test_secret_refusal_and_purge_over_mcp(tmp_path):
+    db = MemoryDB(str(tmp_path / "m.db"))
+    server = build_server(db, project="app")
 
+    bad = run(call(server, "update_memory", {"action": "add", "subject": "stripe", "attribute": "key", "value": "sk_live_1234567890abcdef1234"}))
+    assert bad.is_error
 
-def test_facts_belong_to_the_servers_project_unless_global():
-    memory = MemoryMesh(":memory:")
-    in_api = build_server(memory, project="client-api")
-    in_recipes = build_server(memory, project="recipes-app")
-    run(call(in_api, "remember", subject="api", attribute="port", value="3000",
-             learned_at="2026-08-01"))
-    run(call(in_recipes, "remember", subject="api", attribute="port", value="8000",
-             learned_at="2026-08-02"))
-    run(call(in_recipes, "remember", subject="maya", attribute="timezone", value="Europe/Lisbon",
-             scope="global", learned_at="2026-08-03"))
-    api = run(call(in_api, "current_value", subject="api", attribute="port")).structured_content
-    assert api["value"] == "3000" and api["project"] == "client-api"
-    recipes = run(call(in_recipes, "current_value", subject="api", attribute="port"))
-    assert recipes.structured_content["value"] == "8000"
-    other = run(call(in_api, "current_value", subject="api", attribute="port",
-                     project="recipes-app")).structured_content
-    assert other["value"] == "8000"
-    tz = run(call(in_api, "current_value", subject="maya", attribute="timezone"))
-    assert tz.structured_content["value"] == "Europe/Lisbon"
-    assert run(call(in_api, "open_questions")).structured_content["questions"] == []
-
-
-def test_open_questions_shows_the_projects_questions_and_stale_facts():
-    memory = MemoryMesh(":memory:")
-    memory.set_trust("pm", 0.8)
-    memory.set_trust("cto", 0.8)
-    shop = build_server(memory, project="client-shop")
-    run(call(shop, "remember", subject="shop", attribute="launch_date", value="2026-09-15",
-             source="pm", learned_at="2026-08-01"))
-    run(call(shop, "remember", subject="shop", attribute="launch_date", value="2026-09-22",
-             source="cto", learned_at="2026-08-02"))
-    run(call(shop, "remember", subject="laptop", attribute="python_version", value="3.11",
-             scope="global", learned_at="2026-08-03"))
-    run(call(shop, "remember", subject="tests", attribute="pass", value="yes", learned_at="2026-08-04",
-             depends_on=[{"subject": "laptop", "attribute": "python_version"}]))
-    run(call(shop, "remember", subject="laptop", attribute="python_version", value="3.12",
-             scope="global", kind="change", learned_at="2026-08-05"))
-    seen = run(call(shop, "open_questions")).structured_content
-    assert [q["subject"] for q in seen["questions"]] == ["shop"]
-    assert [s["attribute"] for s in seen["stale"]] == ["pass"]
-    elsewhere = run(call(build_server(memory, project="recipes-app"), "open_questions"))
-    assert elsewhere.structured_content["questions"] == []
-
-
-def test_set_freshness_over_mcp():
-    server = build_server(MemoryMesh(":memory:"))
-    out = run(call(server, "set_freshness", attribute="python_version", days=5))
-    assert not out.is_error
-    assert out.structured_content == {"attribute": "python_version", "freshness_days": 5.0,
-                                      "default": False}
-    assert run(call(server, "set_freshness", attribute="python_version", days=0)).is_error
-    back = run(call(server, "set_freshness", attribute="python_version"))
-    assert back.structured_content["default"] is True
+    run(call(server, "update_memory", {"action": "add", "subject": "shop", "attribute": "note", "value": "temp-secret-token-999"}))
+    purged = run(call(server, "purge_memory", {"subject": "shop", "attribute": "note"}))
+    assert not purged.is_error
+    assert purged.structured_content["compacted"] is True
+    db.close()

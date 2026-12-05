@@ -1,12 +1,8 @@
 """Each claim records how it was obtained, and a new source's trust starts from that."""
 
-import asyncio
-
 import pytest
-from mcp import Client
 
 from memorymesh import MemoryMesh
-from memorymesh.mcp_server import build_server
 
 
 def claim(m, value, source, origin=None, **extra):
@@ -91,19 +87,4 @@ def test_claims_without_an_origin_work_as_before():
 def test_an_unknown_origin_is_refused():
     with pytest.raises(ValueError, match="origin must be one of"):
         claim(MemoryMesh(), "postgres", "psql", "guessed")
-
-
-def test_remember_over_mcp_takes_an_origin():
-    memory = MemoryMesh()
-
-    async def go(**args):
-        async with Client(build_server(memory)) as client:
-            return await client.call_tool("remember", {"subject": "shop-db", "attribute": "engine",
-                                                       "value": "postgres", **args})
-    result = asyncio.run(go(source="claude", origin="inferred"))
-    assert not result.is_error
-    assert result.structured_content["belief"]["sources"][0]["origin"] == "inferred"
-    assert result.structured_content["belief"]["confidence"] == 0.4
-    plain = asyncio.run(go(source="user"))  # the default, 'unknown', records none
-    assert "origin" not in plain.structured_content["belief"]["sources"][1]
 

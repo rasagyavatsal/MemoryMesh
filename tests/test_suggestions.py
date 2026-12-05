@@ -1,12 +1,8 @@
 """Alias suggestions for subject names, and for attribute names other subjects use."""
 
-import asyncio
-
 import pytest
-from mcp import Client
 
 from memorymesh import MemoryMesh, review
-from memorymesh.mcp_server import build_server
 from memorymesh.normalize import similar_subjects
 
 
@@ -129,32 +125,3 @@ def test_confirming_a_subject_alias_in_the_terminal_merges_the_subjects(m):
     assert "srv-a: ip = 10.0.0.5" in text and "server-a: os = Ubuntu 22.04" in text
     assert m.store.aliases("subject") == {"srv-a": "server-a"}
     assert m.current("server-a", "ip")["value"] == "10.0.0.5"
-
-
-# ---------------------------------------------------------------- the MCP tools
-
-async def _call(server, name, **args):
-    async with Client(server) as client:
-        return await client.call_tool(name, args)
-
-
-def test_remember_hints_at_subject_and_attribute_aliases():
-    server = build_server(MemoryMesh(":memory:"))
-    asyncio.run(_call(server, "remember", subject="server-a", attribute="python_version",
-                      value="3.10", source="cmdb", learned_at="2026-06-01"))
-    out = asyncio.run(_call(server, "remember", subject="srv-a", attribute="interpreter",
-                            value="Python 3.12", source="cmdb", learned_at="2026-06-02"))
-    result = out.structured_content
-    assert result["similar_subjects"][0]["subject"] == "server-a"
-    assert result["similar_attributes"] == [{"attribute": "python_version", "values": ["3.10"],
-                                             "subjects": ["server-a"]}]
-    assert "add_alias(kind='subject', alias='srv-a'" in result["hint"]
-    assert "other subjects use 'python_version' (on server-a)" in result["hint"]
-
-
-def test_decline_suggestion_takes_a_subject_alias_key():
-    memory = MemoryMesh(":memory:")
-    server = build_server(memory)
-    out = asyncio.run(_call(server, "decline_suggestion", key="subject_alias:srv-a:server-a"))
-    assert not out.is_error
-    assert "subject_alias:srv-a:server-a" in memory.store.get_meta("review_declined")

@@ -1,13 +1,10 @@
 """Facts read from a file go stale when the file changes, and come back when it is read again."""
 
-import asyncio
 import json
 
 import pytest
-from mcp import Client
 
 from memorymesh import MemoryMesh, hook
-from memorymesh.mcp_server import build_server
 
 
 @pytest.fixture
@@ -90,16 +87,3 @@ def test_the_session_start_hook_checks_the_files(repo, tmp_path):
     text = hook.session_start(event, db=db, auto_sync=False)
     assert "shop-db.port = 5432" in text and "docker-compose.yml has changed" in text
     assert text.count("shop-db.port") == 1  # listed as stale, so not in the profile too
-
-
-def test_remember_over_mcp_takes_a_path_relative_to_the_project_folder(repo):
-    memory = MemoryMesh()
-    server = build_server(memory, "shop", str(repo))
-
-    async def go():
-        async with Client(server) as client:
-            return await client.call_tool("remember", {"subject": "shop-db", "attribute": "port",
-                                                       "value": "5432", "from_file": "docker-compose.yml"})
-    result = asyncio.run(go())
-    assert not result.is_error
-    assert result.structured_content["belief"]["sources"][0]["file"] == str((repo / "docker-compose.yml").resolve())

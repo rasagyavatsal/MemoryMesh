@@ -1,14 +1,11 @@
 """remember refuses values and quotes that look like secrets, and lets ordinary values through."""
 
-import asyncio
 import hashlib
 import uuid
 
 import pytest
-from mcp import Client
 
 from memorymesh import MemoryMesh
-from memorymesh.mcp_server import build_server
 from memorymesh.sensitive import SecretRefused, find_secret
 
 # Built from parts so no scanner mistakes this file for a leak.
@@ -91,18 +88,6 @@ def test_a_fact_read_from_a_file_keeps_its_hash_and_is_not_refused(tmp_path):
     m = MemoryMesh()
     out = m.ingest(fact(">=3.12", attribute="python", from_file=str(tmp_path / "pyproject.toml")))
     assert out["action"] == "add" and len(out["belief"]["sources"][0]["file_sha256"]) == 64
-
-
-def test_remember_over_mcp_says_why_it_refused():
-    async def go():
-        async with Client(build_server(MemoryMesh(":memory:"))) as client:
-            return await client.call_tool("remember", {"subject": "shop-api", "attribute": "key",
-                                                       "value": SECRETS["anthropic"]})
-    out = asyncio.run(go())
-    assert out.is_error
-    text = out.content[0].text
-    assert "an Anthropic API key" in text and "where the secret is kept" in text
-    assert SECRETS["anthropic"] not in text
 
 
 @pytest.mark.parametrize("name", sorted(SECRETS))
