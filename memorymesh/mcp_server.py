@@ -179,9 +179,9 @@ def build_server(memory: MemoryMesh, project: str = "", folder: str | None = Non
             description="True when the attribute holds several values at once, like the "
                         "services a server runs or a team's members. Only takes effect the "
                         "first time the attribute is used.")] = False,
-        depends_on: Annotated[list[Dependency], Field(
+        depends_on: Annotated[list[Dependency] | None, Field(
             description="Facts this one only holds because of. When one of them changes, "
-                        "this fact is marked stale.")] = [],
+                        "this fact is marked stale.")] = None,
         origin: Annotated[Literal["tool", "user", "inferred", "unknown"], Field(
             description="How the value was obtained: 'tool' when read from a command's output "
                         "or a file, 'user' when the user stated it, 'inferred' when you "
@@ -217,7 +217,7 @@ def build_server(memory: MemoryMesh, project: str = "", folder: str | None = Non
             "derived_from": derived_from, "multi_valued": multi_valued, "origin": origin,
             "project": where(scope, project),
             "from_file": files.resolve(from_file, folder) if from_file else "",
-            "depends_on": [d.model_dump(exclude_none=True) for d in depends_on]})
+            "depends_on": [d.model_dump(exclude_none=True) for d in depends_on or []]})
         hints = []
         if result.get("similar_subjects"):
             names = ", ".join(dict.fromkeys(f"'{s['subject']}'" for s in result["similar_subjects"]))
