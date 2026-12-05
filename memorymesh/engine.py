@@ -185,8 +185,9 @@ def _label(b: Belief) -> str:
     return f"'{b.value}' ({b.belief_id}, conf {b.confidence:.2f})"
 
 
-def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig = EngineConfig()) -> Decision:
+def decide(obs: Observation, candidates: list[Belief], cfg: EngineConfig | None = None) -> Decision:
     """Decide what ``obs`` does, given the active beliefs in its (subject, attribute) slot."""
+    cfg = cfg or EngineConfig()
     if obs.op == "retract":
         return _retract(obs, candidates, cfg)
 

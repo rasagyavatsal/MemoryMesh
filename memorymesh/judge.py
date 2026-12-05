@@ -237,7 +237,8 @@ class ClaudeJudge:
         self.calls, self.cost_usd, self.models_used = 0, 0.0, set()
 
     def __call__(self, obs: Observation, candidates: list[Belief],
-                 cfg: EngineConfig = EngineConfig()) -> Decision:
+                 cfg: EngineConfig | None = None) -> Decision:
+        cfg = cfg or EngineConfig()
         user = json.dumps({"observation": _describe_observation(obs, cfg),
                            "beliefs_in_slot": [_describe_belief(c) for c in candidates]}, indent=1)
         try:
