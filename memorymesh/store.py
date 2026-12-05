@@ -204,8 +204,8 @@ def _fts_fields(r) -> tuple:
 
 class Store:
     def __init__(self, path: str = ":memory:"):
-        # check_same_thread=False: FastAPI runs sync handlers in a thread pool.
-        # MemoryMesh serialises access with a lock, so this is safe.
+        # check_same_thread=False: a caller may use one MemoryMesh from several
+        # threads. MemoryMesh serialises access with a lock, so this is safe.
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")

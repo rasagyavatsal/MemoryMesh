@@ -3,7 +3,7 @@
     memorymesh mcp                         # stdio transport
     python -m memorymesh.mcp_server        # the same
 
-Environment (same as the web API, so both can share one database):
+Environment (the CLI and hooks read MEMORYMESH_DB too, so all share one database):
     MEMORYMESH_DB        SQLite file (default: the personal memory, ~/.memorymesh/memory.db)
     MEMORYMESH_DEMO      "1" loads the demo story when the database is empty and is not the
                          personal memory (this repository's .mcp.json uses it)

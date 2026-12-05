@@ -135,9 +135,8 @@ def _compact(ans: dict) -> dict:
 def _locked(fn):
     """Serialise a public method on the instance lock.
 
-    One SQLite connection is shared by every thread (FastAPI serves requests
-    from a thread pool), and interleaved cursors on one connection corrupt
-    each other, so reads take the same lock as writes.
+    One SQLite connection is shared by every thread that uses the instance,
+    and interleaved cursors on one connection corrupt each other, so reads take the same lock as writes.
     """
     @functools.wraps(fn)
     def wrapper(self, *args, **kwargs):
