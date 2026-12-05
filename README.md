@@ -20,15 +20,22 @@ believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's emai
 
 ## Running it
 
-Install permanently with [uv](https://docs.astral.sh/uv/) (Python 3.11 or newer):
+To install MemoryMesh directly inside Claude Code as a plugin (requires [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer):
+
+```text
+/plugin install memorymesh --marketplace rasagyavatsal/MemoryMesh
+```
+
+To install the CLI too—or to connect Claude Desktop alongside Claude Code—install permanently with `uv` and run `memorymesh install`:
 
 ```bash
 uv tool install git+https://github.com/rasagyavatsal/MemoryMesh
+memorymesh install
 ```
 
-To try the interactive SNH'26 demo without touching your personal memory, run `memorymesh serve --demo`. It opens a live local web dashboard where you can explore the memory graph, scrub the timeline replay slider, run `Current`, `As-Of`, and `Believed-At` time-travel queries, ingest new claims live, resolve open disputes with one click, and browse synced Claude sessions. To export a standalone offline HTML snapshot instead, run `memorymesh demo` or `memorymesh ui`.
+`memorymesh install` auto-detects Claude Code and Claude Desktop on your machine, previews every change, and asks before configuring them. For Claude Code it registers the `memorymesh` MCP server, adds a short section to `~/.claude/CLAUDE.md`, installs the `/remember` skill, and wires four hooks in `~/.claude/settings.json`; for Claude Desktop it connects the same shared `~/.memorymesh/memory.db` graph with proactive instructions, a startup briefing resource, and a `remember` prompt. Add `--dry-run` to preview without changing anything, or `--uninstall` to cleanly remove everything it added while keeping your database in `~/.memorymesh/memory.db`.
 
-To connect Claude Code, run `memorymesh install`. It previews every edit and asks before registering the `memorymesh` MCP server, adding a short section to `~/.claude/CLAUDE.md`, installing the `/remember` and `/memorymesh` skills, and wiring up four hooks in `~/.claude/settings.json`. Add `--desktop` for Claude Desktop, `--dry-run` to preview without changing anything, or `memorymesh uninstall` to cleanly remove everything it added while keeping your database in `~/.memorymesh/memory.db`.
+To try the interactive SNH'26 demo without touching your personal memory, run `memorymesh ui --demo`. It opens a live local web dashboard where you can explore the memory graph, scrub the timeline replay slider, run `Current`, `As-Of`, and `Believed-At` time-travel queries, ingest new claims live, resolve open disputes with one click, and browse synced Claude sessions. Add `--export` to write a standalone offline HTML snapshot instead (for either your personal memory or `--demo`).
 
 ## How it works automatically
 
@@ -42,7 +49,7 @@ Instead of maintaining dozens of brittle syntactic rules for synonyms, unit conv
 
 The SQLite graph store in `memorymesh/db.py` enforces four hard invariants in code regardless of what any model proposes. History is strictly append-only so old versions are retired rather than overwritten. Secrets such as API keys, tokens, private keys, URL passwords, and high-entropy keys are refused before storage by `memorymesh/sensitive.py` (and `memorymesh purge <subject> <attribute>` permanently scrubs and vacuums a value if needed). Dependency edges (`depends_on`) and watched file hashes (`from_file`) cascade `stale` automatically in SQL. Finally, weak sources cannot silently overwrite high-trust active memories or close open disputes, protecting memory against prompt injection.
 
-Pending disputes, stale facts, and facts unconfirmed for over 90 days can be settled from the live web dashboard (`memorymesh serve`), through Claude's `resolve_dispute` MCP tool (`memorymesh/mcp_server.py`), or interactively in the terminal with `memorymesh review`.
+Pending disputes, stale facts, and facts unconfirmed for over 90 days can be settled from the live web dashboard (`memorymesh ui`), through Claude's `resolve_dispute` MCP tool (`memorymesh/mcp_server.py`), or interactively in the terminal with `memorymesh review`.
 
 ## Using it from Python and running evaluations
 
