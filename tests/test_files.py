@@ -78,15 +78,17 @@ def test_only_the_projects_own_and_global_facts_are_checked(repo, tmp_path):
 
 
 def test_the_session_start_hook_checks_the_files(repo, tmp_path):
+    from memorymesh.db import MemoryDB
     db = str(tmp_path / "memory.db")
-    m = MemoryMesh(db)
-    read_port(m, repo)
-    m.store.conn.close()
+    m = MemoryDB(db)
+    m.apply_op({"action": "add", "subject": "shop-db", "attribute": "port", "value": "5432", "project": "shop",
+                "source": "docker-compose", "origin": "file", "from_file": str(repo / "docker-compose.yml"), "learned_at": "2026-08-01"})
+    m.close()
     event = json.dumps({"cwd": str(repo), "source": "startup"})
-    assert "Stale" not in hook.session_start(event, db=db)
+    assert "Stale" not in hook.session_start(event, db=db, auto_sync=False)
     (repo / "docker-compose.yml").write_text("changed")
-    text = hook.session_start(event, db=db)
-    assert "shop-db.port = 5432" in text and "docker-compose.yml, which has changed since" in text
+    text = hook.session_start(event, db=db, auto_sync=False)
+    assert "shop-db.port = 5432" in text and "docker-compose.yml has changed" in text
     assert text.count("shop-db.port") == 1  # listed as stale, so not in the profile too
 
 

@@ -10,11 +10,11 @@ import textwrap
 
 import pytest
 
-from memorymesh import MemoryMesh, hook, install
+from memorymesh import hook, install
+from memorymesh.db import MemoryDB
 
 FAKE_CLAUDE = textwrap.dedent('''\
     #!{python}
-    # Stands in for `claude mcp add/remove --scope user`: edits $HOME/.claude.json the same way.
     import json, os, sys
     path = os.path.join(os.environ["HOME"], ".claude.json")
     data = json.load(open(path)) if os.path.exists(path) else {{}}
@@ -37,11 +37,14 @@ FAKE_CLAUDE = textwrap.dedent('''\
 def home(tmp_path):
     h = tmp_path / "home"
     (h / ".claude").mkdir(parents=True)
-    # Things the user already has, which install must keep.
     (h / ".claude" / "CLAUDE.md").write_text("# My rules\n\nUse British spelling.\n")
     (h / ".claude" / "settings.json").write_text(json.dumps({
-        "model": "opus", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}],
-                                   "Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}}))
+        "model": "opus",
+        "hooks": {
+            "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}],
+            "Stop": [{"hooks": [{"type": "command", "command": "say done"}]}],
+        },
+    }))
     (h / ".claude.json").write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}, "theme": "dark"}))
     return h
 
@@ -83,25 +86,28 @@ def test_install_sets_everything_up_and_keeps_what_was_there(home, claude):
     assert starts[0]["hooks"][0]["command"] == "echo hi"
     assert "memorymesh hook session-start" in starts[1]["hooks"][0]["command"]
     assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].endswith("memorymesh hook prompt")
-    after_bash = settings["hooks"]["PostToolUse"]
-    assert after_bash[0]["matcher"] == "Bash"
-    assert after_bash[0]["hooks"][0]["command"].endswith("memorymesh hook tool-output")
-    assert settings["model"] == "opus" and settings["hooks"]["Stop"] == [
-        {"hooks": [{"type": "command", "command": "say done"}]}]
+    stops = settings["hooks"]["Stop"]
+    assert stops[0]["hooks"][0]["command"] == "say done"
+    assert stops[1]["hooks"][0]["command"].endswith("memorymesh hook after-answer")
+    post = settings["hooks"]["PostToolUse"]
+    assert post[0]["matcher"] == "Bash|Edit|Write"
+    assert post[0]["hooks"][0]["command"].endswith("memorymesh hook tool-output")
+    assert settings["model"] == "opus"
+
     skill = (home / ".claude" / "skills" / "remember" / "SKILL.md").read_text()
-    assert "name: remember" in skill and "$ARGUMENTS" in skill and "derived_from" in skill
+    assert "name: remember" in skill and "$ARGUMENTS" in skill and "update_memory" in skill
     digest = (home / ".claude" / "skills" / "memorymesh" / "SKILL.md").read_text()
-    assert "name: memorymesh" in digest and "session_digest" in digest and "$ARGUMENTS" in digest
+    assert "name: memorymesh" in digest and "sync_sessions" in digest and "$ARGUMENTS" in digest
 
 
 def test_install_twice_changes_nothing_the_second_time(home, claude):
     run(home, claude)
     before = snapshot(home)
     calls = (home / "claude-calls.log").read_text()
-    code, out = run(home, claude, answer="n")  # nothing to confirm, so the answer is never used
+    code, out = run(home, claude, answer="n")
     assert code == 0 and "Already set up; nothing to change." in out
     assert snapshot(home) == before
-    assert (home / "claude-calls.log").read_text() == calls  # claude was not called again
+    assert (home / "claude-calls.log").read_text() == calls
 
 
 def test_dry_run_and_declining_change_nothing(home, claude):
@@ -160,25 +166,19 @@ def test_broken_settings_are_reported_not_overwritten(home, claude):
 
 def test_session_start_hook_lists_the_projects_questions_and_stale_facts(tmp_path):
     db = str(tmp_path / "memory.db")
-    m = MemoryMesh(db)
-    m.set_trust("pm", 0.8)
-    m.set_trust("cto", 0.8)
-    m.ingest({"subject": "shop", "attribute": "launch_date", "value": "2026-09-15", "source": "pm",
-              "project": "client-shop", "learned_at": "2026-08-01"})
-    m.ingest({"subject": "shop", "attribute": "launch_date", "value": "2026-09-22", "source": "cto",
-              "project": "client-shop", "learned_at": "2026-08-02"})
-    m.ingest({"subject": "api", "attribute": "port", "value": "1", "source": "pm",
-              "project": "client-api", "learned_at": "2026-08-03"})
-    m.ingest({"subject": "api", "attribute": "port", "value": "2", "source": "cto",
-              "project": "client-api", "learned_at": "2026-08-04"})
-    m.store.conn.close()
+    m = MemoryDB(db)
+    d1 = m.apply_op({"action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-15", "source": "pm", "confidence": 0.8, "project": "client-shop", "learned_at": "2026-08-01"})
+    m.apply_op({"action": "dispute", "target_id": d1["memory_id"], "value": "2026-09-22", "source": "cto", "confidence": 0.8, "project": "client-shop", "learned_at": "2026-08-02"})
+    d2 = m.apply_op({"action": "add", "subject": "api", "attribute": "port", "value": "1", "source": "pm", "confidence": 0.8, "project": "client-api", "learned_at": "2026-08-03"})
+    m.apply_op({"action": "dispute", "target_id": d2["memory_id"], "value": "2", "source": "cto", "confidence": 0.8, "project": "client-api", "learned_at": "2026-08-04"})
+    m.close()
     repo = tmp_path / "client-shop"
     (repo / ".git").mkdir(parents=True)
-    text = hook.session_start(json.dumps({"cwd": str(repo), "source": "startup"}), db=db)
-    assert "project 'client-shop'" in text and "launch_date of shop" in text
-    assert "port" not in text  # another project's question
-    assert hook.session_start(json.dumps({"cwd": str(tmp_path / "elsewhere")}), db=db) == ""
-    assert hook.session_start("", db=str(tmp_path / "missing.db")) == ""
+    text = hook.session_start(json.dumps({"cwd": str(repo), "source": "startup"}), db=db, auto_sync=False)
+    assert "project 'client-shop'" in text and "shop.launch_date" in text
+    assert "port" not in text
+    assert hook.session_start(json.dumps({"cwd": str(tmp_path / "elsewhere")}), db=db, auto_sync=False) == ""
+    assert hook.session_start("", db=str(tmp_path / "missing.db"), auto_sync=False) == ""
     assert not (tmp_path / "missing.db").exists()
 
 
@@ -200,15 +200,16 @@ def test_an_earlier_install_gets_the_new_hooks_and_skill(home, claude):
     run(home, claude)
     path = home / ".claude" / "settings.json"
     s = json.loads(path.read_text())
-    del s["hooks"]["UserPromptSubmit"]  # as installed before the prompt hook existed
-    del s["hooks"]["PostToolUse"]       # and before the tool-output one
+    del s["hooks"]["UserPromptSubmit"]
+    del s["hooks"]["PostToolUse"]
+    s["hooks"]["Stop"] = [g for g in s["hooks"]["Stop"] if "memorymesh" not in str(g)]
     path.write_text(json.dumps(s))
     digest = home / ".claude" / "skills" / "memorymesh"
-    shutil.rmtree(digest)               # and before the /memorymesh skill
+    shutil.rmtree(digest)
     code, out = run(home, claude)
-    assert code == 0 and out.count("[will add]") == 3 and out.count("[already set up]") == 4
+    assert code == 0 and out.count("[will add]") == 4 and out.count("[already set up]") == 4
     hooks = json.loads(path.read_text())["hooks"]
-    assert hooks["UserPromptSubmit"] and hooks["PostToolUse"] and len(hooks["SessionStart"]) == 2
+    assert hooks["UserPromptSubmit"] and hooks["PostToolUse"] and len(hooks["Stop"]) == 2 and len(hooks["SessionStart"]) == 2
     assert (digest / "SKILL.md").exists()
 
 
@@ -231,5 +232,4 @@ def test_install_refuses_a_python_that_uvx_or_pipx_may_delete(home, claude):
     code = install.run(remove=False, yes=True, dry_run=False, home=home, claude=claude, out=out, python=temp)
     assert code == 2 and f"uv tool install {install.SOURCE}" in out.getvalue()
     assert snapshot(home) == before
-    assert not install.throwaway_python(str(home / ".local" / "share" / "uv" / "tools" / "memorymesh-agent"
-                                             / "bin" / "python"))
+    assert not install.throwaway_python(str(home / ".local" / "share" / "uv" / "tools" / "memorymesh-agent" / "bin" / "python"))

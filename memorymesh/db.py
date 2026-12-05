@@ -1388,17 +1388,20 @@ class MemoryDB:
                     [*LIVE_STATUSES, *tx_args],
                 ).fetchall()
             for r in rows:
+                if here is not None and r["project"] not in (here, ""):
+                    continue
                 s_toks = set(r["subject"].split("-"))
                 a_toks = set(r["attribute"].split("_"))
                 v_toks = set(re.findall(r"[a-z0-9]+", r["value"].lower()))
                 p_toks = set(r["project"].split("-")) - {""}
-                score = 2.0 * len(words & s_toks) + 1.5 * len(words & a_toks) + len(words & v_toks) + len(words & p_toks)
+                c_toks = set(r["context"].split("-")) - {""}
+                score = 2.0 * len(words & s_toks) + 1.5 * len(words & a_toks) + len(words & v_toks) + len(words & p_toks) + len(words & c_toks)
                 if score == 0:
                     continue
                 if ctx is not None:
                     score += 1.0 if r["context"] == ctx else (-0.5 if r["context"] else 0.0)
-                if here is not None:
-                    score += 1.5 if r["project"] == here else (0.0 if not r["project"] else -1.5)
+                if here is not None and r["project"] == here:
+                    score += 1.5
                 key = (r["project"], r["subject"], r["attribute"])
                 scored[key] = max(scored.get(key, 0.0), score)
 

@@ -1,34 +1,49 @@
-"""Claude Code hooks and terminal-output fact extraction."""
+"""Claude Code hooks: automatic session sync, active recall, Stop after-answer updates, and tool checks."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
-from . import paths
-from .memory import MemoryMesh
-from .models import LIVE_STATUSES
-from .normalize import normalize_attribute, normalize_value, split_scope
+from . import embeddings, paths, sync
+from .curator import Curator, CuratorError, find_claude
+from .db import LIVE_STATUSES, MemoryDB, attr_slug
 
-MAX_ITEMS, MAX_FACTS, MIN_SCORE, MAX_REMINDERS = 8, 6, 2.0, 20
-REMINDER = "MemoryMesh: if this message or your work on it brings lasting facts that aren't stored yet (about this project, or the user's machines and preferences), store them with `remember` as you go and mention them in one line; say nothing about memory otherwise."
-STOPWORDS = set("a about after again all also am an and any are as at be been before but by can could did do does doing done for from get go going got had has have having he her here hey him his how i if in into is it its just know let like ll me more my need no not now of off ok okay on once one only or our out over please re s same should so some such than thanks that the their them then there these they this those to too try up us use using ve want was we were what when where which while who why will with would yes you your".split())
-_STATING = re.compile(r"\b(?:is|are|was|were|isn't|aren't|wasn't|weren't|has|had|uses|used|runs|ran|lives|sits|points|listens|belongs|owns|owned|prefers|preferred|likes|moved|migrated|switched|changed|upgraded|downgraded|renamed|replaced|deployed|hosted|installed|stored|kept|located|based|called|named|always|never|usually|instead|default|anymore|remember|note|fyi|from now on|going forward)\b", re.I)
+MAX_ITEMS = 8
+MAX_FACTS = 6
+BG_SYNC_COOLDOWN_SEC = 60
+
+_STATING = re.compile(
+    r"\b(?:is|are|was|were|isn't|aren't|wasn't|weren't|has|had|uses|used|runs|ran|lives|sits|points|"
+    r"listens|belongs|owns|owned|prefers|preferred|likes|moved|migrated|switched|changed|upgraded|"
+    r"downgraded|renamed|replaced|deployed|hosted|installed|stored|kept|located|based|called|named|"
+    r"always|never|usually|instead|default|anymore|remember|note|fyi|from now on|going forward|decided|fixed|configured)\b",
+    re.I,
+)
 _SELF = re.compile(r"\b(?:i|i'm|i've|i'd|my|mine|we|we're|we've|our|ours)\b", re.I)
-_VALUE, _NAME = re.compile(r"\d|(?<!\w)[~.]*[/\\][\w.-]|\b[\w-]+\.[a-z]{2,5}\b|@\w", re.I), re.compile(r"(?<![.!?:]\s)(?<=\s)[A-Z][\w-]+")
+_VALUE = re.compile(r"\d|(?<!\w)[~.]*[/\\][\w.-]|\b[\w-]+\.[a-z]{2,5}\b|@\w", re.I)
+_NAME = re.compile(r"(?<![.!?:]\s)(?<=\s)[A-Z][\w-]+")
 
 _V, _SV, _LV = ("--version",), ("--version", "-V"), ("--version", "-v")
 _TOOL_GROUPS = [
     (_SV, "python python3 pip pip3 poetry conda deno rustc cargo psql postgres mysql"),
     (_LV, "node npm pnpm yarn bun tsc mvn gradle ruby gem bundle php perl docker make redis-server brew"),
-    (_V, "pyenv dotnet sqlite3 cmake"), (_SV + ("version",), "uv"), (_V + ("version",), "git gh"),
-    (_LV + ("-version", "version"), "terraform"), (("-version", "--version"), "java javac"),
-    (("version",), "go"), (("version --client",), "kubectl"), (("-version",), "ffmpeg"),
+    (_V, "pyenv dotnet sqlite3 cmake"),
+    (_SV + ("version",), "uv"),
+    (_V + ("version",), "git gh"),
+    (_LV + ("-version", "version"), "terraform"),
+    (("-version", "--version"), "java javac"),
+    (("version",), "go"),
+    (("version --client",), "kubectl"),
+    (("-version",), "ffmpeg"),
 ]
 _ALIAS = {"python3": "python", "pip3": "pip", "tsc": "typescript", "rustc": "rust", "bundle": "bundler", "redis-server": "redis", "brew": "homebrew"}
 TOOLS = {t: (f"{_ALIAS.get(t, t)}_version", flags) for flags, ts in _TOOL_GROUPS for t in ts.split()}
@@ -38,6 +53,13 @@ VERSION = re.compile(r"(?<![\w.])v?(\d+\.\d+(?:\.\d+)*(?:[-+]?(?:a|b|rc|alpha|be
 QUOTED = re.compile(r'version "(\d+(?:\.\d+)*)"')
 FAILED = re.compile(r"command not found|not recognized as|no such file|unknown option|illegal option|invalid option|^\s*(?:[\w./-]+: )?(?:fatal|error)\b|^\s*usage:", re.I | re.M)
 REDIRECT, SPLIT = re.compile(r"\s+\d?>&\d|\s+\d?>{1,2}\s*/dev/null"), re.compile(r"\s*(?:&&|;)\s*")
+
+
+def states_facts(text: str) -> bool:
+    """Fast local heuristic (<1 ms) checking whether text likely states a lasting fact."""
+    return bool(_VALUE.search(text)) or (
+        len(text.split()) >= 3 and bool(_STATING.search(text) or _SELF.search(text) or _NAME.search(text))
+    )
 
 
 def _read_one(command: str, output: str) -> tuple[str, str, str] | None:
@@ -97,143 +119,339 @@ def read_terminal(command: str, output: str) -> list[tuple[str, str, str]]:
 
 
 def fact_line(project: str, subject: str, attribute: str, context: str, values: list, status: str | None) -> str:
-    suffix = ("  [disputed: sources disagree and a question is open; don't pick one]" if status == "disputed"
-              else "  [stale: something it depends on, or its file, changed; re-confirm before relying on it]" if status == "stale" else "")
+    suffix = (
+        "  [disputed: sources disagree and a question is open; ask the user instead of guessing]" if status == "disputed"
+        else "  [stale: a dependency or source file changed; re-confirm before relying on it]" if status == "stale"
+        else ""
+    )
     return f"- {'[' + project + '] ' if project else ''}{subject}.{attribute}{' (' + context + ')' if context else ''} = {' / '.join(map(str, values))}{suffix}"
 
 
-def _event(stdin: str) -> dict:
+def _event(stdin: str) -> dict[str, Any]:
     with suppress(json.JSONDecodeError):
         if stdin.strip() and isinstance(ev := json.loads(stdin), dict):
             return ev
     return {}
 
 
-_open = lambda db: None if (p := db or paths.personal_db()) != ":memory:" and not Path(p).exists() else MemoryMesh(p)
-states_facts = lambda text: bool(_VALUE.search(text)) or (len(text.split()) >= 3 and bool(_STATING.search(text) or _SELF.search(text) or _NAME.search(text)))
+def _open_existing(db: str | None) -> MemoryDB | None:
+    p = db or paths.personal_db()
+    if p != ":memory:" and not Path(p).exists():
+        return None
+    return MemoryDB(p, embedder=embeddings.from_env())
 
 
-def session_start(stdin: str = "", db: str | None = None) -> str:
+def _maybe_spawn_bg_sync(db_path: str | None, project: str) -> bool:
+    """Trigger a debounced background sync of ~/.claude/ sessions on SessionStart."""
+    if os.environ.get("MEMORYMESH_NO_BG_SYNC") == "1" or (db_path and db_path == ":memory:"):
+        return False
+    if find_claude() is None:
+        return False
+    stamp = paths.home() / ".last_sync_spawn"
+    with suppress(OSError, ValueError):
+        if stamp.exists() and time.time() - float(stamp.read_text().strip() or 0) < BG_SYNC_COOLDOWN_SEC:
+            return False
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(str(time.time()))
+    cmd = [sys.executable, "-m", "memorymesh", "sync", "--quiet"]
+    if db_path:
+        cmd += ["--db", db_path]
+    if project:
+        cmd += ["--project", project]
+    with suppress(OSError):
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    return False
+
+
+def session_start(stdin: str = "", db: str | None = None, *, auto_sync: bool = True) -> str:
+    """SessionStart hook: check watched files, trigger background sync, inject compact memory briefing."""
     event = _event(stdin)
-    if (memory := _open(db)) is None:
+    project = paths.detect_project(event.get("cwd") or None)
+    if auto_sync:
+        _maybe_spawn_bg_sync(db, project)
+    memory = _open_existing(db)
+    if memory is None:
         return ""
     try:
-        project = paths.detect_project(event.get("cwd") or None)
         with suppress(Exception):
             memory.check_files(project)
-        seen, profile = memory.attention(project), []
-        with suppress(Exception):
-            profile = memory.profile(project, flagged=False)
+        profile = memory.profile(project, limit=8)
+        seen = memory.attention(project)
         questions, stale = seen["questions"], seen["stale"]
-        if not (profile or questions or stale):
+        recent_sessions = [
+            s for s in memory.list_sessions(project, limit=3)
+            if s.get("summary") or s.get("open_tasks")
+        ][:2]
+        if not (profile or questions or stale or recent_sessions):
             return ""
-        lines = [f"MemoryMesh, the user's personal memory ({f'project {project!r} and ' if project else ''}global facts):"]
+        lines = [f"MemoryMesh personal memory ({f'project {project!r} and ' if project else ''}global facts):"]
         if profile:
-            lines += ["Facts most likely to matter here, latest confirmed first (use them rather than asking again, and recall for more):",
-                      *(fact_line(p["project"], p["subject"], p["attribute"], p["context"] or "", [p["value"]] if p["value"] is not None else p.get("values", []), p["status"]) for p in profile)]
+            lines.append("Active facts (use these automatically rather than asking again):")
+            lines.extend(
+                fact_line(p["project"], p["subject"], p["attribute"], p["context"], [p["value"]], p["status"])
+                for p in profile
+            )
+        if recent_sessions:
+            lines.append("Recent session continuity:")
+            for s in recent_sessions:
+                label = s["title"] or s["session_id"][:12]
+                part = s["summary"] or ""
+                if s["open_tasks"]:
+                    part = f"{part} Next: {'; '.join(s['open_tasks'][:2])}." if part else f"Next: {'; '.join(s['open_tasks'][:2])}."
+                lines.append(f"- [{s['project'] or 'global'}] {label}: {part}")
         if questions:
-            lines += ["Open questions (tell the user when relevant; only they can answer, with resolve_question):",
-                      *(f"- #{q['id']} {'[' + q['project'] + '] ' if q['project'] else ''}{q['question']}" for q in questions[:MAX_ITEMS])]
+            lines.append("Open disputes (ask the user when relevant; only they can resolve via resolve_dispute):")
+            lines.extend(
+                f"- #{q['id']} {'[' + q['project'] + '] ' if q['project'] else ''}{q['question']}"
+                for q in questions[:MAX_ITEMS]
+            )
         if stale:
-            lines += ["Stale facts (re-confirm before relying on them, and store them again once you have):",
-                      *(f"- {'[' + s['project'] + '] ' if s['project'] else ''}{s['subject']}.{s['attribute']}{'@' + s['context'] if s['context'] else ''} = {s['value']} ({s['reason'].removeprefix('Stale: ').removesuffix(' Needs re-confirmation.')})" for s in stale[:MAX_ITEMS])]
+            lines.append("Stale facts (re-confirm before relying on them):")
+            lines.extend(
+                f"- {'[' + s['project'] + '] ' if s['project'] else ''}{s['subject']}.{s['attribute']}"
+                f"{'@' + s['context'] if s['context'] else ''} = {s['value']} ({s['reason']})"
+                for s in stale[:MAX_ITEMS]
+            )
         if more := max(0, len(questions) - MAX_ITEMS) + max(0, len(stale) - MAX_ITEMS):
-            lines.append(f"({more} more: call open_questions)")
+            lines.append(f"({more} more items waiting — check via search_memory or open_dashboard)")
         return "\n".join(lines)
     finally:
-        memory.store.conn.close()
-
-
-def _remind(session_id: object) -> bool:
-    if not (name := re.sub(r"[^A-Za-z0-9_-]", "", session_id)[:80] if isinstance(session_id, str) else ""):
-        return True
-    with suppress(OSError, ValueError):
-        folder = paths.home() / "reminders"
-        path = folder / name
-        if path.exists():
-            count = int(path.read_text().strip() or 0)
-        else:
-            count = 0
-            folder.mkdir(parents=True, exist_ok=True)
-            for f in folder.iterdir():
-                if f.stat().st_mtime < time.time() - 172800:
-                    f.unlink(missing_ok=True)
-        if count >= MAX_REMINDERS:
-            return False
-        path.write_text(str(count + 1))
-    return True
+        memory.close()
 
 
 def prompt(stdin: str = "", db: str | None = None) -> str:
+    """UserPromptSubmit hook: actively search MemoryMesh and inject matching facts + dependents."""
     event = _event(stdin)
-    text = event.get("prompt") or ""
-    if not text.strip() or text.lstrip().startswith("/"):
+    text = (event.get("prompt") or "").strip()
+    if not text or text.startswith("/"):
         return ""
-    facts = ""
-    if (memory := _open(db)) is not None:
-        try:
-            project = paths.detect_project(event.get("cwd") or None)
-            words = {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 1 and w not in STOPWORDS}
-            slots: dict[tuple, float] = {}
-            for r in memory.store.search(words):
-                proj, bare = split_scope(r["subject_norm"])
-                if not proj or proj == project:
-                    ctx = r["context"] or ""
-                    score = 2.0 * len(words & set(bare.split("-"))) + 1.5 * len(words & set(r["attribute_norm"].split("_"))) + len(words & set(re.findall(r"[a-z0-9]+", ctx.lower()))) + len(words & set(r["value_norm"].split()))
-                    slots[(proj, bare, r["attribute_norm"], ctx)] = max(slots.get((proj, bare, r["attribute_norm"], ctx), 0), score)
-            strong = {(k[0], k[1]) for k, s in slots.items() if s >= MIN_SCORE}
-            picked = sorted((k for k, s in slots.items() if s >= MIN_SCORE or (k[0], k[1]) in strong), key=lambda k: -slots[k])[:MAX_FACTS]
-            lines = [fact_line(p, b, a, c, vals, ans.get("status")) for p, b, a, c in picked
-                     for ans in [memory.current(b, a, c or None, project=p)] if (vals := ans.get("values") or ([ans["value"]] if ans.get("value") else []))]
-            if lines:
-                facts = "\n".join(["MemoryMesh facts that may bear on this message (use them rather than asking again, and recall for more):", *lines])
-        finally:
-            memory.store.conn.close()
-    return "\n".join(p for p in (facts, REMINDER if states_facts(text) and _remind(event.get("session_id")) else "") if p)
+    memory = _open_existing(db)
+    if memory is None:
+        return ""
+    try:
+        project = paths.detect_project(event.get("cwd") or None)
+        hits = memory.search(text, project=project, limit=MAX_FACTS)
+        if not hits:
+            return ""
+        lines = ["MemoryMesh relevant facts (use automatically; call search_memory or time_travel for deeper history):"]
+        for h in hits:
+            vals = h["values"] or ([h["value"]] if h["value"] else [])
+            if not vals:
+                continue
+            lines.append(fact_line(h["project"], h["subject"], h["attribute"], h["context"], vals, h["status"]))
+            for d in h.get("dependents") or []:
+                lines.append(
+                    f"  -> depends on this: {'[' + d['project'] + '] ' if d['project'] else ''}"
+                    f"{d['subject']}.{d['attribute']} = {d['value']} [{d['status']}]"
+                )
+        return "\n".join(lines) if len(lines) > 1 else ""
+    finally:
+        memory.close()
+
+
+def _extract_turn_payload(event: dict[str, Any], db_path: str | None) -> dict[str, Any] | None:
+    """Slice out only the newest turn from transcript_path (plus last_assistant_message)."""
+    project = paths.detect_project(event.get("cwd") or None)
+    sid = str(event.get("session_id") or "").strip()
+    tpath_raw = str(event.get("transcript_path") or "").strip()
+    last_reply = str(event.get("last_assistant_message") or "").strip()
+
+    turns: list[dict[str, str]] = []
+    title = started = ended = ""
+    byte_offset = 0
+    mtime = 0.0
+
+    if tpath_raw and Path(tpath_raw).is_file():
+        tpath = Path(tpath_raw)
+        sid = sid or tpath.stem
+        prev_offset = 0
+        if (mem := _open_existing(db_path)) is not None:
+            try:
+                prev = mem.get_session(sid)
+                prev_offset = prev["byte_offset"] if prev else 0
+            finally:
+                mem.close()
+        delta = sync.read_transcript_delta(tpath, prev_offset)
+        turns = delta["turns"]
+        title, started, ended = delta["title"], delta["started_at"], delta["ended_at"]
+        byte_offset = delta["byte_offset"]
+        with suppress(OSError):
+            mtime = tpath.stat().st_mtime
+
+    if last_reply and (not turns or turns[-1]["role"] != "assistant" or last_reply[:80] not in turns[-1]["text"]):
+        turns.append({"role": "assistant", "text": last_reply[:1200], "at": ended})
+
+    if not turns:
+        return None
+    combined = " ".join(t["text"] for t in turns)
+    worth = len(combined) >= 20 and states_facts(combined)
+    return {
+        "session_id": sid,
+        "project": project,
+        "transcript_path": tpath_raw,
+        "title": title,
+        "started_at": started,
+        "ended_at": ended,
+        "byte_offset": byte_offset,
+        "mtime": mtime,
+        "turns": turns,
+        "worth_curating": worth,
+    }
+
+
+def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator: Curator | None = None) -> dict[str, Any]:
+    """Process one completed Claude turn and update MemoryDB via the Curator."""
+    db_path = db or paths.personal_db()
+    memory = MemoryDB(db_path)
+    try:
+        sid = payload.get("session_id") or ""
+        project = payload.get("project") or ""
+        turns = payload.get("turns") or []
+        text = sync.format_turns(turns, title=payload.get("title") or "")
+        curated = {"results": [], "summary": "", "open_tasks": [], "skipped": []}
+        if text and payload.get("worth_curating", True):
+            cur = curator or Curator()
+            with suppress(CuratorError):
+                curated = cur.curate(
+                    memory, text, project=project, source="user",
+                    session_id=sid, mode="turn",
+                    extra_context={"session_title": payload.get("title") or ""},
+                )
+        if sid:
+            memory.upsert_session(
+                sid,
+                project=project,
+                path=payload.get("transcript_path") or "",
+                title=payload.get("title") or "",
+                started_at=payload.get("started_at") or None,
+                ended_at=payload.get("ended_at") or None,
+                byte_offset=int(payload.get("byte_offset") or 0),
+                mtime=float(payload.get("mtime") or 0.0),
+                summary=curated.get("summary") or "",
+                open_tasks=curated.get("open_tasks") or None,
+                facts_delta=len(curated.get("results") or []),
+            )
+        return {"updated": len(curated.get("results") or []), "session_id": sid}
+    finally:
+        memory.close()
+
+
+def after_answer(
+    stdin: str = "",
+    db: str | None = None,
+    *,
+    background: bool = True,
+    curator: Curator | None = None,
+) -> str:
+    """Stop hook: after every Claude reply, check if memory should be updated (zero-lag background worker)."""
+    event = _event(stdin)
+    if not event or event.get("stop_hook_active"):
+        return ""
+    payload = _extract_turn_payload(event, db)
+    if payload is None:
+        return ""
+    if not payload["worth_curating"]:
+        if payload["session_id"] and (mem := _open_existing(db)) is not None:
+            try:
+                mem.upsert_session(
+                    payload["session_id"], project=payload["project"], path=payload["transcript_path"],
+                    byte_offset=payload["byte_offset"], mtime=payload["mtime"],
+                )
+            finally:
+                mem.close()
+        return ""
+    if not background:
+        after_answer_worker(payload, db=db, curator=curator)
+        return ""
+    if find_claude() is None:
+        return ""
+    cmd = [sys.executable, "-m", "memorymesh", "hook", "after-answer-worker"]
+    env = {**os.environ, **({"MEMORYMESH_DB": db} if db else {})}
+    with suppress(OSError):
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env=env, start_new_session=True,
+        )
+        if proc.stdin:
+            proc.stdin.write(json.dumps(payload).encode("utf-8"))
+            proc.stdin.close()
+    return ""
 
 
 def tool_output(stdin: str = "", db: str | None = None) -> str:
+    """PostToolUse hook: spot lasting facts in Bash output and detect edits to watched files."""
     event = _event(stdin)
+    tool_name = event.get("tool_name") or ""
+    tool_input = event.get("tool_input") or {}
+    project = paths.detect_project(event.get("cwd") or None)
+
+    if tool_name in ("Edit", "Write", "MultiEdit"):
+        raw_path = tool_input.get("file_path") or tool_input.get("path") or ""
+        if not raw_path:
+            return ""
+        edited = paths.resolve(str(raw_path), event.get("cwd") or None)
+        memory = _open_existing(db)
+        if memory is None:
+            return ""
+        try:
+            flagged = [f for f in memory.check_files(project) if f["file"] == edited]
+            if not flagged:
+                return ""
+            names = ", ".join(f"{f['subject']}.{f['attribute']}" for f in flagged[:4])
+            ctx = f"MemoryMesh: editing {Path(edited).name} marked {names} stale. Update memory if the value changed."
+            return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": ctx}})
+        finally:
+            memory.close()
+
     resp = event.get("tool_response") or {}
-    if event.get("tool_name") != "Bash" or not (isinstance(resp, str) or (isinstance(resp, dict) and not resp.get("interrupted"))):
+    if tool_name != "Bash" or not (isinstance(resp, str) or (isinstance(resp, dict) and not resp.get("interrupted"))):
         return ""
     output = resp if isinstance(resp, str) else ((resp.get("stdout") or "") if (resp.get("stdout") or "").strip() else (resp.get("stderr") or ""))
-    if not (facts := read_terminal((event.get("tool_input") or {}).get("command") or "", output if isinstance(output, str) else "")):
+    facts = read_terminal(tool_input.get("command") or "", output if isinstance(output, str) else "")
+    if not facts:
         return ""
-    new: list[tuple[tuple[str, str, str], list[str]]] = [(f, []) for f in facts]
-    if (memory := _open(db)) is not None:
+    unseen: list[tuple[str, str, str]] = []
+    memory = _open_existing(db)
+    if memory is not None:
         try:
-            project, aliases, kept = paths.detect_project(event.get("cwd") or None), memory.store.aliases("attribute"), []
+            active_rows = [r for r in memory._rows_at(None) if r.status in LIVE_STATUSES and r.project in (project, "")]
             for attr, val, where in facts:
-                a = normalize_attribute(attr, aliases)
-                v = normalize_value(val, a)
-                live = [(split_scope(r.subject_norm), r) for r in memory.store.rows_at(None, attribute_norm=a) if r.status in LIVE_STATUSES and split_scope(r.subject_norm)[0] in (project, "")]
-                if not any(r.value_norm == v for _, r in live):
-                    kept.append(((attr, val, where), [f"{'[' + p + '] ' if p else ''}{b}.{attr} = {r.value}" for (p, b), r in live if bool(p) == (where == "project")]))
-            new = kept
-        except Exception:
-            pass
+                a_norm = attr_slug(attr)
+                if not any(r.attribute == a_norm and r.value.lower() == val.lower() for r in active_rows):
+                    unseen.append((attr, val, where))
         finally:
-            memory.store.conn.close()
-    if not new:
+            memory.close()
+    else:
+        unseen = list(facts)
+    if not unseen:
         return ""
-    stated = [f"{a} = {v} for {'this machine' if w == 'machine' else 'this project' + chr(39) + 's environment'}" + (f", while memory has {' and '.join(o[:2])}" if o else "") for (a, v, w), o in new]
-    scopes = [s for ok, s in ((any(w == "machine" for (_, _, w), _ in new), 'scope "global" and the subject memory uses for this machine'),
-                              (any(w == "project" for (_, _, w), _ in new), "the default project scope for this project's environment")) if ok]
-    ctx = f"MemoryMesh: that output states {'; '.join(stated)}. If it is worth keeping, store it with `remember` (source \"terminal\", origin \"tool\", {', or '.join(scopes)}) and mention it in one line; otherwise say nothing about it."
+    stated = "; ".join(f"{a} = {v} ({'machine' if w == 'machine' else 'project'})" for a, v, w in unseen)
+    ctx = f"MemoryMesh: terminal output states {stated}. Call update_memory if worth keeping (source='terminal', origin='tool')."
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": ctx}})
 
 
-HOOKS = {"session-start": session_start, "prompt": prompt, "tool-output": tool_output}
+HOOKS = {
+    "session-start": session_start,
+    "prompt": prompt,
+    "after-answer": after_answer,
+    "tool-output": tool_output,
+}
 
 
 def main(name: str) -> int:
+    raw = sys.stdin.read() if not sys.stdin.isatty() else ""
+    if name == "after-answer-worker":
+        with suppress(Exception):
+            if payload := _event(raw):
+                after_answer_worker(payload)
+        return 0
     if name not in HOOKS:
         print(f"unknown hook: {name}", file=sys.stderr)
         return 2
     try:
-        if text := HOOKS[name](sys.stdin.read() if not sys.stdin.isatty() else ""):
+        if text := HOOKS[name](raw):
             print(text)
     except Exception as e:
-        print(f"MemoryMesh hook could not read the memory: {e}", file=sys.stderr)
+        print(f"MemoryMesh hook error: {e}", file=sys.stderr)
     return 0

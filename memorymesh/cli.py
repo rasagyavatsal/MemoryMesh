@@ -143,7 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("uninstall", "undo what install set up", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(True, a.yes, a.dry_run),
          [("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"})]),
         ("hook", "run a Claude Code hook", lambda a: __import__("memorymesh.hook", fromlist=["main"]).main(a.name),
-         [("name", {"choices": ["session-start", "prompt", "tool-output"]})]),
+         [("name", {"choices": ["session-start", "prompt", "after-answer", "after-answer-worker", "tool-output"]})]),
     ]
     for name, help_text, fn, flags in specs:
         sp = sub.add_parser(name, help=help_text)
