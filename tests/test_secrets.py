@@ -103,3 +103,21 @@ def test_remember_over_mcp_says_why_it_refused():
     text = out.content[0].text
     assert "an Anthropic API key" in text and "where the secret is kept" in text
     assert SECRETS["anthropic"] not in text
+
+
+@pytest.mark.parametrize("name", sorted(SECRETS))
+def test_redact_takes_out_each_kind_of_secret_and_keeps_the_words(name):
+    from memorymesh.sensitive import REMOVED, redact
+    secret = SECRETS[name]
+    if name == "private key":  # a key block without its END line is removed to the end of the text
+        secret += "\n-----END " + "OPENSSH PRIVATE KEY-----"
+    text = redact(f"the key is {secret} for the shop")
+    assert REMOVED in text and text.startswith("the key is") and text.endswith("for the shop")
+    assert find_secret(text) is None
+
+
+def test_redact_keeps_the_user_name_in_a_url_and_leaves_ordinary_values_alone():
+    from memorymesh.sensitive import redact
+    assert redact(SECRETS["url password"]) == "postgres://app:[secret removed]@db.internal:5432/shop"
+    for value in ORDINARY:
+        assert redact(f"value: {value}") == f"value: {value}"

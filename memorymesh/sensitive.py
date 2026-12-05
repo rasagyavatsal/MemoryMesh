@@ -82,20 +82,22 @@ def _entropy(text: str) -> float:
     return -sum(n / len(text) * math.log2(n / len(text)) for n in counts.values())
 
 
+def _is_random(text: str, run: re.Match) -> bool:
+    """Whether one long run of key characters in ``text`` reads as random rather than as words."""
+    start = run.start()
+    if _HEX_OR_UUID.fullmatch(run.group()) or _DIGEST.search(text[max(0, start - 7):start + 7]):
+        return False
+    body = run.group().strip("=")
+    lower = re.findall("[a-z]+", body)
+    # Words in camelCase or snake_case have long lowercase runs; random characters
+    # rarely put more than two lowercase letters in a row.
+    return bool(lower and re.search("[A-Z]", body) and re.search("[0-9]", body)
+                and sum(map(len, lower)) / len(lower) <= 2.5 and _entropy(body) >= 4.0)
+
+
 def _random_run(text: str) -> bool:
     """A long string of key characters that reads as random rather than as words."""
-    for run in _RUN.findall(text):
-        start = text.find(run)
-        if _HEX_OR_UUID.fullmatch(run) or _DIGEST.search(text[max(0, start - 7):start + 7]):
-            continue
-        body = run.strip("=")
-        lower = re.findall("[a-z]+", body)
-        # Words in camelCase or snake_case have long lowercase runs; random characters
-        # rarely put more than two lowercase letters in a row.
-        if (lower and re.search("[A-Z]", body) and re.search("[0-9]", body)
-                and sum(map(len, lower)) / len(lower) <= 2.5 and _entropy(body) >= 4.0):
-            return True
-    return False
+    return any(_is_random(text, run) for run in _RUN.finditer(text))
 
 
 def _secret_attribute(attribute: str) -> bool:
@@ -124,6 +126,31 @@ def find_secret(text: Optional[str], attribute: str = "") -> Optional[str]:
             and not _REFERENCE.match(value)):
         return f"the value of '{attribute}'"
     return None
+
+
+REMOVED = "[secret removed]"
+_KEY_BLOCK = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----.*?"
+                        r"(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.DOTALL)
+
+
+def redact(text: str) -> str:
+    """``text`` with everything ``find_secret`` would flag replaced by ``REMOVED``.
+
+    For free text read from elsewhere, such as old session transcripts, that is passed
+    on to a model: the words stay, the keys, tokens and passwords in them don't.
+    """
+    if not text:
+        return text
+    text = _KEY_BLOCK.sub(REMOVED, text)
+    for _, pattern in _PREFIXED_RE + _OTHER:
+        text = pattern.sub(REMOVED, text)
+
+    def password(m: re.Match) -> str:
+        if _REFERENCE.match(m.group(1)):
+            return m.group()
+        return m.group()[:m.start(1) - m.start()] + REMOVED + "@"
+    text = _URL_PASSWORD.sub(password, text)
+    return _RUN.sub(lambda m: REMOVED if _is_random(text, m) else m.group(), text)
 
 
 def mask(text: str) -> str:
