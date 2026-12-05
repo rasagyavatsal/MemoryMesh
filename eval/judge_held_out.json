@@ -1,0 +1,155 @@
+{
+  "runs": 3,
+  "files": {
+    "Held-out scenarios": {
+      "n_scenarios": 28,
+      "n_queries": 66,
+      "rules_correct": 65,
+      "judge_correct": [
+        66,
+        66,
+        66
+      ],
+      "same_answer_every_run": 66,
+      "changed_between_runs": [],
+      "by_category": {
+        "basic": {
+          "rules": 3,
+          "judge": [
+            3,
+            3,
+            3
+          ],
+          "total": 3
+        },
+        "change-vs-correction": {
+          "rules": 12,
+          "judge": [
+            12,
+            12,
+            12
+          ],
+          "total": 12
+        },
+        "context": {
+          "rules": 4,
+          "judge": [
+            4,
+            4,
+            4
+          ],
+          "total": 4
+        },
+        "dependency": {
+          "rules": 4,
+          "judge": [
+            4,
+            4,
+            4
+          ],
+          "total": 4
+        },
+        "dispute": {
+          "rules": 7,
+          "judge": [
+            7,
+            7,
+            7
+          ],
+          "total": 7
+        },
+        "independence": {
+          "rules": 1,
+          "judge": [
+            1,
+            1,
+            1
+          ],
+          "total": 1
+        },
+        "matching": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "multi-valued": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "refinement": {
+          "rules": 1,
+          "judge": [
+            1,
+            1,
+            1
+          ],
+          "total": 1
+        },
+        "reinforcement": {
+          "rules": 2,
+          "judge": [
+            2,
+            2,
+            2
+          ],
+          "total": 2
+        },
+        "replay": {
+          "rules": 5,
+          "judge": [
+            5,
+            5,
+            5
+          ],
+          "total": 5
+        },
+        "retraction": {
+          "rules": 2,
+          "judge": [
+            3,
+            3,
+            3
+          ],
+          "total": 3
+        },
+        "temporal": {
+          "rules": 15,
+          "judge": [
+            15,
+            15,
+            15
+          ],
+          "total": 15
+        },
+        "trust": {
+          "rules": 5,
+          "judge": [
+            5,
+            5,
+            5
+          ],
+          "total": 5
+        }
+      },
+      "judge_failures": [
+        [],
+        [],
+        []
+      ]
+    }
+  },
+  "cost_usd": 1.94,
+  "calls": 264,
+  "models": [
+    "claude-sonnet-5-5"
+  ]
+}
