@@ -20,7 +20,7 @@ believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's emai
 
 ## Running it
 
-To install MemoryMesh directly inside Claude Code as a plugin (requires [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer):
+To install MemoryMesh directly in-app as a plugin (requires [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer), run this inside Claude Code—or in the Claude Desktop app open **Customize → Plugins → Add** and add `rasagyavatsal/MemoryMesh`:
 
 ```text
 /plugin install memorymesh --marketplace rasagyavatsal/MemoryMesh
