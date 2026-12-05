@@ -28,7 +28,7 @@ def test_eval_memorymesh_beats_baselines():
 
 def test_eval_memorymesh_never_asks_what_it_should_settle():
     d = run()["disputes"]["MemoryMesh"]
-    assert d["should_settle"] >= 30 and d["false_disputes"] == 0
+    assert d["should_settle"] >= 50 and d["false_disputes"] == 0
     assert d["precision"] == 1.0 and d["recall"] == 1.0
 
 

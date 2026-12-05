@@ -482,6 +482,237 @@
         {"type": "current", "subject": "server-b", "attribute": "python_version", "expect": {"value": "3.12", "status": "current"}},
         {"type": "as_of", "subject": "server-b", "attribute": "python_version", "when": "2026-06-15", "expect": {"value": "3.11"}}
       ]
+    },
+    {
+      "id": "S42", "category": "change-vs-correction", "name": "An equally trusted person saying the value changed replaces it without asking",
+      "sources": {"alice": 0.7, "bob": 0.7},
+      "observations": [
+        {"subject": "payments-team", "attribute": "oncall_lead", "value": "Ravi", "source": "alice", "learned_at": "2026-06-01"},
+        {"subject": "payments-team", "attribute": "oncall_lead", "value": "Priya", "source": "bob", "learned_at": "2026-06-03", "kind": "change", "quote": "Priya took over as on-call lead from Ravi this week."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-team", "attribute": "oncall_lead", "expect": {"value": "priya", "status": "current"}},
+        {"type": "as_of", "subject": "payments-team", "attribute": "oncall_lead", "when": "2026-06-02", "expect": {"value": "ravi", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S43", "category": "temporal", "name": "An equally trusted person giving the date of a change replaces the old value",
+      "sources": {"alice": 0.7, "bob": 0.7},
+      "observations": [
+        {"subject": "build-server", "attribute": "ram_gb", "value": "32", "source": "alice", "learned_at": "2026-06-01"},
+        {"subject": "build-server", "attribute": "ram_gb", "value": "64", "source": "bob", "learned_at": "2026-06-05", "valid_from": "2026-06-04"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "build-server", "attribute": "ram_gb", "expect": {"value": "64", "status": "current"}},
+        {"type": "as_of", "subject": "build-server", "attribute": "ram_gb", "when": "2026-06-02", "expect": {"value": "32", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S44", "category": "temporal", "name": "A dated change from a slightly less trusted source replaces the old value",
+      "observations": [
+        {"subject": "cache-01", "attribute": "redis_version", "value": "7.0", "source": "cmdb", "learned_at": "2026-05-01"},
+        {"subject": "cache-01", "attribute": "redis_version", "value": "7.2", "source": "deploy-log", "learned_at": "2026-06-11", "valid_from": "2026-06-10"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "cache-01", "attribute": "redis_version", "expect": {"value": "7.2", "status": "current"}},
+        {"type": "as_of", "subject": "cache-01", "attribute": "redis_version", "when": "2026-06-01", "expect": {"value": "7.0", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S45", "category": "change-vs-correction", "name": "A much stronger source replaces a fact unconfirmed for months as a change",
+      "observations": [
+        {"subject": "build-server", "attribute": "node_version", "value": "18", "source": "slack", "learned_at": "2026-03-01"},
+        {"subject": "build-server", "attribute": "node_version", "value": "20", "source": "cmdb", "learned_at": "2026-06-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "build-server", "attribute": "node_version", "expect": {"value": "20", "status": "current"}},
+        {"type": "as_of", "subject": "build-server", "attribute": "node_version", "when": "2026-04-01", "expect": {"value": "18"}}
+      ]
+    },
+    {
+      "id": "S46", "category": "trust", "name": "A much stronger source corrects a weak one the next day",
+      "observations": [
+        {"subject": "staging-db", "attribute": "host", "value": "db-3.internal", "source": "wiki-draft", "learned_at": "2026-07-01"},
+        {"subject": "staging-db", "attribute": "host", "value": "db-4.internal", "source": "runbook", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "staging-db", "attribute": "host", "expect": {"value": "db-4.internal", "status": "current"}},
+        {"type": "as_of", "subject": "staging-db", "attribute": "host", "when": "2026-07-01T12:00:00", "expect": {"value": "db-4.internal"}}
+      ]
+    },
+    {
+      "id": "S47", "category": "change-vs-correction", "name": "A stated correction from a much stronger source rewrites the value",
+      "observations": [
+        {"subject": "api-gateway", "attribute": "timeout_seconds", "value": "30", "source": "vendor-email", "learned_at": "2026-06-01"},
+        {"subject": "api-gateway", "attribute": "timeout_seconds", "value": "60", "source": "cmdb", "learned_at": "2026-06-20", "kind": "correction", "quote": "The gateway timeout is 60s; the vendor's 30s was wrong."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "api-gateway", "attribute": "timeout_seconds", "expect": {"value": "60", "status": "current"}},
+        {"type": "as_of", "subject": "api-gateway", "attribute": "timeout_seconds", "when": "2026-06-10", "expect": {"value": "60"}}
+      ]
+    },
+    {
+      "id": "S48", "category": "trust", "name": "A much weaker contradiction is rejected without a question",
+      "observations": [
+        {"subject": "billing-api", "attribute": "owner", "value": "team-billing", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "billing-api", "attribute": "owner", "value": "team-finance", "source": "vendor-email", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "billing-api", "attribute": "owner", "expect": {"value": "team-billing", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S49", "category": "reinforcement", "name": "Weak sources repeating the known value reinforce it",
+      "observations": [
+        {"subject": "shop-db", "attribute": "backup_schedule", "value": "nightly", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "shop-db", "attribute": "backup_schedule", "value": "Nightly", "source": "slack", "learned_at": "2026-07-03"},
+        {"subject": "shop-db", "attribute": "backup_schedule", "value": "nightly", "source": "wiki-draft", "learned_at": "2026-07-04"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "shop-db", "attribute": "backup_schedule", "expect": {"value": "nightly", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S50", "category": "reinforcement", "name": "The same value in other words reinforces it",
+      "observations": [
+        {"subject": "web-frontend", "attribute": "deploy_day", "value": "Tuesday", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "web-frontend", "attribute": "deploy_day", "value": "tue", "source": "standup", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "web-frontend", "attribute": "deploy_day", "expect": {"value": "tuesday", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S51", "category": "reinforcement", "name": "Repeating a value months after it was learned confirms it",
+      "observations": [
+        {"subject": "analytics-db", "attribute": "region", "value": "eu-west-1", "source": "cmdb", "learned_at": "2026-01-10"},
+        {"subject": "analytics-db", "attribute": "region", "value": "eu-west-1", "source": "standup", "learned_at": "2026-06-01"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "analytics-db", "attribute": "region", "expect": {"value": "eu-west-1", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S52", "category": "refinement", "name": "A more specific version from an equally trusted person refines the belief",
+      "sources": {"alice": 0.7, "bob": 0.7},
+      "observations": [
+        {"subject": "laptop", "attribute": "kubectl_version", "value": "1.29", "source": "alice", "learned_at": "2026-07-01"},
+        {"subject": "laptop", "attribute": "kubectl_version", "value": "1.29.3", "source": "bob", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "laptop", "attribute": "kubectl_version", "expect": {"value": "1.29.3", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S53", "category": "refinement", "name": "A narrower zone refines a region",
+      "observations": [
+        {"subject": "shop-db", "attribute": "availability_zone", "value": "us-east-1", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "shop-db", "attribute": "availability_zone", "value": "us-east-1b", "source": "cmdb", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "shop-db", "attribute": "availability_zone", "expect": {"value": "us-east-1b", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S54", "category": "refinement", "name": "A less specific claim from a stronger source keeps the detail",
+      "observations": [
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "16.4", "source": "standup", "learned_at": "2026-07-01"},
+        {"subject": "payments-db", "attribute": "postgres_version", "value": "16", "source": "cmdb", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "payments-db", "attribute": "postgres_version", "expect": {"value": "16.4", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S55", "category": "context", "name": "Different clients' values coexist",
+      "sources": {"alice": 0.7, "bob": 0.7},
+      "observations": [
+        {"subject": "invoice-service", "attribute": "currency", "value": "USD", "context": "client-acme", "source": "alice", "learned_at": "2026-07-01"},
+        {"subject": "invoice-service", "attribute": "currency", "value": "EUR", "context": "client-zenith", "source": "bob", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "invoice-service", "attribute": "currency", "context": "client-acme", "expect": {"value": "usd", "status": "current"}},
+        {"type": "current", "subject": "invoice-service", "attribute": "currency", "context": "client-zenith", "expect": {"value": "eur", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S56", "category": "context", "name": "A weak source's staging value does not contest production",
+      "observations": [
+        {"subject": "checkout-service", "attribute": "replicas", "value": "6", "context": "prod", "source": "cmdb", "learned_at": "2026-07-01"},
+        {"subject": "checkout-service", "attribute": "replicas", "value": "2", "context": "staging", "source": "slack", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "checkout-service", "attribute": "replicas", "context": "prod", "expect": {"value": "6", "status": "current"}},
+        {"type": "current", "subject": "checkout-service", "attribute": "replicas", "context": "staging", "expect": {"value": "2", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S57", "category": "context", "name": "Three environments each keep their own value",
+      "observations": [
+        {"subject": "search-api", "attribute": "log_retention_days", "value": "3", "context": "dev", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "search-api", "attribute": "log_retention_days", "value": "14", "context": "staging", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "search-api", "attribute": "log_retention_days", "value": "90", "context": "prod", "source": "cmdb", "learned_at": "2026-07-02"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "search-api", "attribute": "log_retention_days", "context": "dev", "expect": {"value": "3"}},
+        {"type": "current", "subject": "search-api", "attribute": "log_retention_days", "context": "staging", "expect": {"value": "14"}},
+        {"type": "current", "subject": "search-api", "attribute": "log_retention_days", "context": "prod", "expect": {"value": "90"}}
+      ]
+    },
+    {
+      "id": "S58", "category": "temporal", "name": "A past value reported late becomes history without a question",
+      "observations": [
+        {"subject": "reporting-db", "attribute": "postgres_version", "value": "16", "source": "cmdb", "learned_at": "2026-06-01"},
+        {"subject": "reporting-db", "attribute": "postgres_version", "value": "14", "source": "runbook", "learned_at": "2026-07-01", "valid_to": "2026-03-01", "quote": "reporting-db ran Postgres 14 until March."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "reporting-db", "attribute": "postgres_version", "expect": {"value": "16", "status": "current"}},
+        {"type": "as_of", "subject": "reporting-db", "attribute": "postgres_version", "when": "2026-02-01", "expect": {"value": "14", "status": "historical"}}
+      ]
+    },
+    {
+      "id": "S59", "category": "temporal", "name": "A scheduled change from the same source waits for its date",
+      "observations": [
+        {"subject": "payments-team", "attribute": "oncall_rotation", "value": "weekly", "source": "runbook", "learned_at": "2026-07-01"},
+        {"subject": "payments-team", "attribute": "oncall_rotation", "value": "biweekly", "source": "runbook", "learned_at": "2026-08-01", "valid_from": "2026-09-01", "quote": "From September the rotation goes biweekly."}
+      ],
+      "queries": [
+        {"type": "believed_at", "subject": "payments-team", "attribute": "oncall_rotation", "at": "2026-08-02", "expect": {"value": "weekly", "scheduled": ["biweekly"]}},
+        {"type": "believed_at", "subject": "payments-team", "attribute": "oncall_rotation", "at": "2026-09-02", "expect": {"value": "biweekly"}}
+      ]
+    },
+    {
+      "id": "S60", "category": "multi-valued", "name": "A new value of a multi-valued attribute is added, not disputed",
+      "observations": [
+        {"subject": "platform-team", "attribute": "members", "value": "alice", "source": "cmdb", "learned_at": "2026-07-01", "multi_valued": true},
+        {"subject": "platform-team", "attribute": "members", "value": "bob", "source": "slack", "learned_at": "2026-07-02"},
+        {"subject": "platform-team", "attribute": "members", "value": "carol", "source": "standup", "learned_at": "2026-07-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "platform-team", "attribute": "members", "expect": {"status": "current", "values": ["alice", "bob", "carol"]}}
+      ]
+    },
+    {
+      "id": "S61", "category": "retraction", "name": "After a source retracts its claim, a new value is added without a question",
+      "observations": [
+        {"subject": "staging-db", "attribute": "owner", "value": "dana", "source": "slack", "learned_at": "2026-07-01"},
+        {"subject": "staging-db", "attribute": "owner", "value": "dana", "source": "slack", "learned_at": "2026-07-02", "op": "retract", "quote": "Ignore that, Dana doesn't own staging-db."},
+        {"subject": "staging-db", "attribute": "owner", "value": "eli", "source": "slack", "learned_at": "2026-07-03"}
+      ],
+      "queries": [
+        {"type": "current", "subject": "staging-db", "attribute": "owner", "expect": {"value": "eli", "status": "current"}}
+      ]
+    },
+    {
+      "id": "S62", "category": "change-vs-correction", "name": "A source saying its own earlier value changed replaces it",
+      "observations": [
+        {"subject": "web-frontend", "attribute": "sprint_length_weeks", "value": "2", "source": "standup", "learned_at": "2026-06-01"},
+        {"subject": "web-frontend", "attribute": "sprint_length_weeks", "value": "3", "source": "standup", "learned_at": "2026-06-08", "kind": "change", "quote": "We moved to three-week sprints."}
+      ],
+      "queries": [
+        {"type": "current", "subject": "web-frontend", "attribute": "sprint_length_weeks", "expect": {"value": "3", "status": "current"}},
+        {"type": "as_of", "subject": "web-frontend", "attribute": "sprint_length_weeks", "when": "2026-06-05", "expect": {"value": "2", "status": "historical"}}
+      ]
     }
   ]
 }
