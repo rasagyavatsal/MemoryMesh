@@ -1,17 +1,10 @@
-"""Where MemoryMesh keeps its files, and which project the agent is working in.
-
-One personal memory lives in the home folder and follows the person across
-every project. The demo lives in a database of its own, so it never fills a
-real memory.
-
-Environment:
-    MEMORYMESH_HOME   folder for MemoryMesh's files (default: ~/.memorymesh)
-    MEMORYMESH_DB     the personal memory (default: $MEMORYMESH_HOME/memory.db)
-"""
+"""Database paths, project detection, and file-fingerprint helpers."""
 
 from __future__ import annotations
 
+import hashlib
 import os
+from collections.abc import Iterable
 from pathlib import Path
 
 from .normalize import slug
@@ -26,41 +19,43 @@ def default_personal_db() -> str:
 
 
 def personal_db() -> str:
-    """The personal memory: ``MEMORYMESH_DB`` if set, else the default. Its folder is created."""
-    path = os.environ.get("MEMORYMESH_DB")
-    if path:
+    if path := os.environ.get("MEMORYMESH_DB"):
         return path
     home().mkdir(parents=True, exist_ok=True)
     return default_personal_db()
 
 
+def same_file(a: str, b: str) -> bool:
+    return ":memory:" not in (a, b) and Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
+
+
 def is_personal(db: str) -> bool:
-    """Is ``db`` the personal memory in the home folder? The demo must never go there."""
     return same_file(db, default_personal_db())
 
 
-def same_file(a: str, b: str) -> bool:
-    if ":memory:" in (a, b):
-        return False
-    return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
-
-
 def detect_project(folder: str | None = None) -> str:
-    """The project an agent works in: the git repository's folder name, else the folder's name.
-
-    Facts about a project are kept apart from the same names in other
-    projects. The home folder and the filesystem root are no project, so
-    what is said there is about the person.
-    """
     start = folder or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
         path = Path(start).expanduser().resolve()
     except OSError:
         return ""
-    for p in (path, *path.parents):
-        if (p / ".git").exists():
-            path = p
-            break
-    if path == Path.home().resolve() or path == Path(path.anchor):
-        return ""
-    return slug(path.name)
+    path = next((p for p in (path, *path.parents) if (p / ".git").exists()), path)
+    return "" if path in (Path.home().resolve(), Path(path.anchor)) else slug(path.name)
+
+
+def resolve(path: str, base: str | None = None) -> str:
+    p = Path(path).expanduser()
+    return str((p if p.is_absolute() else Path(base or os.getcwd()) / p).resolve())
+
+
+def fingerprint(path: str) -> str | None:
+    try:
+        with open(path, "rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+    except OSError:
+        return None
+
+
+def latest_reads(sources: Iterable[dict]) -> dict[str, str | None]:
+    reads = sorted((s for s in sources if s.get("file")), key=lambda s: s.get("learned_at") or "")
+    return {s["file"]: s.get("file_sha256") for s in reads}

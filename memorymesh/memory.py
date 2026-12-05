@@ -1,33 +1,8 @@
-"""MemoryMesh: the public facade.
-
-Ties the pieces together:
-
-    observation --normalise--> engine.decide() --apply--> SQLite (new versions, links,
-                                                           questions, stale cascade)
-
-and answers questions against the two timelines:
-
-    current(...)      what is true now (with context fallback, disputes and staleness flagged)
-    as_of(...)        what was true on a date (valid time, using everything known today)
-    believed_at(...)  what the agent believed at a past moment (transaction time replay)
-    recall(...)       keyword search over the memory, context-aware
-    profile(...)      the few facts most likely to matter when work starts
-    review(...)       housekeeping waiting for a person, gathered into one list
-
-and, for a value that should never have been stored, ``purge(...)`` removes it
-from history as well.
-
-One memory spans all of a person's projects. Reads take an optional
-``project`` and look at that project's facts first, then at global facts
-(about the person: their preferences, their machine).
-
-Every write happens inside one SQLite transaction per observation, so a
-decision and its side effects (links, questions, stale cascade) land together
-or not at all.
-"""
+"""MemoryMesh public facade: conflict-aware, bitemporal long-term memory."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import json
@@ -35,10 +10,11 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 
-from . import files, sensitive
-from . import trust as track_record
+from . import normalize as nm
+from . import paths, sensitive
+from . import trust as tr
 from .embeddings import Embedder, cosine, fuse
 from .engine import NEW, Decision, EngineConfig, VersionChange, combined_confidence, decide, source_entry
 from .models import (
@@ -54,108 +30,34 @@ from .models import (
     now_ts,
     to_ts,
 )
-from .normalize import (
-    normalize_attribute,
-    normalize_context,
-    normalize_project,
-    normalize_subject,
-    normalize_value,
-    scoped,
-    similar_attributes,
-    similar_subjects,
-    split_scope,
-)
 from .store import Store
 
 log = logging.getLogger(__name__)
-
-DEFAULT_TRUST = 0.5
-# Where a source the memory hasn't seen starts, by how its first claim was obtained.
-# A value read from a command or a file and one the user stated start equally high,
-# so if they disagree the memory asks. An inference starts low enough that either
-# of them overrules it (the gap is at least the engine's trust margin of 0.25).
-# This is only a starting point: trust then moves with the source's track record
-# (trust.py), and set_trust sets a new anchor for it.
+DEFAULT_TRUST, PROFILE_SIZE, REVIEW_AFTER_DAYS, PURGE_BARE_MIN = 0.5, 6, 90, 6
 STARTING_TRUST = {"tool": 0.7, "user": 0.7, "inferred": 0.4}
-
-# Facts in the profile handed to a session when it starts: a handful, so it stays a glance.
-PROFILE_SIZE = 6
-
-# A current fact nobody has confirmed for this long comes up in a review. Far longer than
-# the engine's freshness window (14 days unless the attribute sets its own), which only
-# decides how to read a conflict: here a person is asked to look, so it should come up
-# rarely enough to answer in one sitting. It stays one number for every attribute, so a
-# short window for a fast-moving attribute doesn't fill the review with its facts.
-REVIEW_AFTER_DAYS = 90
-
-# What a purged value reads as, in every version, log entry and quote it was in.
-PURGED = "[purged]"
-# A purged value is also blanked inside other text (reasons, quotes) where it appears in
-# quotes as the engine writes values ('3.12'), and, from this many characters on, anywhere.
-# Shorter values are left alone outside quotes, so purging '16' doesn't blank dates.
-PURGE_BARE_MIN = 6
-
-# Raise this when ``normalize_value`` starts comparing stored values differently, so a
-# memory written by an older MemoryMesh works out its comparison forms again when opened.
-# 2: quantities compare by amount ("16GB" == "16384 MB").
-VALUE_NORM_RULES = "2"
-
-# Attribute names that read as a collection ("services", "members") may hold several values.
-_PLURAL = re.compile(r"[a-z]{2,}[^su]s$")
-
-# When several beliefs answer a query, prefer them in this order, then by confidence.
-_STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3,
-                Status.REJECTED: 4}
+PURGED, VALUE_NORM_RULES, _PLURAL = "[purged]", "2", re.compile(r"[a-z]{2,}[^su]s$")
+_STATUS_RANK = {Status.CURRENT: 0, Status.STALE: 1, Status.DISPUTED: 2, Status.HISTORICAL: 3, Status.REJECTED: 4}
+_RECALL_STOP = set("what is the of a an does do which on in for run runs use uses who how are s now currently".split())
 
 
-def _contains(b: Belief, when: str) -> bool:
-    """Is ``when`` inside the belief's valid-time interval [valid_from, valid_to)?"""
-    return (b.valid_from is None or b.valid_from <= when) and (b.valid_to is None or when < b.valid_to)
+_contains = lambda b, w: (b.valid_from is None or b.valid_from <= w) and (b.valid_to is None or w < b.valid_to)
 
 
 def _in_force(live: list[Belief], held: list[Belief], at: str) -> tuple[list[Belief], list[Belief]]:
-    """Split live beliefs into those in force at ``at`` and those scheduled for later.
-
-    A source can announce a change before it happens ("upgrade to 16 on 1 Aug").
-    The engine stores the new value as current from 1 Aug and closes the old one
-    on that date, so until then the old value still holds. ``held`` is every row
-    the memory held at the time; the old value is found there and reported as
-    current, since it is the one in force at ``at``.
-    """
-    scheduled = [r for r in live if r.valid_from and r.valid_from > at]
-    if not scheduled:
+    if not (scheduled := [r for r in live if r.valid_from and r.valid_from > at]):
         return live, []
-    later = {r.row_id for r in scheduled}
-    starts = {r.valid_from for r in scheduled}
-    superseded = [dataclasses.replace(r, status=Status.CURRENT) for r in held
-                  if r.status == Status.HISTORICAL and r.valid_to in starts and _contains(r, at)]
-    return [r for r in live if r.row_id not in later] + superseded, scheduled
+    later, starts = {r.row_id for r in scheduled}, {r.valid_from for r in scheduled}
+    sup = [dataclasses.replace(r, status=Status.CURRENT) for r in held if r.status == Status.HISTORICAL and r.valid_to in starts and _contains(r, at)]
+    return [r for r in live if r.row_id not in later] + sup, scheduled
 
 
 def _compact(ans: dict) -> dict:
-    """The short form of an answer that recall returns: which fact, its value and status.
-
-    Subject and attribute are the names the memory files the fact under, to
-    pass on to current_value or describe_subject. ``context`` is the context of
-    the value found ("" when it holds everywhere). When there is no single value
-    (sources disagree, or it depends on context), ``value`` is None and
-    ``values`` lists the candidates.
-    """
-    found = ans["beliefs"][0]["context"] if ans["beliefs"] else None
-    out = {"subject": split_scope(ans["subject_norm"])[1], "attribute": ans["attribute_norm"],
-           "value": ans["value"],
-           "status": ans["status"], "context": found, "project": ans["project"]}
-    if ans["value"] is None and ans["values"]:
-        out["values"] = ans["values"]
-    return out
+    out = {"subject": nm.split_scope(ans["subject_norm"])[1], "attribute": ans["attribute_norm"], "value": ans["value"],
+           "status": ans["status"], "context": ans["beliefs"][0]["context"] if ans["beliefs"] else None, "project": ans["project"]}
+    return {**out, "values": ans["values"]} if ans["value"] is None and ans["values"] else out
 
 
 def _locked(fn):
-    """Serialise a public method on the instance lock.
-
-    One SQLite connection is shared by every thread that uses the instance,
-    and interleaved cursors on one connection corrupt each other, so reads take the same lock as writes.
-    """
     @functools.wraps(fn)
     def wrapper(self, *args, **kwargs):
         with self._lock:
@@ -164,1494 +66,740 @@ def _locked(fn):
 
 
 class MemoryMesh:
-    def __init__(self, path: str = ":memory:", config: EngineConfig | None = None,
-                 learn_trust: bool = True, embedder: Embedder | None = None,
-                 decider: Callable[[Observation, list[Belief], EngineConfig], Decision] | None = None):
-        self.store = Store(path)
-        self.config = config or EngineConfig()
-        # What decides each conflict: the rules in engine.py, unless the eval swaps
-        # in another judge (judge.py) to compare against them on equal terms.
-        self.decide = decider or decide
-        self.embedder = embedder  # optional: recall by meaning as well as by keyword
-        # Move each source's trust with its track record (trust.py). Off, trust stays
-        # where it was set or started, which the eval uses for comparison.
-        self.learn_trust = learn_trust
-        self._lock = threading.RLock()
+    def __init__(self, path: str = ":memory:", config: EngineConfig | None = None, learn_trust: bool = True,
+                 embedder: Embedder | None = None, decider: Callable[[Observation, list[Belief], EngineConfig], Decision] | None = None):
+        self.store, self.config, self.decide = Store(path), config or EngineConfig(), decider or decide
+        self.embedder, self.learn_trust, self._lock = embedder, learn_trust, threading.RLock()
         if self.store.get_meta("value_norm_rules") != VALUE_NORM_RULES:
-            self.store.refresh_value_norms(normalize_value, keep=PURGED)
+            self.store.refresh_value_norms(nm.normalize_value, keep=PURGED)
             self.store.set_meta("value_norm_rules", VALUE_NORM_RULES)
             self.store.commit()
 
-    # ------------------------------------------------------------------ setup
-    def set_trust(self, source: str, trust: float, description: str = "") -> None:
-        """A person sets how much a source is trusted. The value becomes the source's
-        anchor: its trust is exactly this now, and learning from its track record
-        starts over from here. Decisions already made keep the trust they used."""
-        if not 0.0 <= trust <= 1.0:
-            raise ValueError("trust must be in [0, 1]")
-        with self._lock:
-            T = max(now_ts(), self.store.get_meta("clock") or "")
-            row = self.store.get_source(source)
-            self.store.set_source(source, trust, description, "set", T)
-            self.store.add_trust_event(source, T, "set", 0.0, None, None,
-                                       row["trust"] if row else None, trust, "set by the user")
-            self.store.commit()
-
-    def trust_of(self, source: str, origin: str = "", at: str | None = None) -> float:
-        """A source's trust. One seen for the first time is registered with a starting
-        trust that depends on how its first claim was obtained (``STARTING_TRUST``)."""
-        row = self.store.get_source(source)
-        if row is None:
-            if origin in STARTING_TRUST:
-                value = STARTING_TRUST[origin]
-                why = f"auto-registered: its first claim was {ORIGINS[origin]}"
-            else:
-                value, why = DEFAULT_TRUST, "auto-registered (default trust)"
-            T = at or max(now_ts(), self.store.get_meta("clock") or "")
-            self.store.set_source(source, value, why, "start", T)
-            self.store.add_trust_event(source, T, "start", 0.0, None, None, None, value,
-                                       why.replace("auto-registered", "first seen", 1))
-            return value
-        return row["trust"]
-
-    def _learn(self, source: str, outcome: str, belief_id: str | None, T: str,
-               oid: int | None, why: str) -> None:
-        """Count one outcome in a source's record and move its trust (``trust.py``)."""
-        row = self.store.get_source(source)
-        if row is None or not self.learn_trust:
-            return
-        if outcome == "confirmed" and belief_id and self.store.has_trust_event(source, outcome, belief_id):
-            return  # a claim earns credit for being confirmed once
-        weight, in_favour = track_record.OUTCOMES[outcome]
-        good, bad = row["good"] + weight * in_favour, row["bad"] + weight * (not in_favour)
-        anchor = row["trust"] if row["anchor"] is None else row["anchor"]
-        value = track_record.learned(anchor, track_record.prior_weight(row["anchored_by"]), good, bad)
-        self.store.learn_source(source, value, good, bad)
-        self.store.add_trust_event(source, T, outcome, weight, belief_id, oid, row["trust"], value, why)
-
-    def add_alias(self, kind: str, alias: str, canonical: str) -> dict:
-        """Teach the memory that e.g. subject 'srv-a' means 'server-a'.
-
-        Facts already stored under the alias get a new version under the
-        canonical name, so they stay reachable. Where that puts two different
-        current values in one slot, the conflict rules decide between them as
-        if they had been told under the same name: a dated later value
-        replaces the older one, a much more trusted one corrects it, and
-        equally trusted ones open a question.
-        """
-        if kind not in ("subject", "attribute"):
-            raise ValueError("kind must be 'subject' or 'attribute'")
-        norm = normalize_subject if kind == "subject" else normalize_attribute
-        old, new = norm(alias), norm(canonical)
+    @contextlib.contextmanager
+    def _tx(self):
         with self._lock:
             try:
-                self.store.set_alias(kind, old, new)
-                moved, decisions = self._move_alias_rows(kind, old, new) if old != new else ([], [])
+                yield
                 self.store.commit()
             except Exception:
                 self.store.rollback()
                 raise
-        disputed = [b for b in dict.fromkeys(i for d in decisions for i in d["involved"])
-                    if (r := self.store.active_row(b)) and r.status == Status.DISPUTED]
-        return {"moved": moved, "disputed": disputed,
-                "decisions": [{k: v for k, v in d.items() if k != "involved"} for d in decisions]}
+
+    _clock = lambda self, at=None: max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
+    _open_q = lambda self, s, a, ctx: self.store.one("SELECT * FROM questions WHERE subject_norm=? AND attribute_norm=? AND context=? AND status='open' ORDER BY id DESC", (s, a, ctx))
+    _close_q = lambda self, qid, at, res: self.store.exec("UPDATE questions SET status='resolved', resolved_at=?, resolution=? WHERE id=?", (at, res, qid))
+    _freshness = lambda self, a: (r["freshness_days"] if (r := self.store.one("SELECT freshness_days FROM attributes WHERE attribute_norm=?", (a,))) else None)
+    _insert_obs = lambda self, payload, source, at: self.store.exec("INSERT INTO observations (payload, source, learned_at) VALUES (?,?,?)", (json.dumps(payload), source, at)).lastrowid
+    _finish_obs = lambda self, oid, action, reason, bid, affected: self.store.exec("UPDATE observations SET action=?, reason=?, belief_id=?, affected=? WHERE id=?", (action, reason, bid, json.dumps(affected), oid))
+    _trust_event = lambda self, *args: self.store.exec("INSERT INTO trust_events (source, at, event, weight, belief_id, observation_id, trust_before, trust_after, reason) VALUES (?,?,?,?,?,?,?,?,?)", args)
+
+    def _set_source(self, name: str, trust: float, desc: str, by: str, at: str) -> None:
+        self.store.exec(
+            "INSERT INTO sources (name, trust, description, anchor, anchored_by, anchored_at, good, bad) VALUES (?, ?, ?, ?, ?, ?, 0, 0) "
+            "ON CONFLICT(name) DO UPDATE SET trust=excluded.trust, anchor=excluded.anchor, anchored_by=excluded.anchored_by, "
+            "anchored_at=excluded.anchored_at, good=0, bad=0, description=CASE WHEN excluded.description='' THEN sources.description ELSE excluded.description END",
+            (name, trust, desc, trust, by, at))
+
+    def set_trust(self, source: str, trust: float, description: str = "") -> None:
+        if not 0.0 <= trust <= 1.0:
+            raise ValueError("trust must be in [0, 1]")
+        with self._tx():
+            T, row = self._clock(), self.store.one("SELECT trust FROM sources WHERE name=?", (source,))
+            self._set_source(source, trust, description, "set", T)
+            self._trust_event(source, T, "set", 0.0, None, None, row["trust"] if row else None, trust, "set by the user")
+
+    def trust_of(self, source: str, origin: str = "", at: str | None = None) -> float:
+        if row := self.store.one("SELECT trust FROM sources WHERE name=?", (source,)):
+            return row["trust"]
+        val, why = (STARTING_TRUST[origin], f"auto-registered: its first claim was {ORIGINS[origin]}") if origin in STARTING_TRUST else (DEFAULT_TRUST, "auto-registered (default trust)")
+        T = at or self._clock()
+        self._set_source(source, val, why, "start", T)
+        self._trust_event(source, T, "start", 0.0, None, None, None, val, why.replace("auto-registered", "first seen", 1))
+        return val
+
+    def _learn(self, source: str, outcome: str, bid: str | None, T: str, oid: int | None, why: str) -> None:
+        row = self.store.one("SELECT * FROM sources WHERE name=?", (source,))
+        if row is None or not self.learn_trust or (outcome == "confirmed" and bid and self.store.one("SELECT 1 FROM trust_events WHERE source=? AND event=? AND belief_id=? LIMIT 1", (source, outcome, bid))):
+            return
+        w, fav = tr.OUTCOMES[outcome]
+        good, bad = row["good"] + w * fav, row["bad"] + w * (not fav)
+        val = tr.learned(row["trust"] if row["anchor"] is None else row["anchor"], tr.prior_weight(row["anchored_by"]), good, bad)
+        self.store.exec("UPDATE sources SET trust=?, good=?, bad=? WHERE name=?", (val, good, bad, source))
+        self._trust_event(source, T, outcome, w, bid, oid, row["trust"], val, why)
+
+    def add_alias(self, kind: str, alias: str, canonical: str) -> dict:
+        if kind not in ("subject", "attribute"):
+            raise ValueError("kind must be 'subject' or 'attribute'")
+        norm = nm.normalize_subject if kind == "subject" else nm.normalize_attribute
+        old, new = norm(alias), norm(canonical)
+        with self._tx():
+            self.store.exec("INSERT OR REPLACE INTO aliases (kind, alias, canonical) VALUES (?,?,?)", (kind, old, new))
+            moved, decisions = self._move_alias_rows(kind, old, new) if old != new else ([], [])
+        disputed = [b for b in dict.fromkeys(i for d in decisions for i in d["involved"]) if (r := self.store.active_row(b)) and r.status == Status.DISPUTED]
+        return {"moved": moved, "disputed": disputed, "decisions": [{k: v for k, v in d.items() if k != "involved"} for d in decisions]}
 
     def _move_alias_rows(self, kind: str, old: str, new: str) -> tuple[list[str], list[dict]]:
-        rows = self.store.active_rows_named(kind, old)
-        self.store.rename_references(kind, old, new)
+        rows = (self.store.beliefs("SELECT * FROM beliefs WHERE (subject_norm=? OR subject_norm LIKE ?) AND retired_at IS NULL ORDER BY row_id", (old, "%/" + old))
+                if kind == "subject" else self.store.beliefs("SELECT * FROM beliefs WHERE attribute_norm=? AND retired_at IS NULL ORDER BY row_id", (old,)))
+        for tbl, col in (("dependencies", f"on_{kind}_norm"), ("questions", f"{kind}_norm")):
+            self.store.exec(f"UPDATE {tbl} SET {col}=? WHERE {col}=?", (new, old))
+            if kind == "subject":
+                self.store.exec(f"UPDATE {tbl} SET {col}=substr({col},1,length({col})-?)||? WHERE {col} LIKE ?", (len(old), new, "%/" + old))
         if not rows:
             return [], []
-        T = max(now_ts(), self.store.get_meta("clock") or "")
-        slots: set[tuple[str, str]] = set()
+        T, slots = self._clock(), set()
         for r in rows:
-            s = scoped(new, r.project) if kind == "subject" else r.subject_norm
-            a = new if kind == "attribute" else r.attribute_norm
-            # Values are normalised per attribute ("Python 3.12" -> "3 12" for python_version).
-            vn = normalize_value(r.value, a) if kind == "attribute" else r.value_norm
-            self.store.retire_row(r.row_id, T)
-            self.store.insert_row(
-                belief_id=r.belief_id, version=r.version + 1, subject=r.subject, attribute=r.attribute,
-                value=r.value, subject_norm=s, attribute_norm=a, value_norm=vn,
-                context=r.context, valid_from=r.valid_from, valid_to=r.valid_to, recorded_at=T,
-                status=r.status.value, confidence=r.confidence, sources=r.sources,
-                reason=f"Moved from '{old}' to '{new}': {kind} '{old}' is now an alias of '{new}'.",
-                action=Action.RENAME.value, observation_id=None)
+            s, a = (nm.scoped(new, r.project) if kind == "subject" else r.subject_norm), (new if kind == "attribute" else r.attribute_norm)
+            self.store.exec("UPDATE beliefs SET retired_at=? WHERE row_id=? AND retired_at IS NULL", (T, r.row_id))
+            self.store.insert_row(belief_id=r.belief_id, version=r.version + 1, subject=r.subject, attribute=r.attribute, value=r.value,
+                                  subject_norm=s, attribute_norm=a, value_norm=nm.normalize_value(r.value, a) if kind == "attribute" else r.value_norm,
+                                  context=r.context, valid_from=r.valid_from, valid_to=r.valid_to, recorded_at=T, status=r.status.value,
+                                  confidence=r.confidence, sources=r.sources, reason=f"Moved from '{old}' to '{new}': {kind} alias.", action=Action.RENAME.value, observation_id=None)
             slots.add((s, a))
-        moved = {r.belief_id for r in rows}
-        decisions: list[dict] = []
+        moved_set, decisions = {r.belief_id for r in rows}, []
         for s, a in sorted(slots):
-            decisions += self._reconcile_merged_slot(s, a, moved, T)
+            for ctx in sorted({r.context for r in self.store.rows_at(None, s, a) if r.belief_id in moved_set}):
+                for _ in range(len(self.store.rows_at(None, s, a)) + 1):
+                    slot_rows = self.store.rows_at(None, s, a)
+                    cur = [r for r in slot_rows if r.context == ctx and r.status == Status.CURRENT]
+                    if len({r.value_norm for r in cur}) < 2:
+                        break
+                    newest = max(cur, key=lambda r: (r.last_confirmed, r.belief_id in moved_set))
+                    oids = [src.get("observation_id") for src in newest.sources if src.get("observation_id") is not None]
+                    payloads = [json.loads(x["payload"]) for x in self.store.exec(f"SELECT payload FROM observations WHERE id IN ({','.join('?' * len(oids))})", oids)] if oids else []
+                    obs = Observation(subject=s, attribute=a, value=newest.value, source=", ".join(dict.fromkeys(x["source"] for x in newest.sources)) or "merge",
+                                      learned_at=newest.last_confirmed, valid_from=newest.valid_from, valid_to=newest.valid_to, context=newest.context,
+                                      subject_norm=s, attribute_norm=a, value_norm=newest.value_norm, trust=newest.confidence,
+                                      valid_from_explicit=any(p.get("valid_from") for p in payloads), kind=([p["kind"] for p in payloads if p.get("kind")] or [""])[-1],
+                                      multi_valued=self.store.is_multi_valued(a), freshness_days=self._freshness(a))
+                    cands = [r for r in slot_rows if r.belief_id != newest.belief_id]
+                    d = self.decide(obs, cands, self.config)
+                    d.reason = f"Merged under {s}.{a}: {d.reason}"
+                    res = self._apply(obs, d, cands, merged=newest, at=T)
+                    decisions.append({**{k: res[k] for k in ("action", "reason", "belief_id", "question_id")}, "involved": [newest.belief_id] + res["affected"]})
         self.store.set_meta("clock", T)
         return [r.belief_id for r in rows], decisions
 
-    def _reconcile_merged_slot(self, s: str, a: str, moved: set[str], T: str) -> list[dict]:
-        """After a merge, let the conflict rules settle values that now share one slot.
-
-        In each context where a merged belief meets a different current value,
-        the most recently confirmed of them is treated as the newer claim and
-        decided against the rest, exactly as if it had been told under the
-        canonical name. Repeats until the context holds one current value or
-        the rest are in dispute.
-        """
-        out: list[dict] = []
-        contexts = {r.context for r in self.store.active_rows_for_slot(s, a) if r.belief_id in moved}
-        for ctx in sorted(contexts):
-            for _ in range(len(self.store.active_rows_for_slot(s, a)) + 1):
-                rows = self.store.active_rows_for_slot(s, a)
-                current = [r for r in rows if r.context == ctx and r.status == Status.CURRENT]
-                if len({r.value_norm for r in current}) < 2:
-                    break
-                newest = max(current, key=lambda r: (r.last_confirmed, r.belief_id in moved))
-                obs = self._observation_from_belief(newest, s, a, T)
-                candidates = [r for r in rows if r.belief_id != newest.belief_id]
-                d = self.decide(obs, candidates, self.config)
-                d.reason = f"Merged under {s}.{a}: {d.reason}"
-                result = self._apply(obs, d, candidates, merged=newest, at=T)
-                out.append({"action": result["action"], "reason": result["reason"],
-                            "belief_id": result["belief_id"], "question_id": result["question_id"],
-                            "involved": [newest.belief_id] + result["affected"]})
-        return out
-
-    def _observation_from_belief(self, b: Belief, s: str, a: str, T: str) -> Observation:
-        """Restate a stored belief as a claim, carrying the evidence it was stored with."""
-        payloads = self.store.observation_payloads(src.get("observation_id") for src in b.sources)
-        dated = [p["valid_from"] for p in payloads if p.get("valid_from")]
-        kinds = [p["kind"] for p in payloads if p.get("kind")]
-        names = list(dict.fromkeys(src["source"] for src in b.sources)) or ["merge"]
-        return Observation(
-            subject=s, attribute=a, value=b.value, source=", ".join(names),
-            learned_at=b.last_confirmed, valid_from=b.valid_from, valid_to=b.valid_to,
-            context=b.context, subject_norm=s, attribute_norm=a, value_norm=b.value_norm,
-            # valid_from was already placed within its day when the belief was stored.
-            trust=b.confidence, valid_from_explicit=bool(dated), kind=kinds[-1] if kinds else "",
-            multi_valued=self.store.is_multi_valued(a), freshness_days=self.store.freshness_days(a))
-
-    def set_multi_valued(self, attribute: str, multi_valued: bool = True,
-                         at: str | None = None) -> dict:
-        """Mark an attribute as holding several values at once, or one value.
-
-        Marking it settles what it made look like a conflict: values that were
-        disputed only because they differ become current, and their questions
-        close. Unmarking changes nothing stored; several current values are
-        then reported as disputed again.
-        """
-        a = normalize_attribute(attribute, self.store.aliases("attribute"))
-        with self._lock:
-            try:
-                self.store.set_multi_valued(a, multi_valued)
-                settled, closed = [], []
-                if multi_valued:
-                    T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
-                    rows = [r for r in self.store.rows_at(None) if r.attribute_norm == a]
-                    for r in rows:
-                        if r.status == Status.DISPUTED:
-                            self._write_version(VersionChange(
-                                r.belief_id, f"'{r.attribute}' holds several values at once, so "
-                                f"'{r.value}' no longer conflicts with the others.",
-                                status=Status.CURRENT), T, None, Action.RESOLVE.value, None)
-                            settled.append(r.belief_id)
-                    for s_norm, ctx in sorted({(r.subject_norm, r.context) for r in rows}):
-                        q = self.store.open_question_for(s_norm, a, ctx)
-                        if q:
-                            self.store.close_question(q["id"], T, "attribute holds several values")
-                            closed.append(q["id"])
-                    if settled:
-                        self.store.set_meta("clock", T)
-                self.store.commit()
-            except Exception:
-                self.store.rollback()
-                raise
-        return {"attribute": a, "multi_valued": multi_valued, "settled": settled,
-                "closed_questions": closed}
+    def set_multi_valued(self, attribute: str, multi_valued: bool = True, at: str | None = None) -> dict:
+        a = nm.normalize_attribute(attribute, self.store.aliases("attribute"))
+        with self._tx():
+            self.store.exec("INSERT INTO attributes (attribute_norm, multi_valued) VALUES (?,?) ON CONFLICT(attribute_norm) DO UPDATE SET multi_valued=excluded.multi_valued", (a, int(multi_valued)))
+            settled, closed = [], []
+            if multi_valued:
+                T, rows = self._clock(at), self.store.rows_at(None, attribute_norm=a)
+                for r in rows:
+                    if r.status == Status.DISPUTED:
+                        self._write_version(VersionChange(r.belief_id, f"'{r.attribute}' holds several values at once.", status=Status.CURRENT), T, None, Action.RESOLVE.value, None)
+                        settled.append(r.belief_id)
+                for s_norm, ctx in sorted({(r.subject_norm, r.context) for r in rows}):
+                    if q := self._open_q(s_norm, a, ctx):
+                        self._close_q(q["id"], T, "attribute holds several values")
+                        closed.append(q["id"])
+                if settled:
+                    self.store.set_meta("clock", T)
+        return {"attribute": a, "multi_valued": multi_valued, "settled": settled, "closed_questions": closed}
 
     def set_freshness(self, attribute: str, days: float | None) -> dict:
-        """Give an attribute its own freshness window, in days; None returns it to the default.
-
-        The window is how long a value may go unconfirmed before a contradiction that
-        says neither "changed" nor "was wrong" may be a change rather than a mistake.
-        A fast-moving attribute wants a shorter one, a stable one a longer one. It only
-        affects claims from now on; nothing stored changes.
-        """
         if days is not None and not (0 < float(days) < float("inf")):
             raise ValueError("days must be a positive number of days, or None for the default")
-        a = normalize_attribute(attribute, self.store.aliases("attribute"))
-        with self._lock:
-            self.store.set_freshness(a, None if days is None else float(days))
-            self.store.commit()
-        return {"attribute": a, "freshness_days": self.config.freshness_days if days is None else float(days),
-                "default": days is None}
+        a, val = nm.normalize_attribute(attribute, self.store.aliases("attribute")), (None if days is None else float(days))
+        with self._tx():
+            self.store.exec("INSERT INTO attributes (attribute_norm, freshness_days) VALUES (?,?) ON CONFLICT(attribute_norm) DO UPDATE SET freshness_days=excluded.freshness_days", (a, val))
+        return {"attribute": a, "freshness_days": self.config.freshness_days if val is None else val, "default": val is None}
 
+    @_locked
     def freshness_windows(self) -> dict:
-        """The default freshness window and every attribute that has its own."""
-        with self._lock:
-            return {"default": self.config.freshness_days, "attributes": self.store.freshness_windows()}
+        return {"default": self.config.freshness_days, "attributes": {r["attribute_norm"]: r["freshness_days"] for r in self.store.exec("SELECT attribute_norm, freshness_days FROM attributes WHERE freshness_days IS NOT NULL ORDER BY attribute_norm")}}
 
-    def _norm_slot(self, subject: str, attribute: str | None,
-                   project: str = "") -> tuple[str, str | None]:
-        s = scoped(normalize_subject(subject, self.store.aliases("subject")), normalize_project(project))
-        a = normalize_attribute(attribute, self.store.aliases("attribute")) if attribute else None
-        return s, a
+    def _norm_slot(self, subject: str, attribute: str | None, project: str = "") -> tuple[str, str | None]:
+        return (nm.scoped(nm.normalize_subject(subject, self.store.aliases("subject")), nm.normalize_project(project)),
+                nm.normalize_attribute(attribute, self.store.aliases("attribute")) if attribute else None)
 
-    def _has_slot(self, s: str, a: str | None) -> bool:
-        if a is None:
-            return bool(self.store.rows_for_subject_any(s))
-        return bool(self.store.rows_for_slot_all_versions(s, a))
+    _has_slot = lambda self, s, a: (self.store.one("SELECT row_id FROM beliefs WHERE subject_norm=? LIMIT 1", (s,)) is not None if a is None else bool(self.store.rows_for_slot_all_versions(s, a)))
 
-    def _resolve(self, subject: str, attribute: str | None,
-                 project: str | None) -> tuple[str, str | None, str]:
-        """Find the slot a read means: the project's own first, then the global one.
-
-        Without a project, a name only known inside one project is found there;
-        known in several, the answer notes which, so the caller can say.
-        Returns (subject_norm, attribute_norm, note).
-        """
+    def _resolve(self, subject: str, attribute: str | None, project: str | None) -> tuple[str, str | None, str]:
         g, a = self._norm_slot(subject, attribute)
-        p = normalize_project(project)
-        if p:
-            s = scoped(g, p)
-            return (s if self._has_slot(s, a) else g), a, ""
+        if p := nm.normalize_project(project):
+            return (s if self._has_slot(s := nm.scoped(g, p), a) else g), a, ""
         if self._has_slot(g, a):
             return g, a, ""
-        found = [x for x in self.store.subjects() if split_scope(x)[1] == g and x != g
-                 and self._has_slot(x, a)]
-        if len(found) == 1:
-            return found[0], a, ""
-        if found:
-            names = ", ".join(split_scope(x)[0] for x in found)
-            return g, a, f"'{subject}' is known in several projects ({names}); pass a project."
-        return g, a, ""
+        found = [x for x in self.store.subjects() if nm.split_scope(x)[1] == g and x != g and self._has_slot(x, a)]
+        return (found[0], a, "") if len(found) == 1 else (g, a, f"'{subject}' is known in several projects ({', '.join(nm.split_scope(x)[0] for x in found)}); pass a project." if found else "")
 
-    def _dependency_slot(self, dep, project: str) -> tuple[str, str]:
-        """A dependency names a slot in the dependent's project if it exists there, else globally."""
-        if dep.project is not None:
-            return self._norm_slot(dep.subject, dep.attribute, dep.project)
-        g, a = self._norm_slot(dep.subject, dep.attribute)
-        if project:
-            s = scoped(g, project)
-            if self._has_slot(s, a):
-                return s, a
-        return g, a
+    projects = lambda self: sorted({nm.split_scope(s)[0] for s in self.store.subjects()} - {""})
+    ingest_many = lambda self, items: [self.ingest(i) for i in items]
+    retract = lambda self, subject, attribute, value, source, learned_at=None, context="": self.ingest({"subject": subject, "attribute": attribute, "value": value, "source": source, "learned_at": learned_at, "context": context, "op": "retract"})
 
-    def projects(self) -> list[str]:
-        """Projects the memory holds facts about."""
-        return sorted({split_scope(s)[0] for s in self.store.subjects()} - {""})
-
-    # ----------------------------------------------------------------- ingest
     def ingest(self, item: dict | Observation) -> dict:
-        """Process one observation and return what the engine decided and why."""
-        obs = Observation.from_dict(item) if isinstance(item, dict) else item
-        with self._lock:
-            try:
-                result = self._ingest(obs)
-                self.store.commit()
-                return result
-            except Exception:
-                self.store.rollback()
-                raise
-
-    def ingest_many(self, items: Iterable[dict | Observation]) -> list[dict]:
-        return [self.ingest(i) for i in items]
-
-    def retract(self, subject: str, attribute: str, value: str | None, source: str,
-                learned_at: str | None = None, context: str = "") -> dict:
-        return self.ingest({"subject": subject, "attribute": attribute, "value": value,
-                            "source": source, "learned_at": learned_at, "context": context,
-                            "op": "retract"})
+        with self._tx():
+            return self._ingest(Observation.from_dict(item) if isinstance(item, dict) else item)
 
     def _ingest(self, obs: Observation) -> dict:
         learned_at = to_ts(obs.learned_at) or now_ts()
-        clock = self.store.get_meta("clock")
-        if clock and learned_at < clock:
-            # Transaction time must only move forward, otherwise "what did we
-            # believe at T" would be rewritten after the fact.
-            raise ValueError(f"observations must arrive in time order: learned_at {learned_at} "
-                             f"is earlier than the memory clock {clock}")
+        if (clock := self.store.get_meta("clock")) and learned_at < clock:
+            raise ValueError(f"observations must arrive in time order: learned_at {learned_at} < clock {clock}")
         if obs.op not in ("assert", "retract"):
             raise ValueError("op must be 'assert' or 'retract'")
         if obs.op == "assert" and (obs.value is None or str(obs.value).strip() == ""):
             raise ValueError("an assert needs a value")
-        obs.kind = "" if obs.kind in (None, "unknown") else obs.kind
+        obs.kind, obs.origin = ("" if obs.kind in (None, "unknown") else obs.kind), ("" if obs.origin in (None, "unknown") else obs.origin)
         if obs.kind not in ("", "change", "correction"):
             raise ValueError("kind must be 'change', 'correction' or 'unknown'")
-        obs.origin = "" if obs.origin in (None, "unknown") else obs.origin
         if obs.origin and obs.origin not in ORIGINS:
             raise ValueError(f"origin must be one of {', '.join(map(repr, ORIGINS))} or 'unknown'")
-        # Before anything is written, so a secret never reaches the log either.
         sensitive.check(obs.value, obs.attribute, obs.quote, obs.derived_from)
-        if obs.from_file and not obs.origin:
-            obs.origin = "tool"  # a value read from a file was read from tool output
-
-        obs.learned_at = learned_at
-        obs.project = normalize_project(obs.project)
+        obs.origin, obs.learned_at, obs.project = obs.origin or ("tool" if obs.from_file else ""), learned_at, nm.normalize_project(obs.project)
         obs.subject_norm, obs.attribute_norm = self._norm_slot(obs.subject, obs.attribute, obs.project)
-        obs.context = normalize_context(obs.context)
-        obs.value_norm = normalize_value(obs.value, obs.attribute_norm) if obs.value is not None else ""
-        obs.valid_from_explicit = bool(obs.valid_from)
-        obs.valid_from_day_only = obs.valid_from_explicit and is_day_only(obs.valid_from)
-        obs.valid_to = to_ts(obs.valid_to)
-        # Design decision: an undated statement is taken to describe the moment it
-        # was made, so valid_from defaults to learned_at. A statement that only
-        # says when something *ended* has an unknown start (None).
-        obs.valid_from = to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
-        obs.trust = self.trust_of(obs.source, obs.origin, learned_at)
-        # An attribute can be declared multi-valued the first time it is used;
-        # after that only set_multi_valued changes it, so one claim can't flip it.
-        asked_multi = obs.multi_valued and obs.op == "assert"
-        if asked_multi and not self.store.attribute_known(obs.attribute_norm):
-            self.store.set_multi_valued(obs.attribute_norm, True)
-        obs.multi_valued = self.store.is_multi_valued(obs.attribute_norm)
-        obs.freshness_days = self.store.freshness_days(obs.attribute_norm)
+        obs.context, obs.value_norm = nm.normalize_context(obs.context), (nm.normalize_value(obs.value, obs.attribute_norm) if obs.value is not None else "")
+        obs.valid_from_explicit, obs.valid_from_day_only = bool(obs.valid_from), bool(obs.valid_from) and is_day_only(obs.valid_from)
+        obs.valid_to, obs.valid_from = to_ts(obs.valid_to), to_ts(obs.valid_from) or (None if obs.valid_to else learned_at)
+        obs.trust, asked_multi = self.trust_of(obs.source, obs.origin, learned_at), obs.multi_valued and obs.op == "assert"
+        if asked_multi and not self.store.one("SELECT 1 FROM attributes WHERE attribute_norm=? AND (multi_valued=1 OR freshness_days IS NULL) UNION ALL SELECT 1 FROM beliefs WHERE attribute_norm=? LIMIT 1", (obs.attribute_norm, obs.attribute_norm)):
+            self.store.exec("INSERT INTO attributes (attribute_norm, multi_valued) VALUES (?, 1) ON CONFLICT(attribute_norm) DO UPDATE SET multi_valued=1", (obs.attribute_norm,))
+        obs.multi_valued, obs.freshness_days = self.store.is_multi_valued(obs.attribute_norm), self._freshness(obs.attribute_norm)
         if obs.from_file:
-            obs.from_file = files.resolve(obs.from_file)
-            obs.file_sha256 = files.fingerprint(obs.from_file) or ""
+            obs.from_file = paths.resolve(obs.from_file)
+            obs.file_sha256 = paths.fingerprint(obs.from_file) or ""
             if not obs.file_sha256:
                 raise ValueError(f"from_file: can't read {obs.from_file}")
-
         payload = {k: v for k, v in {
-            "subject": obs.subject, "attribute": obs.attribute, "value": obs.value,
-            "context": obs.context, "project": obs.project, "source": obs.source,
-            "learned_at": learned_at,
-            "valid_from": obs.valid_from if obs.valid_from_explicit else None,
-            "valid_to": obs.valid_to, "certainty": obs.certainty, "op": obs.op,
-            "quote": obs.quote, "kind": obs.kind, "derived_from": obs.derived_from,
-            "origin": obs.origin, "multi_valued": asked_multi or None,
-            "from_file": obs.from_file, "file_sha256": obs.file_sha256,
-            "depends_on": [{k: v for k, v in vars(d).items() if v is not None}
-                           for d in obs.depends_on],
+            **{k: getattr(obs, k) for k in ("subject", "attribute", "value", "context", "project", "source", "learned_at", "valid_to", "certainty", "op", "quote", "kind", "derived_from", "origin", "from_file", "file_sha256")},
+            "valid_from": obs.valid_from if obs.valid_from_explicit else None, "multi_valued": asked_multi or None,
+            "depends_on": [{k: v for k, v in vars(d).items() if v is not None} for d in obs.depends_on],
         }.items() if v not in (None, "", [])}
-        obs.observation_id = self.store.insert_observation(payload, obs.source, learned_at)
-
-        candidates = self.store.active_rows_for_slot(obs.subject_norm, obs.attribute_norm)
-        similar, similar_subjects = (self._similar_names(obs) if obs.op == "assert" and not candidates
-                                     else ([], []))
-        decision = self.decide(obs, candidates, self.config)
-        result = self._apply(obs, decision, candidates)
-        if similar:
-            result["similar_attributes"] = similar
-        if similar_subjects:
-            result["similar_subjects"] = similar_subjects
-        if asked_multi and not obs.multi_valued:
-            result["note"] = (f"'{obs.attribute}' is already used as an attribute with one value, so "
-                              f"multi_valued was ignored. If the user confirms it holds several "
-                              f"values, call set_multi_valued.")
+        obs.observation_id = self._insert_obs(payload, obs.source, learned_at)
+        candidates = self.store.rows_at(None, obs.subject_norm, obs.attribute_norm)
+        sim_a, sim_s = self._similar_names(obs) if obs.op == "assert" and not candidates else ([], [])
+        res = self._apply(obs, self.decide(obs, candidates, self.config), candidates)
+        for key, val in (("similar_attributes", sim_a), ("similar_subjects", sim_s), ("note", f"'{obs.attribute}' already holds one value; call set_multi_valued if the user confirms." if asked_multi and not obs.multi_valued else "")):
+            if val:
+                res[key] = val
         self.store.set_meta("clock", learned_at)
-        return result
+        return res
 
     def _similar_names(self, obs: Observation) -> tuple[list[dict], list[dict]]:
-        """Names already in memory that may be other names for the ones a new fact uses.
-
-        Asked only when a fact opens a new attribute for its subject, so a synonym
-        the memory doesn't know can be caught before its facts drift apart. Looked
-        at are the attributes this subject already has ("interpreter" next to
-        "python_version"), and, when no subject in reach uses the attribute yet,
-        attribute names other subjects use for what may be the same property. When
-        the fact also opens a new subject, subjects in reach with a name that may
-        mean it ("srv-a" for "server-a") are listed too. In reach means the fact's
-        project and global facts. The memory only reports them; an alias is added
-        when a person confirms.
-        """
-        project, subject = split_scope(obs.subject_norm)
-        # Each part is read through an index, never by reading every fact: this runs
-        # for every fact that opens a slot, so its cost must not grow with the memory.
+        project, subject = nm.split_scope(obs.subject_norm)
         own = self.store.rows_at(None, obs.subject_norm)
         here: dict[str, list[str]] = defaultdict(list)
         for r in own:
             if r.status in LIVE_STATUSES and r.value not in here[r.attribute_norm]:
                 here[r.attribute_norm].append(r.value)
-        attributes = [{"attribute": a, "values": here[a]}
-                      for a in similar_attributes(obs.attribute_norm, obs.value, here)]
-        if len(attributes) < 3 and not self.store.live_values(
-                project, attribute_norm=obs.attribute_norm, other_than=obs.subject_norm, limit=1):
-            listed = {s["attribute"] for s in attributes}
-            names = set(self.store.names("attribute_norm")) - listed
-            # Names alike by their words or spelling, as similar_attributes judges them
-            # without values; then which of them other subjects in reach still use.
-            others: dict[str, list[str]] = {}
-            users: dict[str, list[str]] = {}
-            for a in similar_attributes(obs.attribute_norm, obs.value, names, limit=len(names)):
+        attrs = [{"attribute": a, "values": here[a]} for a in nm.similar_attributes(obs.attribute_norm, obs.value, here)]
+        if len(attrs) < 3 and not self.store.live_values(project, attribute_norm=obs.attribute_norm, other_than=obs.subject_norm, limit=1):
+            names = set(self.store.names("attribute_norm")) - {s["attribute"] for s in attrs}
+            others, users = defaultdict(list), defaultdict(list)
+            for a in nm.similar_attributes(obs.attribute_norm, obs.value, names, limit=len(names)):
                 for r in self.store.live_values(project, attribute_norm=a, other_than=obs.subject_norm):
-                    values, who = others.setdefault(a, []), users.setdefault(a, [])
-                    name = split_scope(r["subject_norm"])[1]
-                    if r["value"] not in values:
-                        values.append(r["value"])
-                    if name not in who:
-                        who.append(name)
-            for a in similar_attributes(obs.attribute_norm, obs.value, set(others),
-                                        limit=3 - len(attributes), elsewhere=others):
-                attributes.append({"attribute": a, "values": others[a][:3], "subjects": users[a][:3]})
+                    if r["value"] not in others[a]:
+                        others[a].append(r["value"])
+                    if (n := nm.split_scope(r["subject_norm"])[1]) not in users[a]:
+                        users[a].append(n)
+            attrs += [{"attribute": a, "values": others[a][:3], "subjects": users[a][:3]} for a in nm.similar_attributes(obs.attribute_norm, obs.value, set(others), limit=3 - len(attrs), elsewhere=others)]
         found: list[dict] = []
-        if not own:  # the fact opens a new subject too
-            projects: dict[str, list[str]] = defaultdict(list)
+        if not own:
+            projs: dict[str, list[str]] = defaultdict(list)
             for s_norm in self.store.names("subject_norm"):
-                p, name = split_scope(s_norm)
+                p, name = nm.split_scope(s_norm)
                 if p in (project, "") and name != subject:
-                    projects[name].append(p)
+                    projs[name].append(p)
             matched = 0
-            for name in similar_subjects(subject, projects, limit=len(projects)):
+            for name in nm.similar_subjects(subject, projs, limit=len(projs)):
                 held = []
-                for p in sorted(projects[name], key=lambda p: p != project):
+                for p in sorted(projs[name], key=lambda p: p != project):
                     facts: dict[str, list[str]] = {}
-                    for r in self.store.live_values(project, subject_norm=scoped(name, p)):
-                        values = facts.setdefault(r["attribute_norm"], [])
-                        if r["value"] not in values:
-                            values.append(r["value"])
+                    for r in self.store.live_values(project, subject_norm=nm.scoped(name, p)):
+                        if r["value"] not in (vs := facts.setdefault(r["attribute_norm"], [])):
+                            vs.append(r["value"])
                     if facts:
-                        held.append({"subject": name, "project": p,
-                                     "attributes": dict(list(facts.items())[:5])})
+                        held.append({"subject": name, "project": p, "attributes": dict(list(facts.items())[:5])})
                 found += held
-                matched += bool(held)
-                if matched == 3:
+                if (matched := matched + bool(held)) == 3:
                     break
-        return attributes, found[:3]
+        return attrs, found[:3]
 
-    def _apply(self, obs: Observation, d: Decision, candidates: list[Belief],
-               merged: Belief | None = None, at: str | None = None) -> dict:
-        """Write a decision. Normally ``obs`` is a new observation, recorded at its learned_at.
-
-        After an alias merge, ``merged`` is a stored belief restated as ``obs`` and ``at``
-        is the merge time: the belief takes the place of the one the decision would
-        create, and its sources stand in for the observation's.
-        """
-        T, oid = at or obs.learned_at, obs.observation_id
-        src = merged.sources if merged else source_entry(obs)
-        before = {c.belief_id: c for c in candidates}
-
-        new_id = None
+    def _apply(self, obs: Observation, d: Decision, candidates: list[Belief], merged: Belief | None = None, at: str | None = None) -> dict:
+        T, oid, src, before, new_id = at or obs.learned_at, obs.observation_id, merged.sources if merged else source_entry(obs), {c.belief_id: c for c in candidates}, None
         if d.new_belief and merged:
             new_id, nb = merged.belief_id, d.new_belief
-            self._write_version(VersionChange(new_id, d.reason, status=nb.status,
-                                              valid_from=nb.valid_from, valid_to=nb.valid_to,
-                                              clear_valid_to=nb.valid_to is None),
-                                T, oid, d.action.value, None)
+            self._write_version(VersionChange(new_id, d.reason, status=nb.status, valid_from=nb.valid_from, valid_to=nb.valid_to, clear_valid_to=nb.valid_to is None), T, oid, d.action.value, None)
         elif merged and d.target and d.target != merged.belief_id:
-            # Same fact as the target, agreeing or more or less specific: its sources
-            # are added there, so it is no longer held as a belief of its own.
-            row = self.store.active_row(merged.belief_id)
-            if row:
-                self.store.retire_row(row.row_id, T)
+            if row := self.store.active_row(merged.belief_id):
+                self.store.exec("UPDATE beliefs SET retired_at=? WHERE row_id=? AND retired_at IS NULL", (T, row.row_id))
             d.links.append((LinkKind.SUPERSEDES, d.target, merged.belief_id, "same fact under another name"))
         elif d.new_belief:
-            new_id = self.store.next_belief_id()
-            self.store.insert_row(
-                belief_id=new_id, version=1, subject=obs.subject, attribute=obs.attribute,
-                value=obs.value, subject_norm=obs.subject_norm, attribute_norm=obs.attribute_norm,
-                value_norm=obs.value_norm, context=obs.context,
-                valid_from=d.new_belief.valid_from, valid_to=d.new_belief.valid_to,
-                recorded_at=T, status=d.new_belief.status.value, confidence=obs.confidence,
-                sources=[src], reason=d.reason, action=d.action.value, observation_id=oid)
-
+            n = int(self.store.get_meta("belief_seq") or 0) + 1
+            self.store.set_meta("belief_seq", str(n))
+            new_id = f"b{n}"
+            self.store.insert_row(belief_id=new_id, version=1, subject=obs.subject, attribute=obs.attribute, value=obs.value, subject_norm=obs.subject_norm,
+                                  attribute_norm=obs.attribute_norm, value_norm=obs.value_norm, context=obs.context, valid_from=d.new_belief.valid_from,
+                                  valid_to=d.new_belief.valid_to, recorded_at=T, status=d.new_belief.status.value, confidence=obs.confidence, sources=[src],
+                                  reason=d.reason, action=d.action.value, observation_id=oid)
         for ch in d.changes:
             self._write_version(ch, T, oid, d.action.value, src)
-
         for kind, frm, to, why in d.links:
-            frm_id = new_id if frm == NEW else frm
-            to_id = new_id if to == NEW else to
-            fv = tv = None
-            if kind == LinkKind.REFINES and frm_id in before:
-                fv, tv = before[frm_id].version + 1, before[frm_id].version
-            self.store.add_link(kind.value, frm_id, to_id, T, oid, why, fv, tv)
-
-        # The belief this observation ended up supporting gets its dependencies.
-        home = new_id or (d.target if d.action in (Action.REINFORCE, Action.MODIFY, Action.RESOLVE) else None)
-        if home and obs.depends_on:
-            project = split_scope(obs.subject_norm)[0]
+            fi, ti = (new_id if frm == NEW else frm), (new_id if to == NEW else to)
+            fv, tv = (before[fi].version + 1, before[fi].version) if kind == LinkKind.REFINES and fi in before else (None, None)
+            self.store.exec("INSERT INTO links (kind, from_belief, from_version, to_belief, to_version, created_at, observation_id, reason) VALUES (?,?,?,?,?,?,?,?)", (kind.value, fi, fv, ti, tv, T, oid, why))
+        if (home := new_id or (d.target if d.action in (Action.REINFORCE, Action.MODIFY, Action.RESOLVE) else None)) and obs.depends_on:
+            proj = nm.split_scope(obs.subject_norm)[0]
             for dep in obs.depends_on:
-                ds, da = self._dependency_slot(dep, project)
-                self.store.add_dependency(home, ds, da, normalize_context(dep.context),
-                                          dep.subject, dep.attribute, T)
-
-        question = None
-        slot = (obs.subject_norm, obs.attribute_norm, obs.context)
+                g, da = self._norm_slot(dep.subject, dep.attribute, dep.project or "")
+                ds = g if dep.project is not None else (s if proj and self._has_slot(s := nm.scoped(g, proj), da) else g)
+                self.store.exec("INSERT OR IGNORE INTO dependencies (dependent_belief, on_subject_norm, on_attribute_norm, on_context, on_subject, on_attribute, created_at) VALUES (?,?,?,?,?,?,?)",
+                                (home, ds, da, nm.normalize_context(dep.context), dep.subject, dep.attribute, T))
+        question, slot = None, (obs.subject_norm, obs.attribute_norm, obs.context)
         if d.open_question:
-            rivals = [to for kind, _, to, _ in d.links if kind == LinkKind.CONTRADICTS]
-            ids = [new_id] + [r for r in rivals if r != NEW]
-            existing = self.store.open_question_for(*slot)
-            if existing:
-                merged = list(dict.fromkeys(json.loads(existing["belief_ids"]) + ids))
-                self.store.update_question(existing["id"], merged, d.open_question)
-                question = existing["id"]
+            ids = [new_id] + [to for kind, _, to, _ in d.links if kind == LinkKind.CONTRADICTS and to != NEW]
+            if ex := self._open_q(*slot):
+                self.store.exec("UPDATE questions SET belief_ids=?, question=? WHERE id=?", (json.dumps(list(dict.fromkeys(json.loads(ex["belief_ids"]) + ids))), d.open_question, ex["id"]))
+                question = ex["id"]
             else:
-                question = self.store.create_question(*slot, ids, d.open_question, T)
-        if d.restate_question:
-            q = self.store.open_question_for(*slot)
-            if q:
-                self.store.update_question(q["id"], *d.restate_question)
-                question = q["id"]
-        if d.close_question:
-            q = self.store.open_question_for(*slot)
-            if q:
-                self.store.close_question(q["id"], T, d.close_question)
-                question = q["id"]
-
-        stale: list[str] = []
-        if d.slot_changed:
-            old = before.get(d.target) if d.target else None
-            cause = f"{obs.subject}.{obs.attribute}: {d.action.value}"
-            if old and old.value != obs.value:
-                cause += f" '{old.value}' -> '{obs.value}'"
-            stale = self._cascade(obs.subject_norm, obs.attribute_norm, obs.context, T, oid, cause,
-                                  visited=set(filter(None, [new_id, d.target])))
-
+                question = self.store.exec("INSERT INTO questions (subject_norm, attribute_norm, context, belief_ids, question, status, created_at) VALUES (?,?,?,?,?,'open',?)", (*slot, json.dumps(ids), d.open_question, T)).lastrowid
+        if d.restate_question and (q := self._open_q(*slot)):
+            self.store.exec("UPDATE questions SET belief_ids=?, question=? WHERE id=?", (json.dumps(d.restate_question[0]), d.restate_question[1], q["id"]))
+            question = q["id"]
+        if d.close_question and (q := self._open_q(*slot)):
+            self._close_q(q["id"], T, d.close_question)
+            question = q["id"]
+        old = before.get(d.target) if d.target else None
+        stale = (self._cascade(*slot, T, oid, f"{obs.subject}.{obs.attribute}: {d.action.value}" + (f" '{old.value}' -> '{obs.value}'" if old and old.value != obs.value else ""),
+                               set(filter(None, [new_id, d.target]))) if d.slot_changed else [])
         if merged is None:
-            for source, outcome, bid, why in track_record.outcomes(obs, d, before, new_id):
+            for source, outcome, bid, why in tr.outcomes(obs, d, before, new_id):
                 self._learn(source, outcome, bid, T, oid, why)
-
-        affected = list(dict.fromkeys([c.belief_id for c in d.changes] + stale))
+        affected, bid = list(dict.fromkeys([c.belief_id for c in d.changes] + stale)), (new_id or d.target)
         if oid is not None:
-            self.store.finish_observation(oid, d.action.value, d.reason, new_id or d.target, affected)
-        belief_id = new_id or d.target
-        row = self.store.active_row(belief_id) if belief_id else None
-        return {
-            "observation_id": oid,
-            "action": d.action.value,
-            "reason": d.reason,
-            "belief_id": belief_id,
-            "belief": row.to_dict() if row else None,
-            "affected": affected,
-            "stale": stale,
-            "question_id": question,
-        }
+            self._finish_obs(oid, d.action.value, d.reason, bid, affected)
+        row = self.store.active_row(bid) if bid else None
+        return {"observation_id": oid, "action": d.action.value, "reason": d.reason, "belief_id": bid, "belief": row.to_dict() if row else None, "affected": affected, "stale": stale, "question_id": question}
 
-    def _write_version(self, ch: VersionChange, T: str, oid: int | None, action: str,
-                       src: dict | list[dict] | None) -> Belief | None:
-        """Retire the belief's active row and insert version N+1 with the changes applied."""
-        old = self.store.active_row(ch.belief_id)  # always re-read: it may have changed this transaction
-        if old is None:
+    def _write_version(self, ch: VersionChange, T: str, oid: int | None, action: str, src: dict | list[dict] | None) -> Belief | None:
+        if (old := self.store.active_row(ch.belief_id)) is None:
             return None
-        extra = (src if isinstance(src, list) else [src]) if ch.add_source and src else []
-        sources = old.sources + extra
-        if ch.drop_source:
-            sources = [s for s in sources if s.get("source") != ch.drop_source]
-        confidence = combined_confidence(sources) if ch.add_source or ch.drop_source else old.confidence
-        self.store.retire_row(old.row_id, T)
-        self.store.insert_row(
-            belief_id=old.belief_id, version=old.version + 1, subject=old.subject,
-            attribute=old.attribute, value=ch.value if ch.value is not None else old.value,
-            subject_norm=old.subject_norm, attribute_norm=old.attribute_norm,
-            value_norm=ch.value_norm if ch.value_norm is not None else old.value_norm,
-            context=old.context,
-            valid_from=ch.valid_from or old.valid_from,
-            valid_to=None if ch.clear_valid_to else (ch.valid_to or old.valid_to),
-            recorded_at=T, status=(ch.status or old.status).value, confidence=confidence,
-            sources=sources, reason=ch.reason, action=action, observation_id=oid)
+        srcs = old.sources + ((src if isinstance(src, list) else [src]) if ch.add_source and src else [])
+        srcs = [s for s in srcs if s.get("source") != ch.drop_source] if ch.drop_source else srcs
+        self.store.exec("UPDATE beliefs SET retired_at=? WHERE row_id=? AND retired_at IS NULL", (T, old.row_id))
+        self.store.insert_row(belief_id=old.belief_id, version=old.version + 1, subject=old.subject, attribute=old.attribute,
+                              value=ch.value if ch.value is not None else old.value, subject_norm=old.subject_norm, attribute_norm=old.attribute_norm,
+                              value_norm=ch.value_norm if ch.value_norm is not None else old.value_norm, context=old.context, valid_from=ch.valid_from or old.valid_from,
+                              valid_to=None if ch.clear_valid_to else (ch.valid_to or old.valid_to), recorded_at=T, status=(ch.status or old.status).value,
+                              confidence=combined_confidence(srcs) if ch.add_source or ch.drop_source else old.confidence, sources=srcs, reason=ch.reason, action=action, observation_id=oid)
         return old
 
-    def _cascade(self, s: str, a: str, ctx: str, T: str, oid: int | None, cause: str,
-                 visited: set) -> list[str]:
-        """Mark beliefs that depend on slot (s, a, ctx) as STALE, recursively.
-
-        A stale belief is itself a change in *its* slot, so anything depending on
-        it goes stale too. ``visited`` stops cycles (A depends on B depends on A).
-        """
+    def _cascade(self, s: str, a: str, ctx: str, T: str, oid: int | None, cause: str, visited: set) -> list[str]:
         out: list[str] = []
         for dep_id in self.store.dependents_of(s, a, ctx):
-            if dep_id in visited:
-                continue
-            visited.add(dep_id)
-            row = self.store.active_row(dep_id)
-            if row is None or row.status != Status.CURRENT:
-                continue
-            reason = f"Stale: depends on {s}.{a}{'@' + ctx if ctx else ''}, which changed ({cause}). Needs re-confirmation."
-            self._write_version(VersionChange(dep_id, reason, status=Status.STALE), T, oid, "stale", None)
-            out.append(dep_id)
-            out += self._cascade(row.subject_norm, row.attribute_norm, row.context, T, oid,
-                                 f"{row.subject}.{row.attribute} became stale", visited)
+            if dep_id not in visited:
+                visited.add(dep_id)
+                if (row := self.store.active_row(dep_id)) and row.status == Status.CURRENT:
+                    self._write_version(VersionChange(dep_id, f"Stale: depends on {s}.{a}{'@' + ctx if ctx else ''}, which changed ({cause}). Needs re-confirmation.", status=Status.STALE), T, oid, "stale", None)
+                    out += [dep_id, *self._cascade(row.subject_norm, row.attribute_norm, row.context, T, oid, f"{row.subject}.{row.attribute} became stale", visited)]
         return out
 
     def check_files(self, project: str | None = None) -> list[dict]:
-        """Mark current facts stale whose file changed since they were read from it.
-
-        A fact stored with ``from_file`` keeps the file's hash (``files.py``). Each
-        current fact's files are hashed again; when one differs or is gone, the fact
-        goes stale and so does everything that depends on it, as when a dependency
-        changes. With a project, only its facts and global ones are checked, so another
-        project's folder having moved doesn't flag its facts here.
-        """
-        p = normalize_project(project) if project is not None else None
-        with self._lock:
-            hashes: dict[str, str | None] = {}
-            changed: list[tuple[Belief, str]] = []
+        p = nm.normalize_project(project) if project is not None else None
+        with self._tx():
+            hashes, changed = {}, []
             for r in self.store.rows_at(None):
-                if r.status != Status.CURRENT or (p is not None and r.project not in (p, "")):
-                    continue
-                for path, recorded in files.latest_reads(r.sources).items():
-                    if path not in hashes:
-                        hashes[path] = files.fingerprint(path)
-                    if hashes[path] != recorded:
+                if r.status == Status.CURRENT and (p is None or r.project in (p, "")):
+                    if path := next((k for k, rec in paths.latest_reads(r.sources).items() if hashes.setdefault(k, paths.fingerprint(k)) != rec), None):
                         changed.append((r, path))
-                        break
             if not changed:
                 return []
-            # Transaction time only moves forward, so the stale versions are written now
-            # or at the memory's clock, whichever is later.
-            T = max(now_ts(), self.store.get_meta("clock") or "")
-            out = []
-            try:
-                for r, path in changed:
-                    row = self.store.active_row(r.belief_id)
-                    if row is None or row.status != Status.CURRENT:
-                        continue  # already made stale through a fact it depends on
-                    what = "has changed" if hashes[path] else "can no longer be read"
-                    reason = (f"Stale: it was read from {path}, which {what} since. "
-                              f"Needs re-confirmation.")
-                    self._write_version(VersionChange(r.belief_id, reason, status=Status.STALE),
-                                        T, None, "stale", None)
-                    cascaded = self._cascade(r.subject_norm, r.attribute_norm, r.context, T, None,
-                                             f"{r.subject}.{r.attribute} became stale",
-                                             {r.belief_id})
-                    out.append({"belief_id": r.belief_id, "subject": r.subject,
-                                "attribute": r.attribute, "context": r.context,
-                                "project": r.project, "value": r.value, "file": path,
-                                "reason": reason, "stale": cascaded})
-                if out:
-                    self.store.set_meta("clock", T)
-                self.store.commit()
-            except Exception:
-                self.store.rollback()
-                raise
+            T, out = self._clock(), []
+            for r, path in changed:
+                if (row := self.store.active_row(r.belief_id)) and row.status == Status.CURRENT:
+                    reason = f"Stale: it was read from {path}, which {'has changed' if hashes[path] else 'can no longer be read'} since. Needs re-confirmation."
+                    self._write_version(VersionChange(r.belief_id, reason, status=Status.STALE), T, None, "stale", None)
+                    stale = self._cascade(r.subject_norm, r.attribute_norm, r.context, T, None, f"{r.subject}.{r.attribute} became stale", {r.belief_id})
+                    out.append({"belief_id": r.belief_id, "subject": r.subject, "attribute": r.attribute, "context": r.context, "project": r.project, "value": r.value, "file": path, "reason": reason, "stale": stale})
+            if out:
+                self.store.set_meta("clock", T)
             return out
 
-    # ------------------------------------------------------------------ purge
-    def purge(self, subject: str, attribute: str, value: str | None = None,
-              context: str | None = None, project: str | None = None,
-              dry_run: bool = False, at: str | None = None) -> dict:
-        """Remove a fact's value from everywhere the memory keeps it, history included.
-
-        For a value that should never have been stored, such as a password. Unlike
-        a retraction, which keeps the value as history, every version of each
-        belief in the slot (only those holding ``value``, or in ``context``, when
-        given) has its value replaced with ``PURGED``: in the version rows, their
-        sources' quotes, the observations that told it, the search index and the
-        embeddings cache. Reasons, questions and links that mention it are blanked
-        too. Beliefs that were still live become rejected, so the slot no longer
-        answers with them, and the log records that a purge happened, when and on
-        which slot, without the value. Afterwards the database is rebuilt so no
-        old copy of the text is left in its files.
-
-        With ``dry_run`` nothing changes; the result says what would be purged.
-        Results never include the value itself, only a masked hint of it.
-        """
+    def purge(self, subject: str, attribute: str, value: str | None = None, context: str | None = None,
+              project: str | None = None, dry_run: bool = False, at: str | None = None) -> dict:
         with self._lock:
             s, a, note = self._resolve(subject, attribute, project)
             if note:
                 raise ValueError(note)
-            versions = self._purge_targets(s, a, value, context)
-            ids = list(dict.fromkeys(v.belief_id for v in versions))
-            project_name, bare = split_scope(s)
-            what = f"{bare}.{a}" + (f" in project '{project_name}'" if project_name else "")
+            rows = self.store.rows_for_slot_all_versions(s, a)
+            if context is not None:
+                rows = [r for r in rows if r.context == nm.normalize_context(context)]
+            if value is not None:
+                vn = nm.normalize_value(value, a)
+                rows = [r for r in rows if r.value == value or r.value_norm == vn]
+            versions = [v for b in dict.fromkeys(r.belief_id for r in rows) for vs in [self.store.versions(b)] if any(x.value != PURGED for x in vs) for v in vs]
+            ids, (proj, bare) = list(dict.fromkeys(v.belief_id for v in versions)), nm.split_scope(s)
             if not versions:
-                which = f" holding '{sensitive.mask(value)}'" if value else ""
-                where = f" in context '{context}'" if context else ""
-                raise ValueError(f"Nothing to purge: no value of {what}{which}{where}.")
+                raise ValueError(f"Nothing to purge: no value of {bare}.{a}{f' in project {proj!r}' if proj else ''}{f' holding {sensitive.mask(value)!r}' if value else ''}{f' in context {context!r}' if context else ''}.")
             latest = {v.belief_id: v for v in versions}
-            result = {
-                "subject": bare, "attribute": a, "project": project_name,
-                "beliefs": [{"belief_id": b, "context": latest[b].context,
-                             "status": latest[b].status.value,
-                             "versions": sum(v.belief_id == b for v in versions),
-                             "value": sensitive.mask(latest[b].value)} for b in ids],
-                "versions": len(versions), "dry_run": dry_run}
+            res = {"subject": bare, "attribute": a, "project": proj, "versions": len(versions), "dry_run": dry_run,
+                   "beliefs": [{"belief_id": b, "context": latest[b].context, "status": latest[b].status.value, "versions": sum(v.belief_id == b for v in versions), "value": sensitive.mask(latest[b].value)} for b in ids]}
             if dry_run:
-                return result
-            try:
-                result.update(self._purge(s, a, versions, ids, at))
-                self.store.commit()
-            except Exception:
-                self.store.rollback()
-                raise
-            result["compacted"] = self.store.compact()
-            if not result["compacted"]:
-                result["note"] = ("Another program has the memory open, so SQLite's write-ahead "
-                                  "log may still hold the old value until it closes.")
-            return result
+                return res
+            with self._tx():
+                T, purged = self._clock(at), set(ids)
+                values = {v.value for v in versions} - {PURGED}
+                texts = sorted(values | ({x["quote"] for v in versions for x in v.sources if x.get("quote")} - {PURGED}), key=len, reverse=True)
+                obs_about = {r[0] for r in self.store.exec(f"SELECT id FROM observations WHERE belief_id IN ({','.join('?' * len(ids))})", ids)}
+                told = ({v.observation_id for v in versions} | {x.get("observation_id") for v in versions for x in v.sources} | obs_about) - {None}
+                live = [r for b in ids if (r := self.store.active_row(b)) and r.status in LIVE_STATUSES]
 
-    def _purge_targets(self, s: str, a: str, value: str | None,
-                       context: str | None) -> list[Belief]:
-        """Every version of the beliefs to purge: in the slot, holding ``value`` and in
-        ``context`` when given, and not purged already. A belief's versions under other
-        names (before an alias moved it) are included."""
-        rows = self.store.rows_for_slot_all_versions(s, a)
-        if context is not None:
-            ctx = normalize_context(context)
-            rows = [r for r in rows if r.context == ctx]
-        if value is not None:
-            vn = normalize_value(value, a)
-            rows = [r for r in rows if r.value == value or r.value_norm == vn]
-        out: list[Belief] = []
-        for b in dict.fromkeys(r.belief_id for r in rows):
-            versions = self.store.versions(b)
-            if any(v.value != PURGED for v in versions):
-                out += versions
-        return out
+                def scrub(text: str) -> str:
+                    for t in texts:
+                        text = text.replace(f"'{t}'", f"'{PURGED}'")
+                        if len(t) >= PURGE_BARE_MIN:
+                            text = text.replace(t, PURGED)
+                    return text
 
-    def _purge(self, s: str, a: str, versions: list[Belief], ids: list[str],
-               at: str | None) -> dict:
-        T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
-        purged = set(ids)
-        values = {v.value for v in versions} - {PURGED}
-        quotes = {x["quote"] for v in versions for x in v.sources if x.get("quote")} - {PURGED}
-        told = ({v.observation_id for v in versions}
-                | {x.get("observation_id") for v in versions for x in v.sources}
-                | self.store.observations_about(ids)) - {None}
-        live = [r for r in (self.store.active_row(b) for b in ids) if r and r.status in LIVE_STATUSES]
+                oid = self._insert_obs({"purge": {"subject": bare, "attribute": a, "project": proj, "contexts": sorted({v.context for v in versions if v.subject_norm == s}), "beliefs": ids}}, "user", T)
+                self.store.purge_text(versions, PURGED, scrub, told)
+                for t in values:
+                    self.store.exec("DELETE FROM embeddings WHERE instr(text, ?) > 0", (t,))
+                for r in live:
+                    self._write_version(VersionChange(r.belief_id, "Purged on request.", status=Status.REJECTED), T, oid, Action.PURGE.value, None)
+                settled = []
+                for q in self.store.list_questions("open"):
+                    if purged & set(q["belief_ids"]):
+                        rest = [b for b in q["belief_ids"] if b not in purged and (r := self.store.active_row(b)) and r.status in LIVE_STATUSES]
+                        if len(rest) >= 2:
+                            self.store.exec("UPDATE questions SET belief_ids=? WHERE id=?", (json.dumps(rest), q["id"]))
+                        else:
+                            self._close_q(q["id"], T, "the other option was purged")
+                            for b in rest:
+                                if self.store.active_row(b).status == Status.DISPUTED:
+                                    self._write_version(VersionChange(b, "Competing value was purged.", status=Status.CURRENT), T, oid, Action.RESOLVE.value, None)
+                                    settled.append(b)
+                stale = [d for r in live if r.status == Status.CURRENT for d in self._cascade(r.subject_norm, r.attribute_norm, r.context, T, oid, f"{r.subject}.{r.attribute} was purged", set(purged))]
+                self._finish_obs(oid, Action.PURGE.value, f"Purged {len(ids)} belief(s) of {bare}.{a} ({len(versions)} versions).", None, list(dict.fromkeys(ids + settled + stale)))
+                self.store.set_meta("clock", T)
+                res.update(observation_id=oid, purged_at=T, settled=settled, stale=stale)
+            res["compacted"] = self.store.compact()
+            if not res["compacted"]:
+                res["note"] = "Another program has the memory open, so the WAL may still hold old text until it closes."
+            return res
 
-        texts = sorted(values | quotes, key=len, reverse=True)
-
-        def scrub(text: str) -> str:
-            for t in texts:
-                text = text.replace(f"'{t}'", f"'{PURGED}'")
-                if len(t) >= PURGE_BARE_MIN:
-                    text = text.replace(t, PURGED)
-            return text
-
-        project, bare = split_scope(s)
-        contexts = sorted({v.context for v in versions if v.subject_norm == s})
-        oid = self.store.insert_observation(
-            {"purge": {"subject": bare, "attribute": a, "project": project, "contexts": contexts,
-                       "beliefs": ids}}, "user", T)
-        self.store.overwrite_values(versions, PURGED, scrub)
-        self.store.scrub_text(scrub, told, PURGED)
-        self.store.forget_embeddings(values)
-
-        reason = "Purged on request: its value was removed from memory, history included."
-        for r in live:
-            self._write_version(VersionChange(r.belief_id, reason, status=Status.REJECTED),
-                                T, oid, Action.PURGE.value, None)
-        settled = self._settle_after_purge(purged, T, oid)
-        stale: list[str] = []
-        for r in live:
-            if r.status == Status.CURRENT:
-                stale += self._cascade(r.subject_norm, r.attribute_norm, r.context, T, oid,
-                                       f"{r.subject}.{r.attribute} was purged", set(purged))
-        affected = list(dict.fromkeys(ids + settled + stale))
-        self.store.finish_observation(oid, Action.PURGE.value,
-                                      f"Purged {len(ids)} belief(s) of {bare}.{a} "
-                                      f"({len(versions)} versions).", None, affected)
-        self.store.set_meta("clock", T)
-        return {"observation_id": oid, "purged_at": T, "settled": settled, "stale": stale}
-
-    def _settle_after_purge(self, purged: set[str], T: str, oid: int) -> list[str]:
-        """Take purged beliefs out of open questions. A question left with one option
-        closes, and that option, no longer disputed by anything, becomes current."""
-        settled: list[str] = []
-        for q in self.store.list_questions("open"):
-            if not purged & set(q["belief_ids"]):
-                continue
-            rest = [b for b in q["belief_ids"] if b not in purged
-                    and (r := self.store.active_row(b)) and r.status in LIVE_STATUSES]
-            if len(rest) >= 2:
-                self.store.update_question(q["id"], rest, q["question"])
-                continue
-            self.store.close_question(q["id"], T, "the other option was purged")
-            for b in rest:
-                if self.store.active_row(b).status == Status.DISPUTED:
-                    self._write_version(VersionChange(
-                        b, "The value it was disputed with was purged.", status=Status.CURRENT),
-                        T, oid, Action.RESOLVE.value, None)
-                    settled.append(b)
-        return settled
-
-    # -------------------------------------------------------------- disputes
     @_locked
     def questions(self, status: str | None = None, project: str | None = None) -> list[dict]:
-        """Questions, each with its options. With a project: that project's first, then
-        global ones; other projects' questions are left out."""
-        out = self.store.list_questions(status)
-        for q in out:
-            q["project"], q["subject"] = split_scope(q["subject_norm"])
-            q["options"] = [r.to_dict() for r in (self.store.active_row(b) for b in q["belief_ids"]) if r]
-        if project is not None:
-            p = normalize_project(project)
-            out = sorted((q for q in out if q["project"] in (p, "")), key=lambda q: q["project"] != p)
-        return out
+        out = [{**q, "project": nm.split_scope(q["subject_norm"])[0], "subject": nm.split_scope(q["subject_norm"])[1],
+                "options": [r.to_dict() for b in q["belief_ids"] if (r := self.store.active_row(b))]} for q in self.store.list_questions(status)]
+        if project is None:
+            return out
+        p = nm.normalize_project(project)
+        return sorted((q for q in out if q["project"] in (p, "")), key=lambda q: q["project"] != p)
 
     @_locked
     def attention(self, project: str | None = None) -> dict:
-        """What needs a person before the memory can be relied on: open questions and
-        stale facts, for one project (and global facts) or everywhere."""
-        p = normalize_project(project) if project is not None else None
-        stale = [{"subject": r.subject, "attribute": r.attribute, "value": r.value,
-                  "context": r.context, "project": r.project, "reason": r.reason}
-                 for r in self.store.rows_at(None) if r.status == Status.STALE
-                 and (p is None or r.project in (p, ""))]
-        stale.sort(key=lambda x: x["project"] != p)
+        p = nm.normalize_project(project) if project is not None else None
+        stale = sorted(({"subject": r.subject, "attribute": r.attribute, "value": r.value, "context": r.context, "project": r.project, "reason": r.reason}
+                        for r in self.store.rows_at(None) if r.status == Status.STALE and (p is None or r.project in (p, ""))), key=lambda x: x["project"] != p)
         return {"project": p, "questions": self.questions("open", project), "stale": stale}
 
     @_locked
-    def review(self, project: str | None = None,
-               unconfirmed_days: float = REVIEW_AFTER_DAYS) -> dict:
-        """Housekeeping waiting for a person, gathered so it can be gone through in a sitting.
-
-        It only reads. Each item is answered with the operations an agent uses, and
-        only with the person's answer: ``add_alias`` for attributes that look like
-        two names for one thing, ``set_multi_valued`` for attributes whose disputes
-        look like several values holding at once, ``resolve_question`` for open
-        questions (oldest first), and storing a fact again or retracting it for
-        stale facts and for current facts nobody has confirmed in
-        ``unconfirmed_days``, and ``set_trust`` for sources whose learned trust has
-        drifted far from where it was set or started (``trust``): at the learned value
-        to keep it, or at the anchor to undo it. A fact read from a file that hasn't
-        changed counts as confirmed, since the file still says what it said.
-        Suggestions the person turned down (``decline_review``) aren't raised again;
-        a source's trust comes up again once it has moved on by another tenth. With a
-        project, its own items and global ones; without, everything. Sources belong to
-        no project, so they are raised either way.
-        """
-        p = normalize_project(project) if project is not None else None
+    def review(self, project: str | None = None, unconfirmed_days: float = REVIEW_AFTER_DAYS) -> dict:
+        p = nm.normalize_project(project) if project is not None else None
         rows = [r for r in self.store.rows_at(None) if p is None or r.project in (p, "")]
-        declined = set(json.loads(self.store.get_meta("review_declined") or "[]"))
-        questions = sorted(self.questions("open", project), key=lambda q: (q["created_at"], q["id"]))
-        now = max(now_ts(), self.store.get_meta("clock") or "")
-        hashes: dict[str, str | None] = {}
-
-        def unchanged_file(r: Belief) -> bool:
-            reads = files.latest_reads(r.sources)
-            for path in reads:
-                if path not in hashes:
-                    hashes[path] = files.fingerprint(path)
-            return bool(reads) and all(hashes[path] == h for path, h in reads.items())
-
-        stale = [self._review_fact(r) for r in rows if r.status == Status.STALE]
-        old = [self._review_fact(r) for r in rows if r.status == Status.CURRENT
-               and days_between(r.last_confirmed, now) > unconfirmed_days and not unchanged_file(r)]
-        for facts in (stale, old):
-            facts.sort(key=lambda f: f["last_confirmed"])
-        trust = [{"key": f"trust:{s['name']}:{s['trust']:.1f}", **s} for s in self.sources()
-                 if s.get("drifted") and f"trust:{s['name']}:{s['trust']:.1f}" not in declined]
-        return {"project": p,
-                "subject_aliases": self._subject_alias_suggestions(rows, declined),
-                "aliases": self._alias_suggestions(rows, declined),
-                "multi_valued": self._multi_valued_suggestions(questions, declined),
-                "questions": questions, "stale": stale, "unconfirmed": old,
-                "trust": trust, "unconfirmed_days": unconfirmed_days}
+        declined, questions, now, hashes = set(json.loads(self.store.get_meta("review_declined") or "[]")), sorted(self.questions("open", project), key=lambda q: (q["created_at"], q["id"])), self._clock(), {}
+        unchanged = lambda r: bool(reads := paths.latest_reads(r.sources)) and all(hashes.setdefault(k, paths.fingerprint(k)) == h for k, h in reads.items())
+        fact = lambda r: {"belief_id": r.belief_id, "subject": nm.split_scope(r.subject_norm)[1], "attribute": r.attribute_norm, "value": r.value, "context": r.context,
+                          "project": r.project, "reason": r.reason, "last_confirmed": r.last_confirmed,
+                          "sources": [{"source": s, "origin": o} for s, o in dict.fromkeys((x["source"], x.get("origin", "")) for x in r.sources)], "files": list(paths.latest_reads(r.sources))}
+        stale = sorted((fact(r) for r in rows if r.status == Status.STALE), key=lambda f: f["last_confirmed"])
+        old = sorted((fact(r) for r in rows if r.status == Status.CURRENT and days_between(r.last_confirmed, now) > unconfirmed_days and not unchanged(r)), key=lambda f: f["last_confirmed"])
+        trust = [{"key": k, **s} for s in self.sources() if s.get("drifted") and (k := f"trust:{s['name']}:{s['trust']:.1f}") not in declined]
+        mv: dict[str, dict] = {}
+        for q in questions:
+            a = q["attribute_norm"]
+            if not self.store.is_multi_valued(a) and f"multi_valued:{a}" not in declined and _PLURAL.search(a.rsplit("_", 1)[-1]):
+                mv.setdefault(a, {"key": f"multi_valued:{a}", "attribute": a, "questions": []})["questions"].append({"id": q["id"], "subject": q["subject"], "project": q["project"], "values": [o["value"] for o in q["options"]]})
+        return {"project": p, "subject_aliases": self._subject_alias_suggestions(rows, declined), "aliases": self._alias_suggestions(rows, declined),
+                "multi_valued": list(mv.values()), "questions": questions, "stale": stale, "unconfirmed": old, "trust": trust, "unconfirmed_days": unconfirmed_days}
 
     def decline_review(self, key: str) -> None:
-        """The person turned down a review suggestion (by its ``key``); don't raise it again."""
-        with self._lock:
-            declined = json.loads(self.store.get_meta("review_declined") or "[]")
-            if key not in declined:
+        with self._tx():
+            if key not in (declined := json.loads(self.store.get_meta("review_declined") or "[]")):
                 self.store.set_meta("review_declined", json.dumps(declined + [key]))
-                self.store.commit()
-
-    @staticmethod
-    def _review_fact(r: Belief) -> dict:
-        sources = list(dict.fromkeys((x["source"], x.get("origin", "")) for x in r.sources))
-        return {"belief_id": r.belief_id, "subject": split_scope(r.subject_norm)[1],
-                "attribute": r.attribute_norm, "value": r.value, "context": r.context,
-                "project": r.project, "reason": r.reason, "last_confirmed": r.last_confirmed,
-                "sources": [{"source": s, "origin": o} for s, o in sources],
-                "files": list(files.latest_reads(r.sources))}
 
     @staticmethod
     def _first_told(rows: list[Belief], key) -> dict:
-        """When each name (``key`` of a row) was first told, so the earlier name is the canonical one."""
         first: dict = {}
         for r in rows:
-            told = min((x["learned_at"] for x in r.sources if x.get("learned_at")), default=r.recorded_at)
-            k = key(r)
+            told, k = min((x["learned_at"] for x in r.sources if x.get("learned_at")), default=r.recorded_at), key(r)
             first[k] = min(first.get(k, told), told)
         return first
 
     def _alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
-        """Pairs of attribute names that look like two names for one thing.
-
-        The same likeness as when a fact opens a new attribute (``similar_attributes``),
-        checked across everything already stored: between the attributes of one
-        subject, and between names no subject has both of, with the stricter test
-        for names on other subjects. The name first used is the canonical one, so
-        the later name becomes its alias.
-        """
         live: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-        first = self._first_told(rows, lambda r: r.attribute_norm)
+        first, values = self._first_told(rows, lambda r: r.attribute_norm), defaultdict(list)
         for r in rows:
             if r.status in LIVE_STATUSES and r.value not in live[r.subject_norm][r.attribute_norm]:
                 live[r.subject_norm][r.attribute_norm].append(r.value)
-        values: dict[str, list[str]] = defaultdict(list)
-        together: set[tuple[str, str]] = set()
+        together = {(a, b) for attrs in live.values() for a in attrs for b in attrs}
         for attrs in live.values():
-            together |= {(a, b) for a in attrs for b in attrs}
             for a, vs in attrs.items():
                 values[a] += [v for v in vs if v not in values[a]]
         order = lambda pair: tuple(sorted(pair, key=lambda x: (first[x], x)))
-        pairs = {order((a, b)) for attrs in live.values() for a, vs in attrs.items() for v in vs
-                 for b in similar_attributes(a, v, attrs)}
-        pairs |= {order((a, b)) for a, vs in values.items() for v in vs
-                  for b in similar_attributes(a, v, {k for k in values if (a, k) not in together},
-                                              elsewhere=values)}
-        out: list[dict] = []
-        for canonical, alias in sorted(pairs, key=lambda x: (first[x[1]], x)):
-            key = f"alias:{alias}:{canonical}"
-            if key in declined or f"alias:{canonical}:{alias}" in declined:
-                continue
-            subjects = []
-            for s, attrs in sorted(live.items()):
-                if alias in attrs or canonical in attrs:
-                    project, subject = split_scope(s)
-                    subjects.append({"subject": subject, "project": project,
-                                     "alias_values": attrs.get(alias, []),
-                                     "canonical_values": attrs.get(canonical, [])})
-            out.append({"key": key, "alias": alias, "canonical": canonical, "subjects": subjects})
-        return out
+        pairs = ({order((a, b)) for attrs in live.values() for a, vs in attrs.items() for v in vs for b in nm.similar_attributes(a, v, attrs)}
+                 | {order((a, b)) for a, vs in values.items() for v in vs for b in nm.similar_attributes(a, v, {k for k in values if (a, k) not in together}, elsewhere=values)})
+        return [{"key": f"alias:{al}:{ca}", "alias": al, "canonical": ca,
+                 "subjects": [{"subject": nm.split_scope(s)[1], "project": nm.split_scope(s)[0], "alias_values": attrs.get(al, []), "canonical_values": attrs.get(ca, [])} for s, attrs in sorted(live.items()) if al in attrs or ca in attrs]}
+                for ca, al in sorted(pairs, key=lambda x: (first[x[1]], x)) if f"alias:{al}:{ca}" not in declined and f"alias:{ca}:{al}" not in declined]
 
     def _subject_alias_suggestions(self, rows: list[Belief], declined: set[str]) -> list[dict]:
-        """Pairs of subjects that look like two names for one thing (``similar_subjects``).
-
-        Subjects are compared within a project and with global ones, as when a fact
-        opens a new subject. The name first used is the canonical one.
-        """
-        first = self._first_told(rows, lambda r: split_scope(r.subject_norm)[1])
-        live: dict[str, dict[str, dict[str, list[str]]]] = defaultdict(lambda: defaultdict(dict))
+        first, live, found = self._first_told(rows, lambda r: nm.split_scope(r.subject_norm)[1]), defaultdict(lambda: defaultdict(dict)), defaultdict(set)
         for r in rows:
             if r.status in LIVE_STATUSES:
-                project, name = split_scope(r.subject_norm)
-                facts = live[project][name].setdefault(r.attribute_norm, [])
-                if r.value not in facts:
-                    facts.append(r.value)
-        found: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
-        for project, names in live.items():
+                p, name = nm.split_scope(r.subject_norm)
+                if r.value not in (vals := live[p][name].setdefault(r.attribute_norm, [])):
+                    vals.append(r.value)
+        for proj, names in live.items():
             reach = set(names) | set(live.get("", {}))
             for name in names:
-                for other in similar_subjects(name, reach):
-                    canonical, alias = sorted((name, other), key=lambda x: (first[x], x))
-                    places = {(project, name)} | {(p, other) for p in (project, "") if other in live.get(p, {})}
-                    found[(alias, canonical)] |= places
-        out: list[dict] = []
-        for (alias, canonical), places in sorted(found.items(), key=lambda x: (first[x[0][0]], x[0])):
-            key = f"subject_alias:{alias}:{canonical}"
-            if key in declined or f"subject_alias:{canonical}:{alias}" in declined:
-                continue
-            out.append({"key": key, "alias": alias, "canonical": canonical, "subjects": [
-                {"subject": n, "project": p, "attributes": dict(list(live[p][n].items())[:5])}
-                for p, n in sorted(places, key=lambda x: (x[1] != alias, x[0], x[1]))]})
-        return out
+                for other in nm.similar_subjects(name, reach):
+                    ca, al = sorted((name, other), key=lambda x: (first[x], x))
+                    found[(al, ca)] |= {(proj, name)} | {(p, other) for p in (proj, "") if other in live.get(p, {})}
+        return [{"key": f"subject_alias:{al}:{ca}", "alias": al, "canonical": ca,
+                 "subjects": [{"subject": n, "project": p, "attributes": dict(list(live[p][n].items())[:5])} for p, n in sorted(places, key=lambda x: (x[1] != al, x[0], x[1]))]}
+                for (al, ca), places in sorted(found.items(), key=lambda x: (first[x[0][0]], x[0])) if f"subject_alias:{al}:{ca}" not in declined and f"subject_alias:{ca}:{al}" not in declined]
 
-    def _multi_valued_suggestions(self, questions: list[dict], declined: set[str]) -> list[dict]:
-        """Attributes in open disputes whose name reads as a list of things ("services",
-        "members"), so the disputed values may all hold at once."""
-        out: dict[str, dict] = {}
-        for q in questions:
-            a = q["attribute_norm"]
-            if (self.store.is_multi_valued(a) or f"multi_valued:{a}" in declined
-                    or not _PLURAL.search(a.rsplit("_", 1)[-1])):
-                continue
-            item = out.setdefault(a, {"key": f"multi_valued:{a}", "attribute": a, "questions": []})
-            item["questions"].append({"id": q["id"], "subject": q["subject"], "project": q["project"],
-                                      "values": [o["value"] for o in q["options"]]})
-        return list(out.values())
-
-    def resolve_question(self, qid: int, belief_id: str, mode: str = "correct",
-                         at: str | None = None, note: str = "") -> dict:
-        """A person answers an open question.
-
-        mode="correct": the other values were simply wrong -> rejected.
-        mode="changed": the other values were true earlier -> historical.
-        """
+    def resolve_question(self, qid: int, belief_id: str, mode: str = "correct", at: str | None = None, note: str = "") -> dict:
         if mode not in ("correct", "changed"):
             raise ValueError("mode must be 'correct' or 'changed'")
-        with self._lock:
-            try:
-                q = self.store.get_question(qid)
-                if q is None or q["status"] != "open":
-                    raise ValueError(f"question {qid} is not open")
-                ids = json.loads(q["belief_ids"])
-                if belief_id not in ids:
-                    raise ValueError(f"{belief_id} is not an option of question {qid}")
-                T = max(to_ts(at) or now_ts(), self.store.get_meta("clock") or "")
-                oid = self.store.insert_observation(
-                    {"resolve_question": qid, "chosen": belief_id, "mode": mode, "note": note},
-                    "user", T)
-                winner = self.store.active_row(belief_id)
-                keep_hist = winner.status == Status.HISTORICAL
-                self._write_version(VersionChange(
-                    belief_id, f"Chosen by user when resolving question #{qid}. {note}".strip(),
-                    status=Status.HISTORICAL if keep_hist else Status.CURRENT), T, oid, "resolve", None)
-                losers = []
-                for other in ids:
-                    if other == belief_id:
-                        continue
-                    row = self.store.active_row(other)
-                    if row is None or row.status == Status.REJECTED:
-                        continue
-                    if mode == "changed":
-                        ch = VersionChange(other, f"User resolution #{qid}: was true before '{winner.value}'.",
-                                           status=Status.HISTORICAL, valid_to=winner.valid_from)
-                    else:
-                        ch = VersionChange(other, f"User resolution #{qid}: '{winner.value}' is correct.",
-                                           status=Status.REJECTED)
+        with self._tx():
+            q = self.store.one("SELECT * FROM questions WHERE id=?", (qid,))
+            if q is None or q["status"] != "open":
+                raise ValueError(f"question {qid} is not open")
+            ids = json.loads(q["belief_ids"])
+            if belief_id not in ids:
+                raise ValueError(f"{belief_id} is not an option of question {qid}")
+            T = self._clock(at)
+            oid, winner = self._insert_obs({"resolve_question": qid, "chosen": belief_id, "mode": mode, "note": note}, "user", T), self.store.active_row(belief_id)
+            self._write_version(VersionChange(belief_id, f"Chosen by user when resolving question #{qid}. {note}".strip(), status=Status.HISTORICAL if winner.status == Status.HISTORICAL else Status.CURRENT), T, oid, "resolve", None)
+            losers = []
+            for other in ids:
+                if other != belief_id and (row := self.store.active_row(other)) and row.status != Status.REJECTED:
+                    ch = (VersionChange(other, f"User resolution #{qid}: was true before '{winner.value}'.", status=Status.HISTORICAL, valid_to=winner.valid_from)
+                          if mode == "changed" else VersionChange(other, f"User resolution #{qid}: '{winner.value}' is correct.", status=Status.REJECTED))
                     self._write_version(ch, T, oid, "resolve", None)
                     losers.append(row)
-                # A person's answer is the strongest evidence of who was right: the
-                # chosen value's sources did well, and with "correct" the others' did
-                # badly. With "changed" the others were true before, so it is no mark
-                # against them.
-                for s in track_record.own_claims(winner.sources):
-                    self._learn(s, "answer_won", belief_id, T, oid,
-                                f"the user chose its {winner.subject}.{winner.attribute} claim "
-                                f"({belief_id}) in question #{qid}")
-                if mode == "correct":
-                    for row in losers:
-                        for s in track_record.own_claims(row.sources):
-                            self._learn(s, "answer_lost", row.belief_id, T, oid,
-                                        f"the user turned down its {row.subject}.{row.attribute} "
-                                        f"claim ({row.belief_id}) in question #{qid}")
-                self.store.close_question(qid, T, f"user chose {belief_id} ({mode})")
-                reason = f"Question #{qid} resolved by user: '{winner.value}' ({mode})."
-                self.store.finish_observation(oid, Action.RESOLVE.value, reason, belief_id,
-                                              [r.belief_id for r in losers])
-                self.store.set_meta("clock", T)
-                self.store.commit()
-                return {"question_id": qid, "action": "resolve", "reason": reason,
-                        "belief": self.store.active_row(belief_id).to_dict()}
-            except Exception:
-                self.store.rollback()
-                raise
+            for s in tr.own_claims(winner.sources):
+                self._learn(s, "answer_won", belief_id, T, oid, f"the user chose its {winner.subject}.{winner.attribute} claim ({belief_id}) in question #{qid}")
+            for row in (losers if mode == "correct" else ()):
+                for s in tr.own_claims(row.sources):
+                    self._learn(s, "answer_lost", row.belief_id, T, oid, f"the user turned down its {row.subject}.{row.attribute} claim ({row.belief_id}) in question #{qid}")
+            self._close_q(qid, T, f"user chose {belief_id} ({mode})")
+            reason = f"Question #{qid} resolved by user: '{winner.value}' ({mode})."
+            self._finish_obs(oid, Action.RESOLVE.value, reason, belief_id, [r.belief_id for r in losers])
+            self.store.set_meta("clock", T)
+            return {"question_id": qid, "action": "resolve", "reason": reason, "belief": self.store.active_row(belief_id).to_dict()}
 
-    # --------------------------------------------------------------- queries
     def _pick_context(self, rows: list[Belief], context: str | None) -> tuple[list[Belief], str, list[Belief]]:
-        """Context-aware selection. Returns (chosen rows, note, rows from other contexts)."""
         if context is not None:
-            ctx = normalize_context(context)
-            exact = [r for r in rows if r.context == ctx]
-            others = [r for r in rows if r.context != ctx]
+            ctx = nm.normalize_context(context)
+            exact, others = [r for r in rows if r.context == ctx], [r for r in rows if r.context != ctx]
             if exact or not ctx:
                 return exact, "", others
-            glob = [r for r in rows if r.context == ""]
-            if glob:
-                return glob, f"No value specific to '{ctx}'; using the global value.", others
-            return [], f"No value for context '{ctx}'.", others
-        glob = [r for r in rows if r.context == ""]
-        others = [r for r in rows if r.context != ""]
-        if glob:
-            return glob, "", others
-        ctxs = {r.context for r in rows}
-        if len(ctxs) == 1:
-            return rows, "", []
-        return [], "", rows  # value depends on context; caller reports alternatives
+            return (glob, f"No value specific to '{ctx}'; using the global value.", others) if (glob := [r for r in rows if r.context == ""]) else ([], f"No value for context '{ctx}'.", others)
+        glob, others = [r for r in rows if r.context == ""], [r for r in rows if r.context != ""]
+        return (glob, "", others) if glob else ((rows, "", []) if len({r.context for r in rows}) == 1 else ([], "", rows))
 
-    def _answer(self, subject: str, attribute: str, rows: list[Belief], context: str | None,
-                mode: str, s_norm: str, a_norm: str, extra: dict | None = None,
-                scheduled: list[Belief] | None = None, note: str = "") -> dict:
+    def _answer(self, subject: str, attribute: str, rows: list[Belief], context: str | None, mode: str, s_norm: str, a_norm: str, extra: dict | None = None, scheduled: list[Belief] | None = None, note: str = "") -> dict:
         chosen, ctx_note, others = self._pick_context(rows, context)
-        note = " ".join(x for x in (note, ctx_note) if x)
-        upcoming = sorted(self._pick_context(scheduled or [], context)[0], key=lambda b: b.valid_from)
+        note, upcoming = " ".join(x for x in (note, ctx_note) if x), sorted(self._pick_context(scheduled or [], context)[0], key=lambda b: b.valid_from)
         if upcoming:
-            when = "; ".join(f"to '{b.value}' on {b.valid_from[:10]} ({', '.join(x['source'] for x in b.sources)})"
-                             for b in upcoming)
-            note = (note + " " if note else "") + f"Scheduled to change {when}."
-        ans = {"subject": subject, "attribute": attribute, "project": split_scope(s_norm)[0],
-               "subject_norm": s_norm, "attribute_norm": a_norm, "context": context, "mode": mode,
-               "note": note,
-               "scheduled": [{"belief_id": b.belief_id, "value": b.value, "valid_from": b.valid_from,
-                              "confidence": b.confidence, "sources": [x["source"] for x in b.sources]}
-                             for b in upcoming]}
-        ans.update(extra or {})
+            note = f"{note} Scheduled to change {'; '.join(f'''to '{b.value}' on {b.valid_from[:10]} ({', '.join(x['source'] for x in b.sources)})''' for b in upcoming)}.".strip()
+        ans = {"subject": subject, "attribute": attribute, "project": nm.split_scope(s_norm)[0], "subject_norm": s_norm, "attribute_norm": a_norm, "context": context, "mode": mode, "note": note, **(extra or {}),
+               "scheduled": [{"belief_id": b.belief_id, "value": b.value, "valid_from": b.valid_from, "confidence": b.confidence, "sources": [x["source"] for x in b.sources]} for b in upcoming]}
         if not chosen and others:
-            ans.update(status="context_dependent", value=None,
-                       values=sorted({r.value for r in others}),
-                       note=note or "The value depends on context; specify one.",
-                       beliefs=[], alternatives=[r.to_dict() for r in others], question=None)
-            return ans
+            return {**ans, "status": "context_dependent", "value": None, "values": sorted({r.value for r in others}), "note": note or "The value depends on context; specify one.", "beliefs": [], "alternatives": [r.to_dict() for r in others], "question": None}
         chosen.sort(key=lambda b: (_STATUS_RANK[b.status], -b.confidence))
-        values = list(dict.fromkeys(b.value for b in chosen))
-        norm_values = {b.value_norm for b in chosen}
-        multi = self.store.is_multi_valued(a_norm)
-        if not chosen:
-            status = "none"
-        elif any(b.status == Status.DISPUTED for b in chosen) or (len(norm_values) > 1 and not multi):
-            status = "disputed"
-        else:
-            status = chosen[0].status.value
-        q = None
-        if status == "disputed" and mode == "current":
-            row = self.store.open_question_for(s_norm, a_norm, chosen[0].context)
-            q = {"id": row["id"], "question": row["question"]} if row else None
-        ans.update(
-            status=status, multi_valued=multi,
-            # Several values of a multi-valued attribute are all the answer.
-            value=None if status in ("none", "disputed") else (
-                ", ".join(values) if multi else chosen[0].value),
-            values=values,
-            confidence=chosen[0].confidence if chosen else None,
-            beliefs=[b.to_dict() for b in chosen],
-            alternatives=[r.to_dict() for r in others if r.status in LIVE_STATUSES],
-            question=q)
+        values, multi = list(dict.fromkeys(b.value for b in chosen)), self.store.is_multi_valued(a_norm)
+        status = "none" if not chosen else ("disputed" if any(b.status == Status.DISPUTED for b in chosen) or (len({b.value_norm for b in chosen}) > 1 and not multi) else chosen[0].status.value)
+        q_row = self._open_q(s_norm, a_norm, chosen[0].context) if status == "disputed" and mode == "current" else None
+        ans.update(status=status, multi_valued=multi, value=None if status in ("none", "disputed") else (", ".join(values) if multi else chosen[0].value),
+                   values=values, confidence=chosen[0].confidence if chosen else None, beliefs=[b.to_dict() for b in chosen],
+                   alternatives=[r.to_dict() for r in others if r.status in LIVE_STATUSES], question={"id": q_row["id"], "question": q_row["question"]} if q_row else None)
         if status == "stale":
-            ans["note"] = (note + " " if note else "") + "A dependency changed; re-confirm before relying on this."
+            ans["note"] = f"{note} A dependency changed; re-confirm before relying on this.".strip()
         return ans
 
     @_locked
-    def current(self, subject: str, attribute: str, context: str | None = None,
-                project: str | None = None) -> dict:
-        """What is true now. With a project, its own value first, else the global one."""
+    def current(self, subject: str, attribute: str, context: str | None = None, project: str | None = None) -> dict:
         s, a, note = self._resolve(subject, attribute, project)
         return self._current_at(s, a, subject, attribute, context, note)
 
-    def _current_at(self, s: str, a: str, subject: str, attribute: str, context: str | None,
-                    note: str = "", history: bool = True) -> dict:
+    def _current_at(self, s: str, a: str, subject: str, attribute: str, context: str | None, note: str = "", history: bool = True) -> dict:
         held = self.store.rows_at(None, s, a)
-        # Never earlier than the last observation, so data dated ahead of the
-        # wall clock (demos, tests) does not all look scheduled.
-        now = max(now_ts(), self.store.get_meta("clock") or "")
-        rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, now)
-        ans = self._answer(subject, attribute, rows, context, "current", s, a,
-                           scheduled=scheduled, note=note)
+        rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, self._clock())
+        ans = self._answer(subject, attribute, rows, context, "current", s, a, scheduled=scheduled, note=note)
         if history:
-            ans["history"] = self._slot_history(s, a)
+            latest = {r.belief_id: r for r in self.store.rows_for_slot_all_versions(s, a)}
+            ans["history"] = [{"belief_id": b.belief_id, "value": b.value, "context": b.context, "status": b.status.value, "valid_from": b.valid_from, "valid_to": b.valid_to, "confidence": b.confidence, "sources": [x["source"] for x in b.sources], "reason": b.reason} for b in latest.values()]
         return ans
 
     @_locked
-    def as_of(self, subject: str, attribute: str, when: str, context: str | None = None,
-              project: str | None = None) -> dict:
-        """Valid time: what was true on ``when``, according to everything known now."""
+    def as_of(self, subject: str, attribute: str, when: str, context: str | None = None, project: str | None = None) -> dict:
         s, a, note = self._resolve(subject, attribute, project)
         w = to_ts(when)
-        rows = [r for r in self.store.rows_at(None, s, a)
-                if r.status != Status.REJECTED and _contains(r, w)]
-        return self._answer(subject, attribute, rows, context, "as_of", s, a, {"as_of": w}, note=note)
+        return self._answer(subject, attribute, [r for r in self.store.rows_at(None, s, a) if r.status != Status.REJECTED and _contains(r, w)], context, "as_of", s, a, {"as_of": w}, note=note)
 
     @_locked
-    def believed_at(self, subject: str, attribute: str, at: str, context: str | None = None,
-                    valid_at: str | None = None, project: str | None = None) -> dict:
-        """Transaction time: what the memory would have answered at moment ``at``.
-
-        With ``valid_at`` it is fully bitemporal: "on ``at``, what did we think
-        was true on ``valid_at``?"
-        """
+    def believed_at(self, subject: str, attribute: str, at: str, context: str | None = None, valid_at: str | None = None, project: str | None = None) -> dict:
         s, a, note = self._resolve(subject, attribute, project)
         return self._believed_at(s, a, subject, attribute, at, context, valid_at, note)
 
-    def _believed_at(self, s: str, a: str, subject: str, attribute: str, at: str,
-                     context: str | None, valid_at: str | None = None, note: str = "") -> dict:
-        t = to_ts(at)
-        held = self.store.rows_at(t, s, a)
-        scheduled: list[Belief] = []
-        if valid_at:
-            v = to_ts(valid_at)
-            rows = [r for r in held if r.status != Status.REJECTED and _contains(r, v)]
-        else:
-            rows, scheduled = _in_force([r for r in held if r.status in LIVE_STATUSES], held, t)
-        return self._answer(subject, attribute, rows, context, "believed_at", s, a,
-                            {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled, note=note)
+    def _believed_at(self, s: str, a: str, subject: str, attribute: str, at: str, context: str | None, valid_at: str | None = None, note: str = "") -> dict:
+        t, held = to_ts(at), self.store.rows_at(to_ts(at), s, a)
+        rows, scheduled = ([r for r in held if r.status != Status.REJECTED and _contains(r, to_ts(valid_at))], []) if valid_at else _in_force([r for r in held if r.status in LIVE_STATUSES], held, t)
+        return self._answer(subject, attribute, rows, context, "believed_at", s, a, {"at": t, "valid_at": to_ts(valid_at)}, scheduled=scheduled, note=note)
 
     @_locked
-    def subject(self, subject: str, context: str | None = None,
-                project: str | None = None) -> list[dict]:
-        """Everything currently known about a subject, one answer per attribute.
-
-        With a project, its own facts come first and global facts fill in the rest.
-        A fact that others depend on lists them under ``dependents``, as recall
-        does, leaving out the subject's own facts, which are answered here already.
-        """
+    def subject(self, subject: str, context: str | None = None, project: str | None = None) -> list[dict]:
         g, _ = self._norm_slot(subject, None)
-        p = normalize_project(project)
-        s, _, _ = self._resolve(subject, None, project)
-        slots = [scoped(g, p), g] if p else [s]
+        p, (s, _, _) = nm.normalize_project(project), self._resolve(subject, None, project)
         attrs: dict[str, tuple[str, str]] = {}
-        for slot in dict.fromkeys(slots):
+        for slot in dict.fromkeys([nm.scoped(g, p), g] if p else [s]):
             for r in self.store.rows_at(None, slot):
                 attrs.setdefault(r.attribute_norm, (slot, r.attribute))
         own = {(slot, a) for a, (slot, _) in attrs.items()}
-        out = []
-        for a, (slot, attr) in attrs.items():
-            ans = self._current_at(slot, a, subject, attr, context)
-            dependents = self._dependents(ans, None, skip=own)
-            if dependents:
-                ans["dependents"] = dependents
-            out.append(ans)
-        return out
+        return [{**ans, **({"dependents": deps} if (deps := self._dependents(ans, None, skip=own)) else {})} for a, (slot, attr) in attrs.items() for ans in [self._current_at(slot, a, subject, attr, context)]]
 
     @_locked
-    def recall(self, query: str, context: str | None = None, at: str | None = None,
-               limit: int = 5, project: str | None = None) -> list[dict]:
-        """Context-aware retrieval: keyword search, plus search by meaning with an embedder.
-
-        The full-text index finds the facts that share a word with the query;
-        each is scored by token overlap (subject words count most) and boosted
-        in the requested context. With a project, its facts rank first, global
-        facts next and other projects' facts last. With an embedder, every live
-        slot is also ranked by how similar its description is to the query, and
-        the two rankings are merged.
-
-        Results are compact: what each fact is, its value and status, answered
-        as current_value would, or believed_at when replaying a past moment.
-        History, sources and reasons are left to current_value and subject.
-        A fact that others depend on lists them, one level deep, under
-        ``dependents``, unless they are results of their own.
-        """
-        stop = {"what", "is", "the", "of", "a", "an", "does", "do", "which", "on", "in", "for",
-                "run", "runs", "use", "uses", "who", "how", "are", "s", "now", "currently"}
-        q = {t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in stop}
-        ctx = normalize_context(context) if context else None
-        here = normalize_project(project) if project else None
-        t = to_ts(at) if at else None
-        slots: dict[tuple, float] = {}
-        names: dict[tuple, tuple] = {}
+    def recall(self, query: str, context: str | None = None, at: str | None = None, limit: int = 5, project: str | None = None) -> list[dict]:
+        q = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in _RECALL_STOP}
+        ctx, here, t, slots, names = (nm.normalize_context(context) if context else None), (nm.normalize_project(project) if project else None), (to_ts(at) if at else None), {}, {}
         for r in self.store.search(q, t):
-            key = (r["subject_norm"], r["attribute_norm"])
-            names.setdefault(key, (r["subject"], r["attribute"]))
-            proj, bare = split_scope(r["subject_norm"])
-            subj = set(bare.split("-"))
-            attr = set(r["attribute_norm"].split("_"))
-            val = set(r["value_norm"].split())
-            score = (2.0 * len(q & subj) + 1.5 * len(q & attr) + 1.0 * len(q & val)
-                     + 1.0 * len(q & set(proj.split("-")) - {""}))
+            proj, bare = nm.split_scope(r["subject_norm"])
+            score = 2.0 * len(q & set(bare.split("-"))) + 1.5 * len(q & set(r["attribute_norm"].split("_"))) + len(q & set(r["value_norm"].split())) + len(q & set(proj.split("-")) - {""})
             if score == 0:
                 continue
-            if ctx is not None:
-                score += 1.0 if r["context"] == ctx else (-0.5 if r["context"] else 0.0)
-            if here is not None:
-                score += 1.5 if proj == here else (0.0 if not proj else -1.5)
-            if score > slots.get(key, 0):
-                slots[key] = score
-                names[key] = (r["subject"], r["attribute"])
+            score += (1.0 if r["context"] == ctx else -0.5 if r["context"] else 0.0) if ctx is not None else 0.0
+            score += (1.5 if proj == here else 0.0 if not proj else -1.5) if here is not None else 0.0
+            if score > slots.get(key := (r["subject_norm"], r["attribute_norm"]), 0):
+                slots[key], names[key] = score, (r["subject"], r["attribute"])
         ranked = sorted(slots, key=lambda k: -slots[k])
         if self.embedder:
-            live, values = self._live_slots(t)
-            similarity = self._similarity(query, live, values)
-            if similarity:
-                names = {**live, **names}
-                by_meaning = sorted(similarity, key=lambda k: -similarity[k])[:max(limit * 2, 10)]
-                ranked = fuse(ranked, by_meaning)
-        out = []
+            live, values = {}, defaultdict(list)
+            for r in self.store.rows_at(t):
+                if r.status in LIVE_STATUSES:
+                    live.setdefault(k := (r.subject_norm, r.attribute_norm), (r.subject, r.attribute))
+                    if r.value not in values[k]:
+                        values[k].append(r.value)
+            if sim := self._similarity(query, live, values):
+                names, ranked = {**live, **names}, fuse(ranked, sorted(sim, key=lambda k: -sim[k])[:max(limit * 2, 10)])
         found = set(ranked[:limit])
-        for key in ranked[:limit]:
-            subj, attr = names[key]
-            s_norm, a_norm = key
-            ans = (self._believed_at(s_norm, a_norm, subj, attr, at, context) if at
-                   else self._current_at(s_norm, a_norm, subj, attr, context, history=False))
-            fact = _compact(ans)
-            dependents = self._dependents(ans, t, skip=found)
-            if dependents:
-                fact["dependents"] = dependents
-            out.append(fact)
-        return out
+        return [{**_compact(ans), **({"dependents": deps} if (deps := self._dependents(ans, t, skip=found)) else {})} for sn, an in ranked[:limit]
+                for ans in [self._believed_at(sn, an, *names[(sn, an)], at, context) if at else self._current_at(sn, an, *names[(sn, an)], context, history=False)]]
 
     def _dependents(self, ans: dict, at: str | None, skip: set = frozenset()) -> list[dict]:
-        """Facts that depend directly on the value an answer gives, as the memory held them at ``at``.
-
-        Dependencies point at a slot in one context, so these are the dependents
-        of the contexts the answer's value came from (every context, when the
-        value depends on context). Each is compact: which fact, its value and
-        status, which is "stale" when what it depends on changed since. Only
-        facts still in force are listed, and none whose slot is in ``skip``,
-        such as another recall result.
-        """
-        beliefs = ans["beliefs"] or ans.get("alternatives") or []
         out, seen = [], set()
-        for ctx in dict.fromkeys(b["context"] for b in beliefs):
+        for ctx in dict.fromkeys(b["context"] for b in (ans["beliefs"] or ans.get("alternatives") or [])):
             for dep_id in self.store.dependents_of(ans["subject_norm"], ans["attribute_norm"], ctx, at):
-                if dep_id in seen:
-                    continue
-                seen.add(dep_id)
-                row = self.store.row_at(dep_id, at)
-                if (row is None or row.status not in LIVE_STATUSES
-                        or (row.subject_norm, row.attribute_norm) in skip):
-                    continue
-                proj, bare = split_scope(row.subject_norm)
-                out.append({"subject": bare, "attribute": row.attribute_norm, "value": row.value,
-                            "status": row.status.value, "context": row.context, "project": proj})
+                if dep_id not in seen:
+                    seen.add(dep_id)
+                    if (row := self.store.row_at(dep_id, at)) and row.status in LIVE_STATUSES and (row.subject_norm, row.attribute_norm) not in skip:
+                        proj, bare = nm.split_scope(row.subject_norm)
+                        out.append({"subject": bare, "attribute": row.attribute_norm, "value": row.value, "status": row.status.value, "context": row.context, "project": proj})
         return out
 
     @_locked
-    def profile(self, project: str | None = None, limit: int = PROFILE_SIZE,
-                flagged: bool = True) -> list[dict]:
-        """A short profile of the facts most likely to matter when work starts.
-
-        It holds the project's own facts and the person's global ones (their
-        machines, their preferences), each ranked by when a source last
-        confirmed it. Neither kind crowds out the other: global facts get half
-        the lines, and each kind takes the lines the other leaves unused. A
-        global fact that the project holds its own value for is left out, as
-        reads would answer with the project's value. Each fact is answered per
-        context, in the same compact form as recall, project facts first.
-        With ``flagged`` False, stale and disputed facts are left out, for
-        callers that list them already, as the session-start hook does.
-        """
-        p = normalize_project(project) if project else ""
-        latest: dict[tuple, str] = {}
-        names: dict[tuple, tuple] = {}
+    def profile(self, project: str | None = None, limit: int = PROFILE_SIZE, flagged: bool = True) -> list[dict]:
+        p, latest, names = (nm.normalize_project(project) if project else ""), {}, {}
         for r in self.store.rows_at(None):
-            if r.status not in LIVE_STATUSES or r.project not in (p, ""):
-                continue
-            key = (r.subject_norm, r.attribute_norm, r.context)
-            latest[key] = max(latest.get(key, ""), r.last_confirmed)
-            names.setdefault(key, (r.subject, r.attribute))
-        own = {(split_scope(k[0])[1], k[1], k[2]) for k in latest if split_scope(k[0])[0]}
-
-        def pick(keys: list[tuple]) -> list[dict]:
-            out = []
-            for s, a, ctx in sorted(keys, key=lambda k: latest[k], reverse=True):
-                if len(out) == limit:
-                    break
-                ans = _compact(self._current_at(s, a, *names[(s, a, ctx)], ctx, history=False))
-                if ans["status"] in ("none", "context_dependent"):
-                    continue  # nothing in force yet, such as a change scheduled for later
-                if not flagged and ans["status"] in ("stale", "disputed"):
-                    continue
-                out.append(ans)
-            return out
-
-        mine = pick([k for k in latest if split_scope(k[0])[0]])
-        everyone = pick([k for k in latest if not split_scope(k[0])[0]
-                         and (k[0], k[1], k[2]) not in own])
-        everyone = everyone[:max(limit // 2, limit - len(mine))]
+            if r.status in LIVE_STATUSES and r.project in (p, ""):
+                k = (r.subject_norm, r.attribute_norm, r.context)
+                latest[k] = max(latest.get(k, ""), r.last_confirmed)
+                names.setdefault(k, (r.subject, r.attribute))
+        own = {(nm.split_scope(k[0])[1], k[1], k[2]) for k in latest if nm.split_scope(k[0])[0]}
+        pick = lambda keys: [ans for s, a, ctx in sorted(keys, key=lambda k: latest[k], reverse=True)
+                             if (ans := _compact(self._current_at(s, a, *names[(s, a, ctx)], ctx, history=False)))["status"] not in ("none", "context_dependent")
+                             and (flagged or ans["status"] not in ("stale", "disputed"))][:limit]
+        mine = pick([k for k in latest if nm.split_scope(k[0])[0]])
+        everyone = pick([k for k in latest if not nm.split_scope(k[0])[0] and k not in own])[:max(limit // 2, limit - len(mine))]
         return mine[:limit - len(everyone)] + everyone
 
-    def _live_slots(self, at: str | None) -> tuple[dict, dict]:
-        """Names and values of every live slot at ``at``, for ranking by meaning."""
-        names: dict[tuple, tuple] = {}
-        values: dict[tuple, list[str]] = defaultdict(list)
-        for r in self.store.rows_at(at):
-            if r.status not in LIVE_STATUSES:
-                continue
-            key = (r.subject_norm, r.attribute_norm)
-            names.setdefault(key, (r.subject, r.attribute))
-            if r.value not in values[key]:
-                values[key].append(r.value)
-        return names, values
-
     def _similarity(self, query: str, names: dict, values: dict) -> dict[tuple, float]:
-        """Cosine similarity of the query to each slot's description, or {} if embedding fails.
-
-        A slot is described as "server-a python version: 3.12". Descriptions are
-        embedded once per model and cached, so a fact is only embedded again
-        when its value changes.
-        """
-        model = self.embedder.name
-        text = {k: f"{s} {a.replace('_', ' ')}: {', '.join(values[k])}" for k, (s, a) in names.items()}
+        model, text = self.embedder.name, {k: f"{s} {a.replace('_', ' ')}: {', '.join(values[k])}" for k, (s, a) in names.items()}
         try:
-            cached = self.store.embeddings(model, text.values())
-            missing = [t for t in dict.fromkeys(text.values()) if t not in cached]
-            if missing:
+            uniq, cached = list(dict.fromkeys(text.values())), {}
+            for i in range(0, len(uniq), 500):
+                ch = uniq[i:i + 500]
+                cached.update({r["text"]: json.loads(r["vector"]) for r in self.store.exec(f"SELECT text, vector FROM embeddings WHERE model=? AND text IN ({','.join('?' * len(ch))})", (model, *ch))})
+            if missing := [t for t in uniq if t not in cached]:
                 fresh = dict(zip(missing, self.embedder.embed(missing, "document")))
-                self.store.put_embeddings(model, fresh)
+                self.store.conn.executemany("INSERT OR REPLACE INTO embeddings (model, text, vector) VALUES (?,?,?)", [(model, t, json.dumps(v)) for t, v in fresh.items()])
                 self.store.commit()
                 cached.update(fresh)
             qv = self.embedder.embed([query], "query")[0]
-        except Exception as e:  # a provider outage must not break recall
+        except Exception as e:
             log.warning("embedding failed, using keyword recall only: %s", e)
             self.store.rollback()
             return {}
         return {k: cosine(qv, cached[t]) for k, t in text.items()}
 
-    # ------------------------------------------------------ history & graph
-    def _slot_history(self, s: str, a: str) -> list[dict]:
-        """Latest version of every belief ever held in the slot (incl. rejected), oldest first."""
-        latest: dict[str, Belief] = {}
-        for r in self.store.rows_for_slot_all_versions(s, a):
-            latest[r.belief_id] = r
-        return [{"belief_id": b.belief_id, "value": b.value, "context": b.context,
-                 "status": b.status.value, "valid_from": b.valid_from, "valid_to": b.valid_to,
-                 "confidence": b.confidence, "sources": [x["source"] for x in b.sources],
-                 "reason": b.reason} for b in latest.values()]
-
     @_locked
     def slot_versions(self, subject: str, attribute: str, project: str | None = None) -> dict:
-        """Every version of every belief in a slot - the data for the bitemporal timeline."""
         s, a, _ = self._resolve(subject, attribute, project)
         rows = self.store.rows_for_slot_all_versions(s, a)
-        ids = {r.belief_id for r in rows}
-        return {"subject": subject, "attribute": attribute, "project": split_scope(s)[0],
-                "subject_norm": s, "attribute_norm": a,
-                "versions": [r.to_dict() for r in rows],
-                "links": self.store.links_for(ids),
-                "questions": [q for q in self.store.list_questions() if q["subject_norm"] == s
-                              and q["attribute_norm"] == a]}
+        return {"subject": subject, "attribute": attribute, "project": nm.split_scope(s)[0], "subject_norm": s, "attribute_norm": a,
+                "versions": [r.to_dict() for r in rows], "links": self.store.links_for({r.belief_id for r in rows}),
+                "questions": [q for q in self.store.list_questions() if q["subject_norm"] == s and q["attribute_norm"] == a]}
 
     @_locked
     def belief(self, belief_id: str) -> dict:
-        versions = self.store.versions(belief_id)
-        if not versions:
+        if not (vs := self.store.versions(belief_id)):
             raise KeyError(belief_id)
-        return {"belief_id": belief_id, "versions": [v.to_dict() for v in versions],
-                "links": self.store.links_for([belief_id]),
-                "depends_on": self.store.dependencies_of(belief_id),
-                "dependents": [d for d in self.store.all_dependencies()
-                               if d["on_subject_norm"] == versions[-1].subject_norm
-                               and d["on_attribute_norm"] == versions[-1].attribute_norm
-                               and d["on_context"] == versions[-1].context]}
+        last = vs[-1]
+        return {"belief_id": belief_id, "versions": [v.to_dict() for v in vs], "links": self.store.links_for([belief_id]),
+                "depends_on": self.store.dicts("SELECT * FROM dependencies WHERE dependent_belief=?", (belief_id,)),
+                "dependents": [d for d in self.store.all_dependencies() if (d["on_subject_norm"], d["on_attribute_norm"], d["on_context"]) == (last.subject_norm, last.attribute_norm, last.context)]}
 
     @_locked
     def snapshot(self, at: str | None = None) -> dict:
-        """The memory graph as it stood at transaction time ``at`` (None = now)."""
         t = to_ts(at) if at else None
         rows = self.store.rows_at(t)
-        ids = {r.belief_id for r in rows}
-        nodes, edges = [], []
-        seen_subjects = set()
-        by_slot: dict[tuple, list[Belief]] = defaultdict(list)
-        for r in rows:
-            by_slot[(r.subject_norm, r.attribute_norm, r.context)].append(r)
-            if r.subject_norm not in seen_subjects:
-                seen_subjects.add(r.subject_norm)
-                label = f"{r.subject} ({r.project})" if r.project else r.subject
-                nodes.append({"id": "s:" + r.subject_norm, "type": "subject", "label": label,
-                              "project": r.project})
-            nodes.append({"id": r.belief_id, "type": "belief", "parent": "s:" + r.subject_norm,
-                          "label": f"{r.attribute}{'@' + r.context if r.context else ''}: {r.value}",
-                          "subject": r.subject, "attribute": r.attribute, "value": r.value,
-                          "project": r.project, "context": r.context, "status": r.status.value, "confidence": r.confidence,
-                          "version": r.version, "valid_from": r.valid_from, "valid_to": r.valid_to,
-                          "recorded_at": r.recorded_at, "reason": r.reason,
-                          "sources": [x["source"] for x in r.sources]})
-            edges.append({"source": "s:" + r.subject_norm, "target": r.belief_id, "kind": "has"})
-        for link in self.store.links_for(ids, t):
-            if link["from_belief"] in ids and link["to_belief"] in ids and link["from_belief"] != link["to_belief"]:
-                edges.append({"source": link["from_belief"], "target": link["to_belief"], "kind": link["kind"],
-                              "reason": link["reason"]})
-        for d in self.store.all_dependencies(t):
-            if d["dependent_belief"] not in ids:
-                continue
-            targets = by_slot.get((d["on_subject_norm"], d["on_attribute_norm"], d["on_context"]), [])
-            live = [b for b in targets if b.status in LIVE_STATUSES] or targets[-1:]
-            for b in live:
-                edges.append({"source": d["dependent_belief"], "target": b.belief_id, "kind": "depends_on"})
-        counts = defaultdict(int)
+        ids, nodes, edges, seen, by_slot, counts = {r.belief_id for r in rows}, [], [], set(), defaultdict(list), defaultdict(int)
         for r in rows:
             counts[r.status.value] += 1
-        questions = [q for q in self.store.list_questions()
-                     if t is None or q["created_at"] <= t]
-        for q in questions:  # show the question state as of `at`
-            q["project"], q["subject"] = split_scope(q["subject_norm"])
-            if t is not None and q["resolved_at"] and q["resolved_at"] > t:
-                q["status"] = "open"
-        return {"at": t, "nodes": nodes, "edges": edges, "counts": dict(counts),
-                "questions": questions, "projects": sorted({r.project for r in rows} - {""})}
+            by_slot[(r.subject_norm, r.attribute_norm, r.context)].append(r)
+            if r.subject_norm not in seen:
+                seen.add(r.subject_norm)
+                nodes.append({"id": "s:" + r.subject_norm, "type": "subject", "label": f"{r.subject} ({r.project})" if r.project else r.subject, "project": r.project})
+            nodes.append({"id": r.belief_id, "type": "belief", "parent": "s:" + r.subject_norm, "label": f"{r.attribute}{'@' + r.context if r.context else ''}: {r.value}",
+                          "subject": r.subject, "attribute": r.attribute, "value": r.value, "project": r.project, "context": r.context, "status": r.status.value,
+                          "confidence": r.confidence, "version": r.version, "valid_from": r.valid_from, "valid_to": r.valid_to, "recorded_at": r.recorded_at, "reason": r.reason, "sources": [x["source"] for x in r.sources]})
+            edges.append({"source": "s:" + r.subject_norm, "target": r.belief_id, "kind": "has"})
+        edges += [{"source": k["from_belief"], "target": k["to_belief"], "kind": k["kind"], "reason": k["reason"]} for k in self.store.links_for(ids, t) if k["from_belief"] in ids and k["to_belief"] in ids and k["from_belief"] != k["to_belief"]]
+        for d in self.store.all_dependencies(t):
+            if d["dependent_belief"] in ids:
+                targets = by_slot.get((d["on_subject_norm"], d["on_attribute_norm"], d["on_context"]), [])
+                edges += [{"source": d["dependent_belief"], "target": b.belief_id, "kind": "depends_on"} for b in ([b for b in targets if b.status in LIVE_STATUSES] or targets[-1:])]
+        questions = [{**q, "project": nm.split_scope(q["subject_norm"])[0], "subject": nm.split_scope(q["subject_norm"])[1], **({"status": "open"} if t is not None and q["resolved_at"] and q["resolved_at"] > t else {})}
+                     for q in self.store.list_questions() if t is None or q["created_at"] <= t]
+        return {"at": t, "nodes": nodes, "edges": edges, "counts": dict(counts), "questions": questions, "projects": sorted({r.project for r in rows} - {""})}
 
     @_locked
     def log(self, limit: int = 500) -> list[dict]:
-        return self.store.list_observations(limit)
+        return [{**dict(r), "payload": json.loads(r["payload"]), "affected": json.loads(r["affected"] or "[]")} for r in self.store.exec("SELECT * FROM observations ORDER BY id LIMIT ?", (limit,))]
 
     @_locked
     def timeline(self) -> list[str]:
-        """Distinct transaction times - the stops of the replay slider."""
-        return self.store.transaction_times()
+        return [r[0] for r in self.store.exec("SELECT DISTINCT learned_at FROM observations ORDER BY 1")]
 
     @_locked
     def sources(self) -> list[dict]:
-        """Known sources, most trusted first: the trust each has now, the anchor it learned
-        from (``anchored_by`` "set" by the user, or "start" when the memory first saw
-        it), how far it has moved since (``drift``), and the outcomes it moved with
-        (``record``). A source that has moved at least ``trust.DRIFT_NOTICE`` carries a
-        ``drifted`` sentence saying so."""
-        records = self.store.trust_records()
-        out = []
-        for s in self.store.list_sources():
-            anchor = s["trust"] if s["anchor"] is None else s["anchor"]
-            item = {"name": s["name"], "trust": s["trust"], "description": s["description"],
-                    "anchor": anchor, "anchored_by": s["anchored_by"], "anchored_at": s["anchored_at"],
-                    "drift": round(s["trust"] - anchor, 4), "record": records.get(s["name"], {})}
-            if abs(item["drift"]) >= track_record.DRIFT_NOTICE:
-                item["drifted"] = track_record.drift_note(item)
-            out.append(item)
-        return out
+        records: dict[str, dict[str, int]] = {}
+        for r in self.store.exec("SELECT source, event, count(*) AS n FROM trust_events t WHERE event NOT IN ('set','start') AND id > (SELECT coalesce(max(id),0) FROM trust_events a WHERE a.source=t.source AND a.event IN ('set','start')) GROUP BY source, event"):
+            records.setdefault(r["source"], {})[r["event"]] = r["n"]
+        return [{**item, **({"drifted": tr.drift_note(item)} if abs(item["drift"]) >= tr.DRIFT_NOTICE else {})}
+                for s in self.store.list_sources() for anchor in [s["trust"] if s["anchor"] is None else s["anchor"]]
+                for item in [{"name": s["name"], "trust": s["trust"], "description": s["description"], "anchor": anchor,
+                              "anchored_by": s["anchored_by"], "anchored_at": s["anchored_at"], "drift": round(s["trust"] - anchor, 4), "record": records.get(s["name"], {})}]]
 
     @_locked
     def source(self, name: str) -> dict:
-        """One source as ``sources`` lists it, with ``history``: every change to its trust,
-        oldest first, each with the trust before and after and why."""
-        item = next((s for s in self.sources() if s["name"] == name), None)
-        if item is None:
+        if (item := next((s for s in self.sources() if s["name"] == name), None)) is None:
             raise ValueError(f"no source named '{name}'")
         keep = ("at", "event", "weight", "belief_id", "trust_before", "trust_after", "reason")
-        return {**item, "history": [{k: e[k] for k in keep} for e in self.store.trust_events(name)]}
+        return {**item, "history": [{k: e[k] for k in keep} for e in self.store.dicts("SELECT * FROM trust_events WHERE source=? ORDER BY id", (name,))]}
