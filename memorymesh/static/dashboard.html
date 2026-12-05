@@ -100,7 +100,7 @@ tr.future td{opacity:.35}tr.clickable{cursor:pointer}tr.clickable:hover td{backg
         <div id="ingest-note-box">
           <textarea id="note-text" placeholder="e.g. Server A migrated to Python 3.12 on 2026-07-01"></textarea>
           <div class="row">
-            <input type="text" id="note-proj" placeholder="project (blank = global)">
+            <input type="text" id="note-proj" placeholder="project (optional)">
             <input type="text" id="note-src" value="user" placeholder="source">
             <button class="btn primary small" id="btn-curate" style="flex:0 0 auto">Curate</button>
           </div>
@@ -333,9 +333,10 @@ function renderGraph(at) {
     elements,
     style: [
       {selector: "node[kind='subject']", style: {
-        "background-color": "rgba(120,140,170,0.08)", "border-color": "rgba(120,140,170,0.35)", "border-width": 1,
+        "background-color": "#788caa", "background-opacity": 0.1,
+        "border-color": "#788caa", "border-opacity": 0.45, "border-width": 1,
         "label": "data(label)", "text-valign": "top", "text-halign": "center", "font-size": 11, "font-weight": 700,
-        "color": "#7b8ba1", "padding": 12, "shape": "round-rectangle",
+        "color": "#7b8ba1", "padding": 14, "shape": "round-rectangle",
       }},
       {selector: "node[status]", style: {
         "background-color": "data(color)", "label": "data(label)", "color": "#fff", "font-size": 10.5, "font-weight": 600,
