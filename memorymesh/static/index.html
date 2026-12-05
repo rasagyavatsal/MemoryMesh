@@ -633,17 +633,23 @@ function claimText(p) {
   const proj = p.project ? `${p.project}: ` : "";
   return `${op}${proj}${p.subject}.${p.attribute}${ctx} = ${p.value ?? "∅"}`;
 }
-// Written once, newest first; the replay fades the rows after its moment.
-function buildLog() {
-  $("log").innerHTML = S.log.slice().reverse().map((o) => `
+// Newest first; the replay fades the rows after its moment. A long log shows only
+// the newest LOG_ROWS claims up to the moment, since fading or laying out tens of
+// thousands of rows at every replay step would stall the page.
+const LOG_ROWS = 1000;
+const logRow = (o) => `
     <tr class="clickable" data-belief="${esc(o.belief_id || "")}">
       <td class="mono">${esc(o.learned_at.replace("T", " ").slice(0, 16))}</td>
       <td>${esc(o.source)}</td>
       <td class="claim">${esc(claimText(o.payload))}</td>
       <td>${actionPill(o.action)}${o.affected && o.affected.length ? `<div class="hint">+${o.affected.length} affected</div>` : ""}</td>
       <td>${esc(o.reason || "")}</td>
-    </tr>`).join("");
-  S.logRows = [...$("log").rows];
+    </tr>`;
+function buildLog() {
+  if (S.log.length <= LOG_ROWS) {
+    $("log").innerHTML = S.log.slice().reverse().map(logRow).join("");
+    S.logRows = [...$("log").rows];
+  }
   $("log").addEventListener("click", (e) => {
     const tr = e.target.closest("tr[data-belief]");
     if (tr && tr.dataset.belief) select("belief", tr.dataset.belief);
@@ -651,7 +657,14 @@ function buildLog() {
 }
 function markLog(at) {
   const n = S.log.length;
-  S.logRows.forEach((tr, i) => tr.classList.toggle("future", !!at && S.log[n - 1 - i].learned_at > at));
+  if (n <= LOG_ROWS) {
+    S.logRows.forEach((tr, i) => tr.classList.toggle("future", !!at && S.log[n - 1 - i].learned_at > at));
+    return;
+  }
+  const known = at ? S.log.filter((o) => o.learned_at <= at) : S.log;
+  $("log").innerHTML = known.slice(-LOG_ROWS).reverse().map(logRow).join("") +
+    (known.length > LOG_ROWS ? `<tr><td colspan="5" class="hint">The newest ${LOG_ROWS.toLocaleString("en")} of the
+      ${known.length.toLocaleString("en")} claims learned by this moment; move the slider back to see earlier ones.</td></tr>` : "");
 }
 
 // ---------------------------------------------------------------- inspector
