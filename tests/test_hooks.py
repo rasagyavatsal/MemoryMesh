@@ -149,6 +149,17 @@ def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
     assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""
 
 
+def test_stop_hook_notes_facts_from_the_question_that_the_answer_leaves_out(db):
+    path, repo = db
+    hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-miss", "prompt": "Write the psql command for the staging database"}), db=path)
+    event = {"cwd": repo, "session_id": "sess-miss", "last_assistant_message": "Run psql -p 5433 against the staging database."}
+    out = json.loads(hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=lambda a, p: "{}")))
+    assert out["systemMessage"] == (
+        "MemoryMesh:\n- Memory also has shop-db.database_name (staging) = shop_staging, which the answer leaves out."
+    )
+    assert hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=lambda a, p: "{}")) == ""
+
+
 def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
     db_path = str(tmp_path / "memory.db")
     repo = tmp_path / "my-app"

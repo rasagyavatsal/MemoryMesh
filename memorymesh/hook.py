@@ -22,6 +22,7 @@ MAX_FACTS = 6
 BG_SYNC_COOLDOWN_SEC = 300
 BG_SYNC_LIMIT = 5
 PENDING_NOTE = "answer_note:"
+RECALLED = "recalled:"
 
 
 def _in_curator() -> bool:
@@ -254,6 +255,10 @@ def prompt(stdin: str = "", db: str | None = None) -> str:
             "",
         ] if note else []
         hits = memory.search(text, project=project, limit=MAX_FACTS)
+        if sid:  # kept for the Stop hook, which notes facts found here that the answer leaves out
+            memory.put_meta(RECALLED + sid, json.dumps([
+                {k: h.get(k) for k in ("project", "subject", "attribute", "context", "values", "status")} for h in hits
+            ]))
         if not hits:
             return "\n".join(lines).strip()
         lines.append("MemoryMesh relevant facts (use automatically; call search_memory or inspect_memory for deeper history or past dates):")
@@ -380,9 +385,11 @@ def _check_answer(event: dict[str, Any], payload: dict[str, Any] | None, db: str
     if memory is None:
         return None
     try:
-        note = notes.build(memory, answer, paths.detect_project(event.get("cwd") or None))
-        if notes.render(note) and (sid := str(event.get("session_id") or "").strip()):
-            memory.put_meta(PENDING_NOTE + sid, notes.render(note))
+        sid = str(event.get("session_id") or "").strip()
+        recalled = json.loads(memory.pop_meta(RECALLED + sid) or "[]") if sid else []
+        note = notes.build(memory, answer, paths.detect_project(event.get("cwd") or None), recalled=recalled)
+        if sid and (text := notes.render(note)):
+            memory.put_meta(PENDING_NOTE + sid, text)
         return note
     finally:
         memory.close()
