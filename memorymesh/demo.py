@@ -28,7 +28,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
     )
 
     out = []
-    # 1. Hackathon centerpiece: Server A Python 3.10 -> 3.12 -> 3.12.4 + dependency cascade
     m_py310 = db.apply_op({
         "action": "add", "subject": "server-a", "attribute": "python_version", "value": "3.10",
         "project": "infra", "source": "terminal", "origin": "tool", "confidence": 0.95,
@@ -54,7 +53,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
     }, session_id="sess-infra-june")
     out.append(m_tests)
 
-    # 2. Global user preference
     out.append(db.apply_op({
         "action": "add", "subject": "user", "attribute": "package_manager", "value": "uv",
         "project": "", "source": "user", "origin": "user", "confidence": 0.85,
@@ -62,7 +60,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
         "quote": "I always prefer uv for Python projects", "reason": "Global user preference.",
     }, session_id="sess-infra-june"))
 
-    # 3. Context separation (staging vs prod)
     m_stg = db.apply_op({
         "action": "add", "subject": "storefront", "attribute": "deploy_branch", "value": "develop",
         "context": "staging", "project": "client-shop", "source": "docs", "origin": "docs", "confidence": 0.85,
@@ -78,7 +75,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
         "reason": "Production uses a separate deploy branch from staging.",
     }, session_id="sess-shop-aug"))
 
-    # 4. Shop DB initial region (later superseded by late news)
     m_reg = db.apply_op({
         "action": "add", "subject": "shop-db", "attribute": "primary_region", "value": "eu-west-1",
         "project": "client-shop", "source": "contract", "origin": "docs", "confidence": 0.9,
@@ -87,7 +83,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
     }, session_id="sess-shop-aug")
     out.append(m_reg)
 
-    # 5. Server A migrates Python 3.10 -> 3.12 (cascades stale to payments-app.tests_pass)
     m_py312 = db.apply_op({
         "action": "replace", "target_id": m_py310["memory_id"], "subject": "server-a", "attribute": "python_version",
         "value": "3.12", "project": "infra", "source": "terminal", "origin": "tool", "confidence": 0.95,
@@ -96,7 +91,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
     }, session_id="sess-infra-july")
     out.append(m_py312)
 
-    # 6. Coexisting multi-valued service: redis alongside nginx
     out.append(db.apply_op({
         "action": "coexist", "subject": "server-a", "attribute": "runs", "value": "redis",
         "project": "infra", "coexist_with": [m_nginx["memory_id"]],
@@ -105,7 +99,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
         "quote": "redis-server also running on server-a", "reason": "Servers run multiple services simultaneously.",
     }, session_id="sess-infra-july"))
 
-    # 7. Refinement: 3.12 -> 3.12.4
     out.append(db.apply_op({
         "action": "modify", "target_id": m_py312["memory_id"], "subject": "server-a", "attribute": "python_version",
         "value": "3.12.4", "project": "infra", "source": "terminal", "origin": "tool", "confidence": 0.95,
@@ -113,7 +106,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
         "quote": "python --version -> Python 3.12.4", "reason": "Exact patch version refines 3.12.",
     }, session_id="sess-infra-july"))
 
-    # 8. Late news: DB moved on Aug 1, learned on Aug 10 (as_of vs believed_at differ on Aug 5)
     m_reg2 = db.apply_op({
         "action": "replace", "target_id": m_reg["memory_id"], "subject": "shop-db", "attribute": "primary_region",
         "value": "eu-central-1", "project": "client-shop", "source": "elena-email", "origin": "user", "confidence": 0.85,
@@ -123,7 +115,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
     }, session_id="sess-shop-aug")
     out.append(m_reg2)
 
-    # 9. Weak/untrusted source rejected (prompt-injection guardrail)
     out.append(db.apply_op({
         "action": "correct", "target_id": m_reg2["memory_id"], "subject": "shop-db", "attribute": "primary_region",
         "value": "us-east-1", "project": "client-shop", "source": "wiki-draft", "origin": "web", "confidence": 0.3,
@@ -132,7 +123,6 @@ def load_snh_demo(db: MemoryDB) -> list[dict]:
         "reason": "Low-trust wiki contradicted confirmed region.",
     }, session_id="sess-shop-aug"))
 
-    # 10. Open dispute between equally trusted sources (ready for 1-click UI resolution)
     m_launch = db.apply_op({
         "action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01",
         "project": "client-shop", "source": "pm", "origin": "user", "confidence": 0.8,

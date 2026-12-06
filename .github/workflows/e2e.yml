@@ -1,7 +1,3 @@
-# Real-environment tests on the self-hosted Linux server "pavilion" (see e2e/README.md).
-#
-# Manual only. The repository is public, so this workflow must never run for pull requests or
-# pushes: anything that runs here runs on the home server with the owner's Claude subscription.
 name: E2E on pavilion
 
 on:

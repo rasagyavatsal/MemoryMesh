@@ -1,16 +1,4 @@
-"""Bitemporal, append-only SQLite memory graph store for MemoryMesh.
-
-Stores memories with two timelines:
-  - World time: valid_from -> valid_to (when a fact was true in reality)
-  - Belief time: recorded_at -> retired_at (when the agent knew that version)
-
-Enforces four hard invariants in code regardless of what an agent proposes:
-  1. Append-only history (old versions are retired, never overwritten, except purge)
-  2. Secret refusal (API keys, tokens, passwords, and high-entropy strings are blocked)
-  3. Automatic staleness cascading across depends_on edges and watched files
-  4. Prompt-injection guardrails (weak sources cannot silently overwrite trusted facts
-     or close open user disputes)
-"""
+"""Bitemporal, append-only SQLite memory graph store for MemoryMesh."""
 
 from __future__ import annotations
 
@@ -632,7 +620,6 @@ class MemoryDB:
         coexist_with = [str(x).strip() for x in (op.get("coexist_with") or []) if str(x).strip()]
         sid = (op.get("session_id") or session_id or "").strip()
 
-        # Invariant 2: Never store secrets.
         sensitive.check(value, attribute, quote, derived_from)
 
         from_file = (op.get("from_file") or "").strip()
@@ -644,7 +631,6 @@ class MemoryDB:
                 raise ValueError(f"from_file: cannot read {from_file}")
 
         with self._tx():
-            # Allow historical replay with explicit learned_at; enforce non-decreasing clock only when no explicit past timestamp
             explicit_at = to_ts(op.get("learned_at") or at)
             T = explicit_at or self._clock()
             clock = self.get_meta("clock") or ""
@@ -661,16 +647,12 @@ class MemoryDB:
             if target is not None and not subject:
                 subject, attribute, project, context = target.subject, target.attribute, target.project, target.context
             elif target is not None and action in ("reinforce", "modify", "replace", "correct", "reject", "dispute"):
-                # An update to an existing fact stays in that fact's project, so its history and
-                # as_of answers stay in one place even if the caller named another project.
                 project = target.project
             if not subject or not attribute:
                 raise ValueError("operation requires subject and attribute (or a valid target_id)")
             if action != "retract" and not value:
                 raise ValueError(f"action {action!r} requires a non-empty value")
 
-            # Invariant 4: Prompt-injection / weak-source guardrails.
-            # First: protect open questions from being closed or polluted by weak/equal sources.
             open_q = self._open_question(project, subject, attribute, context)
             if open_q and action in ("replace", "correct", "add", "dispute"):
                 q_rows = [r for mid in json.loads(open_q["memory_ids"]) if (r := self._active_row(mid)) and r.status == "disputed"]
@@ -685,8 +667,6 @@ class MemoryDB:
                         target = q_rows[0]
                         reason = reason or f"Joins open dispute on {subject}.{attribute}."
 
-            # Second: a much weaker source cannot silently replace/correct a trusted active memory
-            # unless it was stale or explicitly dated later (for replace).
             if target is not None and action in ("replace", "correct"):
                 gap = target.confidence - src["confidence"]
                 later = bool(valid_from_explicit and valid_from and target.valid_from and valid_from > target.valid_from)
@@ -797,7 +777,6 @@ class MemoryDB:
                 elif action == "historical" and target:
                     self._add_edge("supersedes", target.memory_id, new_id, T, "later value")
                 elif open_q and status == "active":
-                    # Authoritative source settled an open question
                     for mid in json.loads(open_q["memory_ids"]):
                         if (r := self._active_row(mid)) and r.status == "disputed":
                             self._new_version(mid, T, status="rejected", action="resolve", reason=f"Overruled by authoritative {src['source']}.", session_id=sid)
@@ -825,7 +804,6 @@ class MemoryDB:
                 )
                 affected.append(target.memory_id)
                 updated = self._active_row(target.memory_id)
-                # Check if reinforcement settled a dispute
                 if updated and target.status == "disputed" and open_q:
                     rivals = [
                         r for mid in json.loads(open_q["memory_ids"])
@@ -851,7 +829,6 @@ class MemoryDB:
             elif action == "modify":
                 if target is None:
                     raise ValueError("modify requires an existing target_id")
-                # An explicit start date re-dates the fact (and the end of the value it replaced).
                 redate = valid_from if (valid_from_explicit and valid_from and valid_from != target.valid_from) else None
                 if redate:
                     affected.extend(self._move_handover(target, redate, T, sid))
@@ -1176,10 +1153,6 @@ class MemoryDB:
             res["compacted"] = not busy or busy[0] == 0
             return res
 
-    # ------------------------------------------------------------------
-    # Session checkpoints & structured summaries
-    # ------------------------------------------------------------------
-
     def upsert_session(
         self,
         session_id: str,
@@ -1241,10 +1214,6 @@ class MemoryDB:
         else:
             rows = self.conn.execute("SELECT * FROM sessions ORDER BY coalesce(ended_at, synced_at) DESC LIMIT ?", (limit,))
         return [{**dict(r), "open_tasks": json.loads(r["open_tasks"] or "[]")} for r in rows]
-
-    # ------------------------------------------------------------------
-    # Bitemporal & Graph Queries
-    # ------------------------------------------------------------------
 
     def _resolve_project(self, subject: str, attribute: str | None, project: str | None) -> str:
         if project is not None:
@@ -1553,8 +1522,6 @@ class MemoryDB:
         """Return compact existing memories relevant to a project and text snippet for the Curator Agent."""
         p = slug(project)
         said = f"-{slug(text)}-"
-        # Facts from other projects count too when the text names their subject or project: the Curator
-        # may have filed them there, and must see them to update them instead of adding duplicates.
         named = lambda r: bool(r.project) and (f"-{r.subject}-" in said or f"-{r.project}-" in said)
         rows = [
             r for r in self._rows_at(None)

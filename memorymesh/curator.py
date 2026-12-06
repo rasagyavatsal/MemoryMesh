@@ -1,10 +1,4 @@
-"""Agent-driven Memory Curator: turns text, turns, and sessions into bitemporal graph ops.
-
-Uses the user's signed-in Claude Code CLI (`claude -p --json-schema`) with zero API keys.
-The Curator applies five plain-English conflict principles against existing memories, while
-`MemoryDB` enforces hard invariants (append-only history, secret blocking, stale cascades,
-and weak-source / open-dispute protection).
-"""
+"""Agent-driven Memory Curator: turns text, turns, and sessions into bitemporal graph ops."""
 
 from __future__ import annotations
 

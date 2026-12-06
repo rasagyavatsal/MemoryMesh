@@ -135,7 +135,6 @@ class Box:
         with os.fdopen(fd, "w") as f:
             json.dump(creds, f)
 
-    # ---- environment -------------------------------------------------------------------------
     @property
     def db(self) -> Path:
         return self.mm_home / "memory.db"
@@ -166,7 +165,6 @@ class Box:
             subprocess.run(["git", "init", "-q", str(path)], check=True)
         return path
 
-    # ---- running things ----------------------------------------------------------------------
     def run(self, cmd: list[str], *, timeout: float = 120, cwd: Path | None = None, env: dict | None = None,
             stdin: str | None = None, label: str = "") -> Run:
         """Run a command with a hard timeout; save its output under the test's artifact folder."""
@@ -245,7 +243,6 @@ class Box:
         self._parse(run)
         return run
 
-    # ---- plugin ------------------------------------------------------------------------------
     def install_plugin(self) -> None:
         add = self.claude("plugin", "marketplace", "add", str(self.checkout))
         assert add.rc == 0, f"marketplace add failed: {add.stderr[-800:]}{add.stdout[-800:]}"
@@ -309,7 +306,6 @@ class Box:
         assert run.rc == 0, run.stderr[-1500:]
         return json.loads(run.stdout)
 
-    # ---- database ----------------------------------------------------------------------------
     def rows(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         if not self.db.exists():
             return []
@@ -351,7 +347,6 @@ class Box:
             time.sleep(every)
         raise AssertionError(f"timed out after {timeout:.0f}s waiting for {what}")
 
-    # ---- processes ---------------------------------------------------------------------------
     def own_processes(self, pattern: str = "memorymesh") -> list[str]:
         """Live processes started for this box whose command line mentions `pattern`."""
         found = []

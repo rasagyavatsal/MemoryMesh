@@ -332,7 +332,6 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
                     extra_context={"session_title": payload.get("title") or ""},
                 )
             except CuratorError:
-                # Keep the checkpoint where it was, so the next reply or `memorymesh sync` retries this turn.
                 failed = True
         if sid and not failed:
             memory.upsert_session(
