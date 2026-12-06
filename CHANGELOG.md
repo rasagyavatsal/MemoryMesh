@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.23.0...v0.23.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **notes:** have Claude say the answer note in the chat ([c29a98c](https://github.com/rasagyavatsal/MemoryMesh/commit/c29a98c830fcf6737ce57c020e4df66946f24f1f))
+* **plugin:** show the plugin as MemoryMesh in Claude's UI ([fa2b442](https://github.com/rasagyavatsal/MemoryMesh/commit/fa2b4427bcf3cf462914b6b9da4c05ab1ad92a59))
+
 ## [0.23.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.22.0...v0.23.0) (2026-12-06)
 
 
