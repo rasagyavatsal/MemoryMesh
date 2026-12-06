@@ -115,6 +115,7 @@ class Box:
             p.mkdir(parents=True, exist_ok=True)
         shutil.copytree(SRC, self.checkout, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.db*"))
         self.project = self.make_project("e2e-app")
+        self._plugin_root: Path | None = None
 
     # ---- environment -------------------------------------------------------------------------
     @property
@@ -130,6 +131,9 @@ class Box:
             MEMORYMESH_CURATOR_MODEL=os.environ.get("MEMORYMESH_CURATOR_MODEL", MODEL),
             UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR", "/home/tester/.cache/uv"),
             DISABLE_AUTOUPDATER="1",
+            # `claude -p` otherwise starts answering before MCP servers connect and kills a server
+            # that is still building its .venv when a short session ends; tests need it connected.
+            MCP_CONNECTION_NONBLOCKING="false",
             E2E_BOX=self.name,
         )
         env.update(extra)
@@ -182,6 +186,10 @@ class Box:
             "--permission-mode", "bypassPermissions", *extra,
         ]
         run = self.run(cmd, cwd=cwd, env=env, timeout=timeout or CLAUDE_TIMEOUT, label="ask")
+        self._parse(run)
+        return run
+
+    def _parse(self, run: Run) -> None:
         for line in run.stdout.splitlines():
             line = line.strip()
             if line.startswith("{"):
@@ -189,7 +197,9 @@ class Box:
                     run.events.append(json.loads(line))
                 except json.JSONDecodeError:
                     pass
-        return run
+        for p in run.init.get("plugins") or []:
+            if p.get("name") == "memorymesh" and p.get("path"):
+                self._plugin_root = Path(p["path"])
 
     def start_ask(self, prompt: str, *, cwd: Path | None = None) -> subprocess.Popen:
         """Start a session without waiting (for concurrency tests). Call `finish` on it."""
@@ -212,12 +222,7 @@ class Box:
             raise ClaudeTimeout(f"concurrent claude session did not finish within {timeout:.0f}s") from None
         run = Run(list(proc.args), proc.returncode, out, err, time.monotonic() - start)
         self._save(f"{next(_counter):03d}-ask-concurrent", run.args, out, err, proc.returncode)
-        for line in out.splitlines():
-            if line.strip().startswith("{"):
-                try:
-                    run.events.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
+        self._parse(run)
         return run
 
     # ---- plugin ------------------------------------------------------------------------------
@@ -228,11 +233,11 @@ class Box:
         assert inst.rc == 0, f"plugin install failed: {inst.stderr[-800:]}{inst.stdout[-800:]}"
 
     def plugin_root(self) -> Path:
-        hits = [p.parent.parent for p in (self.config / "plugins").rglob(".claude-plugin/plugin.json")
-                if json.loads(p.read_text()).get("name") == "memorymesh" and "marketplaces" not in p.parts]
-        if not hits:  # some versions run local-path plugins in place
-            hits = [self.checkout]
-        return sorted(hits, key=lambda p: p.stat().st_mtime)[-1]
+        """Where Claude Code really runs the plugin from, as its last session reported."""
+        if self._plugin_root is None:
+            # A plugin from a local-path marketplace runs in place, from the checkout.
+            return self.checkout
+        return self._plugin_root
 
     def python(self) -> Path:
         return self.plugin_root() / ".venv" / "bin" / "python"

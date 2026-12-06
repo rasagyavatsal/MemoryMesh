@@ -38,7 +38,7 @@ def _check_session(run, server_part: str, skill_prefix: str) -> None:
     for event in HOOK_EVENTS:
         assert event in fired, f"{event} hook never ran; hook events seen: {sorted(fired)}"
         for e in fired[event]:
-            assert e.get("exit_code", 0) == 0 and e.get("outcome", "success") == "success", f"{event} hook failed: {e}"
+            assert str(e.get("exit_code", "0")) == "0" and e.get("outcome") == "success", f"{event} hook failed: {e}"
 
 
 def test_plugin_installs_from_local_marketplace(box):
