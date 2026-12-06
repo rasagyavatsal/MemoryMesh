@@ -161,15 +161,19 @@ def focus(node) -> None:
     time.sleep(0.3)
 
 
-def chat_mode(app) -> None:
+def chat_mode(app, timeout: float = 90) -> None:
     """The app can open on its Code tab; the tests talk to Claude on the chat ('Claude') tab."""
-    for n in walk(app):
-        if _role(n) == "radio button" and _name(n) == "Claude":
-            if pyatspi.STATE_CHECKED not in _states(n):
-                n.queryAction().doAction(0)
-                time.sleep(3)
-            return
-    raise UIChanged("could not find Claude Desktop's 'Claude' (chat) tab")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        check_blockers(app)
+        for n in walk(app):
+            if _role(n) == "radio button" and _name(n) == "Claude":
+                if pyatspi.STATE_CHECKED not in _states(n):
+                    n.queryAction().doAction(0)
+                    time.sleep(3)
+                return
+        time.sleep(2)
+    raise UIChanged(f"could not find Claude Desktop's 'Claude' (chat) tab within {timeout:.0f}s")
 
 
 def new_chat(app) -> None:
