@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.23.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.22.0...v0.23.0) (2026-12-06)
+
+
+### Features
+
+* add a MemoryMesh note under answers ([b228a86](https://github.com/rasagyavatsal/MemoryMesh/commit/b228a868011a9ff4fce3efa5405462f4e3f25c29))
+* **conflicts:** spot where an answer disagrees with memory ([d1e3a16](https://github.com/rasagyavatsal/MemoryMesh/commit/d1e3a1623390b7a9aef917ebce1e778e39cd0df0))
+* **hooks:** note facts the answer left out ([c2ef93f](https://github.com/rasagyavatsal/MemoryMesh/commit/c2ef93fbae6584718cd7e5a29bb739ed0bba1ca8))
+* **hooks:** note under an answer that disagrees with memory ([c06e25f](https://github.com/rasagyavatsal/MemoryMesh/commit/c06e25f796c65aad5179b3a9eaffd0456c0cb614))
+* **hooks:** show what was saved from the last exchange ([78193e4](https://github.com/rasagyavatsal/MemoryMesh/commit/78193e483c70e108354001158bd44d6049c273f6))
+* **hooks:** tell Claude about the note on the next prompt ([f8978ac](https://github.com/rasagyavatsal/MemoryMesh/commit/f8978ac916d6b265320f7fd277cdf37a6217399a))
+* **notes:** show what a change affects under the answer ([2756cec](https://github.com/rasagyavatsal/MemoryMesh/commit/2756cec1f25d2b3c581e4cdca626fb9bdf0cecb4))
+
+
+### Bug Fixes
+
+* **conflicts:** treat a proposed change as a change, not a disagreement ([26ffc5c](https://github.com/rasagyavatsal/MemoryMesh/commit/26ffc5ca8766b54756ac82097d97c5fa626b82cf))
+* **notes:** don't call a fact left out when the answer changes it ([4fd9545](https://github.com/rasagyavatsal/MemoryMesh/commit/4fd9545b94ce08329540eeb73a96df59f2e9f017))
+
+
+### Documentation
+
+* describe everything the answer note can say ([b0f9bcf](https://github.com/rasagyavatsal/MemoryMesh/commit/b0f9bcfcae96b2860408ead3b84fdd12c91d5265))
+* describe the conflict note under answers ([7950355](https://github.com/rasagyavatsal/MemoryMesh/commit/7950355e6e4f744462468691b72d71051779d787))
+
 ## [0.22.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.21.1...v0.22.0) (2026-12-06)
 
 
