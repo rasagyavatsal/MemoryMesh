@@ -234,3 +234,14 @@ def test_related_memories_include_other_projects_named_in_the_text():
     assert "e2e-api" in seen and "billing" not in seen
     assert m.related_memories("e2e-app", "nothing relevant here") == []
     m.close()
+
+
+def test_replacing_a_fact_keeps_it_in_its_project():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
+                      "project": "e2e-api", "valid_from": "2026-01-10"})
+    m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "e2e-api", "attribute": "python_version",
+                "value": "3.13", "project": "", "valid_from": "2026-11-20"})
+    assert m.as_of("e2e-api", "python_version", "2026-06-01", project="e2e-api")["value"] == "3.11"
+    assert m.as_of("e2e-api", "python_version", "2026-11-25", project="e2e-api")["value"] == "3.13"
+    m.close()

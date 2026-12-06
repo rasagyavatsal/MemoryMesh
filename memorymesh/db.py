@@ -607,6 +607,10 @@ class MemoryDB:
             target = self._active_row(target_id) if target_id else None
             if target is not None and not subject:
                 subject, attribute, project, context = target.subject, target.attribute, target.project, target.context
+            elif target is not None and action in ("reinforce", "modify", "replace", "correct", "reject", "dispute"):
+                # An update to an existing fact stays in that fact's project, so its history and
+                # as_of answers stay in one place even if the caller named another project.
+                project = target.project
             if not subject or not attribute:
                 raise ValueError("operation requires subject and attribute (or a valid target_id)")
             if action != "retract" and not value:
