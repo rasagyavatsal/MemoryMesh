@@ -43,7 +43,38 @@ textarea{resize:vertical;min-height:76px}
 .row{display:flex;gap:6px;margin-top:8px}.row>*{flex:1}
 .tabs{display:flex;gap:4px}.tab{border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--muted)}
 .tab.on{background:var(--panel2);color:var(--text);font-weight:600}
-#graph{flex:1;min-height:240px}
+#graph{flex:1;min-height:240px;overflow:auto;position:relative}
+#graph.subject,#graph.picked{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);overflow:hidden}
+#graph.subject>div,#graph.picked>div{overflow:auto;min-height:0;position:relative}
+.ov{position:relative;padding:12px;column-width:190px;column-gap:16px}
+.lane{break-inside:avoid;margin-bottom:16px}
+.lane h3{display:flex;justify-content:space-between;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 6px;font-weight:600}
+.lane h3 span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scard{position:relative;z-index:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:opacity .15s,border-color .15s}
+.scard:hover{border-color:var(--accent)}.scard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ov.focus .scard:not(.nb):not(.sel){opacity:.35}.scard.dim{opacity:.35}.scard.hit{box-shadow:0 0 0 2px #748ffc}
+.scard .n{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scard .m{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:11px;color:var(--muted);margin-top:1px}.scard .m .lk{margin-left:auto}
+.scard .dot{width:6px;height:6px;vertical-align:1px}
+.sbar{height:3px;border-radius:2px;background:var(--panel2);margin-top:6px;overflow:hidden}.sbar i{display:block;height:100%;opacity:.7}
+svg.elines{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
+.flist,#graph.picked .ov{border-right:1px solid var(--border)}
+.frow,.fsub{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--border);cursor:pointer}
+.fsub{padding:4px 12px 4px 30px;font-size:12px}
+.frow:hover,.fsub:hover,.erow:hover{background:var(--panel2)}
+.frow.sel{background:rgba(59,91,219,.10)}.fsub.sel{background:rgba(59,91,219,.18)}.fsub.old{opacity:.6}
+.frow.dim,.fsub.dim{opacity:.4}.frow.hit,.fsub.hit{box-shadow:inset 3px 0 0 #748ffc}
+.fa{font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fv,.ev{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev{white-space:normal;color:var(--text);margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.stack{font-family:system-ui,sans-serif;font-size:10.5px;padding:0 6px;border-radius:999px;background:var(--panel2);color:var(--muted);margin-left:6px}
+.lc{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.ego{padding:10px 12px}
+.esec{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:6px 0 4px 28px}
+.erow{position:relative;z-index:1;margin:0 0 6px 28px;padding:5px 9px;border:1px solid var(--border);border-radius:7px;background:var(--panel);cursor:pointer}
+.ek{font-size:10.5px;font-weight:700}
+.el{font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.el .dot{width:6px;height:6px}
+.ecenter{position:relative;z-index:1;margin:8px 0;padding:8px 10px;border:1px solid var(--accent);box-shadow:0 0 0 1px var(--accent);border-radius:8px;background:var(--panel)}
 .legend{display:flex;flex-wrap:wrap;gap:10px;padding:7px 12px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
 .legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
 .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.03em}
@@ -151,7 +182,6 @@ details.adv summary{cursor:pointer;font-size:12px;color:var(--muted);user-select
           <span class="sess-banner" id="sess-banner"><span id="sess-banner-text"></span><button id="btn-clear-sess" title="Clear session highlight">×</button></span>
           <button class="btn small" id="btn-back" style="display:none;white-space:nowrap">← All subjects</button>
           <label class="muted" title="Show superseded and rejected facts"><input type="checkbox" id="chk-old" style="vertical-align:middle"> history</label>
-          <button class="btn small" id="btn-fit">Fit</button>
         </div>
       </div>
       <div id="graph"></div>
@@ -236,9 +266,10 @@ details.adv summary{cursor:pointer;font-size:12px;color:var(--muted);user-select
 <script>
 "use strict";
 let D = JSON.parse(document.getElementById("memorymesh-data").textContent);
-let cy = null, projFilter = "", selectedId = null, selectedSessionId = null, playTimer = null, toastTimer = null;
-// focusSubject: subject opened from the overview; showOld: null follows the graph size, else the history checkbox.
-let focusSubject = null, showOld = null;
+let projFilter = "", selectedId = null, selectedSessionId = null, playTimer = null, toastTimer = null;
+// pickedSubject: overview card showing its links; focusSubject: subject whose facts are open;
+// showOld: null follows the graph size, else the history checkbox.
+let pickedSubject = null, focusSubject = null, showOld = null;
 
 const COLORS = {active:"#2b8a3e",historical:"#748196",disputed:"#e08e00",rejected:"#d93025",stale:"#8e24aa"};
 const ECOLORS = {supersedes:"#3b5bdb",refines:"#0c8599",contradicts:"#d93025",coexists:"#9c36b5",depends_on:"#e8590c"};
@@ -316,81 +347,46 @@ function renderHeader() {
   });
 }
 
-// Above this many visible facts the graph starts as one node per subject; a subject opens on click.
-const FACT_VIEW_MAX = 60;
-const READABLE_ZOOM = 0.75, MAX_FIT_ZOOM = 1.3;
+// The graph is two plain-HTML views: subjects in project lanes, and one subject's facts with the selected fact's links.
+// Links are drawn only for what is selected, so the picture does not grow denser as memory grows.
+const AUTO_HISTORY_MAX = 60;
 const STATUS_RANK = {rejected: 0, historical: 1, active: 2, stale: 3, disputed: 4};
+const LINK_OUT = {depends_on: "depends on", supersedes: "replaces", refines: "refines", contradicts: "contradicts", coexists: "coexists with"};
+const LINK_IN = {depends_on: "needed by", supersedes: "replaced by", refines: "refined by", contradicts: "contradicted by", coexists: "coexists with"};
 const subjectKey = (r) => r.project ? `${r.project}/${r.subject}` : r.subject;
-const subjectName = (r) => r.project ? `${r.subject} (${r.project})` : r.subject;
 const isOld = (r) => r.status === "historical" || r.status === "rejected";
+const worstStatus = (rs) => rs.reduce((w, r) => (STATUS_RANK[r.status] ?? 0) > (STATUS_RANK[w] ?? 0) ? r.status : w, "rejected");
+const dash = (kind) => kind === "contradicts" || kind === "depends_on" ? "5 4" : kind === "coexists" ? "2 3" : "";
+const svgEl = (tag, attrs) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+let redrawLinks = () => {};
+new ResizeObserver(() => redrawLinks()).observe(document.getElementById("graph"));
 
-function factNode(r) {
-  const lbl = `${r.attribute}${r.context ? "@" + r.context : ""}: ${r.value}`;
-  const inSess = selectedSessionId ? rowInSession(r, selectedSessionId) : false;
-  const dim = selectedSessionId ? !inSess : isOld(r);
-  return {data: {
-    id: r.memory_id, label: lbl.length > 36 ? lbl.slice(0, 35) + "…" : lbl,
-    status: r.status, color: COLORS[r.status] || "#748196", faded: dim ? 1 : 0, sessHit: inSess ? 1 : 0,
-  }};
-}
-
-function subjectNode(sk, rs) {
-  const worst = rs.reduce((w, r) => (STATUS_RANK[r.status] ?? 0) > (STATUS_RANK[w] ?? 0) ? r.status : w, "rejected");
-  const flags = ["disputed", "stale"].map((s) => [s, rs.filter((r) => r.status === s).length]).filter(([, n]) => n);
-  const tail = flags.map(([s, n]) => ` · ${n} ${s}`).join("");
-  const inSess = selectedSessionId ? rs.some((r) => rowInSession(r, selectedSessionId)) : false;
-  const dim = selectedSessionId ? !inSess : rs.every(isOld);
-  return {data: {
-    id: "s:" + sk, sk, kind: "subject-agg", color: COLORS[worst] || "#748196",
-    label: `${rs[0].subject}\n${rs[0].project ? rs[0].project + " · " : ""}${rs.length} fact${rs.length === 1 ? "" : "s"}${tail}`,
-    project: rs[0].project || "", size: rs.length,
-    faded: dim ? 1 : 0, sessHit: inSess ? 1 : 0,
-  }};
-}
-
-// Force layouts scatter these graphs (few edges, many unlinked nodes), so every view uses a fixed grid.
-function graphLayout(mode, blocks) {
-  const box = document.getElementById("graph").getBoundingClientRect();
-  const aspect = (box.width || 4) / (box.height || 3);
-  if (mode === "subjects") {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(cy.nodes().length * aspect / 3.2)));
-    return {name: "grid", padding: 24, cols, avoidOverlap: true, avoidOverlapPadding: 12, condense: true,
-      sort: (a, b) => a.data("project").localeCompare(b.data("project")) || b.data("size") - a.data("size")};
+function graphState(at) {
+  const all = activeRows(at);
+  const showHist = showOld ?? all.length <= AUTO_HISTORY_MAX;
+  const rows = showHist ? all : all.filter((r) => !isOld(r));
+  const byId = new Map(rows.map((r) => [r.memory_id, r]));
+  const bySubject = new Map();
+  for (const r of rows) {
+    const sk = subjectKey(r);
+    if (!bySubject.has(sk)) bySubject.set(sk, []);
+    bySubject.get(sk).push(r);
   }
-  // Each subject's facts form a small grid; the blocks are packed into rows about as wide as the panel's shape allows.
-  const CW = 190, CH = 46, GAP = 50, TITLE = 30;
-  const dims = blocks.map(({ids, title}) => {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(ids.length * 0.45)));
-    return {ids, cols, w: Math.max(cols * CW, title.length * 7.5), h: TITLE + Math.ceil(ids.length / cols) * CH};
-  });
-  const area = dims.reduce((acc, d) => acc + (d.w + GAP) * (d.h + GAP), 0);
-  const rowWidth = Math.max(...dims.map((d) => d.w), Math.sqrt(area * aspect));
-  const pos = new Map();
-  let x = 0, y = 0, rowH = 0;
-  for (const d of dims) {
-    if (x > 0 && x + d.w > rowWidth) { x = 0; y += rowH + GAP; rowH = 0; }
-    d.ids.forEach((id, i) => pos.set(id, {x: x + (i % d.cols) * CW, y: y + TITLE + Math.floor(i / d.cols) * CH}));
-    x += d.w + GAP;
-    rowH = Math.max(rowH, d.h);
-  }
-  // In focus mode the neighbouring subjects sit in a column to the right of the facts.
-  cy.nodes("[kind='subject-agg']").forEach((n, i) => pos.set(n.id(), {x: x + 120, y: TITLE + i * 70}));
-  return {name: "preset", padding: 24, positions: (n) => pos.get(n.id())};
+  const edges = D.edges.filter((e) => !(at && e.created_at > at) && e.from_id !== e.to_id && byId.has(e.from_id) && byId.has(e.to_id));
+  return {all, showHist, byId, bySubject, edges};
 }
 
 function renderGraph(at) {
-  const all = activeRows(at);
+  const st = graphState(at);
   const counts = {};
-  for (const r of all) counts[r.status] = (counts[r.status] || 0) + 1;
-  const showHist = showOld ?? all.length <= FACT_VIEW_MAX;
-  const rows = showHist ? all : all.filter((r) => !isOld(r));
-  const groups = new Map();
-  for (const r of rows) {
-    const sk = subjectKey(r);
-    if (!groups.has(sk)) groups.set(sk, []);
-    groups.get(sk).push(r);
-  }
-  const mode = focusSubject ? "focus" : rows.length <= FACT_VIEW_MAX ? "facts" : "subjects";
+  for (const r of st.all) counts[r.status] = (counts[r.status] || 0) + 1;
+  document.getElementById("status-chips").innerHTML = ["active","historical","disputed","stale","rejected"]
+    .map((s) => `<span class="chip"><i class="dot" style="background:${COLORS[s]}"></i>${s}: <b>${counts[s] || 0}</b></span>`).join("");
+  document.getElementById("when-label").innerHTML = at ? `Viewing belief state at <b>${esc(shortTs(at))}</b>` : `Viewing <b>latest state</b> (${D.times.length} events)`;
 
   const banner = document.getElementById("sess-banner");
   if (selectedSessionId) {
@@ -400,114 +396,199 @@ function renderGraph(at) {
   } else {
     banner.style.display = "none";
   }
-
-  const elements = [];
-  const nodeOf = new Map();
-  const factIds = new Set();
-  const blocks = [];
-  for (const [sk, rs] of groups) {
-    const showFacts = mode === "facts" || (mode === "focus" && sk === focusSubject);
-    if (showFacts) {
-      if (mode === "facts") elements.push({data: {id: "s:" + sk, label: subjectName(rs[0]), kind: "subject"}});
-      const block = [];
-      blocks.push({ids: block, title: mode === "facts" ? subjectName(rs[0]) : ""});
-      const sorted = [...rs].sort((a, b) => a.attribute.localeCompare(b.attribute) || (a.context || "").localeCompare(b.context || "") || a.version - b.version);
-      for (const r of sorted) {
-        const n = factNode(r);
-        if (mode === "facts") n.data.parent = "s:" + sk;
-        elements.push(n);
-        nodeOf.set(r.memory_id, r.memory_id);
-        factIds.add(r.memory_id);
-        block.push(r.memory_id);
-      }
-    } else {
-      if (mode === "subjects") elements.push(subjectNode(sk, rs));
-      for (const r of rs) nodeOf.set(r.memory_id, "s:" + sk);
-    }
-  }
-
-  // Edges between the visible nodes; several facts' edges between the same two subjects become one thicker edge.
-  const agg = new Map();
-  for (const e of D.edges) {
-    if (at && e.created_at > at) continue;
-    const a = nodeOf.get(e.from_id), b = nodeOf.get(e.to_id);
-    if (!a || !b || a === b) continue;
-    if (mode === "focus" && !factIds.has(a) && !factIds.has(b)) continue;
-    const key = `${a}\u0000${b}\u0000${e.kind}`;
-    if (agg.has(key)) agg.get(key).n += 1;
-    else agg.set(key, {a, b, kind: e.kind, n: 1});
-  }
-  if (mode === "focus") {
-    const neighbours = new Set([...agg.values()].flatMap((x) => [x.a, x.b]).filter((id) => !factIds.has(id)));
-    for (const id of neighbours) elements.push(subjectNode(id.slice(2), groups.get(id.slice(2))));
-  }
-  let ei = 0;
-  for (const {a, b, kind, n} of agg.values()) {
-    elements.push({data: {
-      id: `e:${ei++}`, source: a, target: b, kind, label: n > 1 ? `${kind} ×${n}` : kind,
-      width: 1.8 + Math.min(n - 1, 6) * 0.7, color: ECOLORS[kind] || "#888",
-      lineStyle: (kind === "contradicts" || kind === "depends_on") ? "dashed" : kind === "coexists" ? "dotted" : "solid",
-    }});
-  }
-
-  document.getElementById("status-chips").innerHTML = ["active","historical","disputed","stale","rejected"]
-    .map((s) => `<span class="chip"><i class="dot" style="background:${COLORS[s]}"></i>${s}: <b>${counts[s] || 0}</b></span>`).join("");
-
-  const whenEl = document.getElementById("when-label");
-  whenEl.innerHTML = at ? `Viewing belief state at <b>${esc(shortTs(at))}</b>` : `Viewing <b>latest state</b> (${D.times.length} events)`;
-
-  const focusRows = groups.get(focusSubject) || [];
-  document.getElementById("graph-hint").textContent =
-    mode === "subjects" ? `${groups.size} subjects · click one to open its facts`
-    : mode === "focus" ? `${focusRows.length ? subjectName(focusRows[0]) : focusSubject} · ${focusRows.length} facts · click a fact to inspect`
-    : "click any fact to inspect timelines & history";
+  document.getElementById("chk-old").checked = st.showHist;
   document.getElementById("btn-back").style.display = focusSubject ? "" : "none";
-  document.getElementById("chk-old").checked = showHist;
+  if (focusSubject) renderSubjectView(st);
+  else renderOverview(st);
+}
 
-  if (cy) cy.destroy();
-  cy = cytoscape({
-    container: document.getElementById("graph"),
-    elements,
-    style: [
-      {selector: "node[kind='subject']", style: {
-        "background-color": "#788caa", "background-opacity": 0.1,
-        "border-color": "#788caa", "border-opacity": 0.45, "border-width": 1,
-        "label": "data(label)", "text-valign": "top", "text-halign": "center", "font-size": 11, "font-weight": 700,
-        "color": "#7b8ba1", "padding": 14, "shape": "round-rectangle",
-      }},
-      {selector: "node[kind='subject-agg']", style: {
-        "background-color": "data(color)", "label": "data(label)", "color": "#fff", "font-size": 13, "font-weight": 700,
-        "text-valign": "center", "text-halign": "center", "text-wrap": "wrap", "text-max-width": 220,
-        "width": "label", "height": "label", "padding": "10px", "shape": "round-rectangle", "min-zoomed-font-size": 5,
-      }},
-      {selector: "node[status]", style: {
-        "background-color": "data(color)", "label": "data(label)", "color": "#fff", "font-size": 10.5, "font-weight": 600,
-        "text-valign": "center", "text-halign": "center", "width": "label", "height": "label", "padding": "7px",
-        "shape": "round-rectangle", "text-max-width": 160, "text-wrap": "ellipsis", "min-zoomed-font-size": 5,
-      }},
-      {selector: "node[faded=1]", style: {"opacity": 0.25}},
-      {selector: "node[sessHit=1]", style: {"border-width": 3, "border-color": "#748ffc", "opacity": 1}},
-      {selector: "node:selected", style: {"border-width": 3, "border-color": "#3b5bdb"}},
-      {selector: "edge", style: {
-        "width": "data(width)", "line-color": "data(color)", "target-arrow-color": "data(color)",
-        "target-arrow-shape": "triangle", "curve-style": "bezier", "line-style": "data(lineStyle)",
-        "label": "data(label)", "font-size": 9, "color": "#7b8ba1", "text-rotation": "autorotate", "text-margin-y": -7,
-        "min-zoomed-font-size": 7,
-      }},
-    ],
-  });
-  cy.layout(graphLayout(mode, blocks)).run();
-  if (cy.zoom() > MAX_FIT_ZOOM) {
-    cy.zoom(MAX_FIT_ZOOM);
-    cy.center();
-  } else if (mode !== "subjects" && cy.zoom() < READABLE_ZOOM) {
-    const bb = cy.elements().boundingBox();
-    cy.zoom(READABLE_ZOOM);
-    cy.pan({x: 24 - bb.x1 * READABLE_ZOOM, y: 24 - bb.y1 * READABLE_ZOOM});
+function renderOverview(st) {
+  const graph = document.getElementById("graph");
+  graph.className = "";
+  if (pickedSubject && !st.bySubject.has(pickedSubject)) pickedSubject = null;
+  document.getElementById("graph-hint").textContent = st.bySubject.size
+    ? `${st.bySubject.size} subjects · select one to see its links, then open it` : "";
+  if (!st.bySubject.size) { graph.innerHTML = '<div class="empty">No facts at this point in time.</div>'; redrawLinks = () => {}; return; }
+
+  const links = new Map();
+  for (const e of st.edges) {
+    const a = subjectKey(st.byId.get(e.from_id)), b = subjectKey(st.byId.get(e.to_id));
+    if (a === b) continue;
+    const key = `${a}\u0000${b}`;
+    if (!links.has(key)) links.set(key, {a, b, n: 0, kinds: {}});
+    const l = links.get(key);
+    l.n += 1;
+    l.kinds[e.kind] = (l.kinds[e.kind] || 0) + 1;
   }
-  if (selectedId) cy.getElementById(selectedId).select();
-  cy.on("tap", "node[status]", (evt) => selectMemory(evt.target.id()));
-  cy.on("tap", "node[kind='subject-agg']", (evt) => { focusSubject = evt.target.data("sk"); renderGraph(currentAt()); });
+  const degree = {};
+  for (const {a, b} of links.values()) { degree[a] = (degree[a] || 0) + 1; degree[b] = (degree[b] || 0) + 1; }
+
+  const lanes = new Map();
+  for (const [sk, rs] of st.bySubject) {
+    const p = rs[0].project || "";
+    if (!lanes.has(p)) lanes.set(p, []);
+    lanes.get(p).push(sk);
+  }
+  const size = (sk) => st.bySubject.get(sk).length;
+  const laneSize = (sks) => sks.reduce((n, sk) => n + size(sk), 0);
+  const order = [...lanes].sort(([pa, a], [pb, b]) => (pa !== "") - (pb !== "") || laneSize(b) - laneSize(a));
+  const biggest = Math.max(...[...st.bySubject.values()].map((rs) => rs.length));
+
+  const card = (sk) => {
+    const rs = st.bySubject.get(sk);
+    const n = rs.length;
+    const flags = ["disputed", "stale"].map((s) => [s, rs.filter((r) => r.status === s).length]).filter(([, c]) => c)
+      .map(([s, c]) => `<span style="color:${COLORS[s]}"><i class="dot" style="background:${COLORS[s]}"></i> ${c} ${s}</span>`).join("");
+    const inSess = selectedSessionId && rs.some((r) => rowInSession(r, selectedSessionId));
+    const cls = ["scard", sk === pickedSubject ? "sel" : "", neighbours.has(sk) ? "nb" : "", inSess ? "hit" : "", selectedSessionId && !inSess ? "dim" : ""].join(" ");
+    return `<div class="${cls}" data-sk="${esc(sk)}">
+      <div class="n" title="${esc(rs[0].subject)}">${esc(rs[0].subject)}</div>
+      <div class="m"><span>${n} fact${n === 1 ? "" : "s"}</span>${flags}${degree[sk] ? `<span class="lk">${degree[sk]} link${degree[sk] === 1 ? "" : "s"}</span>` : ""}</div>
+      <div class="sbar"><i style="width:${Math.max(4, Math.round(Math.sqrt(n / biggest) * 100))}%;background:${COLORS[worstStatus(rs)]}"></i></div>
+    </div>`;
+  };
+  const neighbours = new Set();
+  let egoHtml = "";
+  if (pickedSubject) {
+    const rel = [...links.values()].filter((l) => l.a === pickedSubject || l.b === pickedSubject);
+    const row = (l, incoming) => {
+      const other = incoming ? l.a : l.b;
+      neighbours.add(other);
+      const o = st.bySubject.get(other)[0];
+      const kinds = Object.entries(l.kinds).sort((x, y) => y[1] - x[1]);
+      const words = kinds.map(([k, c]) => `${(incoming ? LINK_IN : LINK_OUT)[k] || k}${c > 1 ? " ×" + c : ""}`).join(" · ");
+      return `<div class="erow" data-sk="${esc(other)}" data-kind="${esc(kinds[0][0])}">
+        <div class="ek" style="color:${ECOLORS[kinds[0][0]] || "#888"}">${esc(words)}</div>
+        <div class="el">${esc(o.subject)}${o.project ? ` <span class="muted">${esc(o.project)}</span>` : ""}</div></div>`;
+    };
+    const inn = rel.filter((l) => l.b === pickedSubject), out = rel.filter((l) => l.a === pickedSubject);
+    const p = st.bySubject.get(pickedSubject);
+    egoHtml = `<div class="ego">${inn.length ? `<div class="esec">Links in</div>${inn.map((l) => row(l, true)).join("")}` : ""}
+      <div class="ecenter"><div class="fa">${esc(p[0].subject)}</div>
+        <div class="ev">${p[0].project ? esc(p[0].project) + " · " : ""}${p.length} fact${p.length === 1 ? "" : "s"}</div>
+        <button class="btn small primary open" style="margin-top:6px">Open facts →</button></div>
+      ${out.length ? `<div class="esec">Links out</div>${out.map((l) => row(l, false)).join("")}` : ""}
+      ${rel.length ? "" : '<div class="empty">No links to other subjects.</div>'}</div>`;
+  }
+  const cards = (sks) => sks.sort((a, b) => size(b) - size(a)).map(card).join("");
+  graph.className = pickedSubject ? "picked" : "";
+  graph.innerHTML = `<div class="ov${pickedSubject ? " focus" : ""}">${order.map(([p, sks]) => `
+    <section class="lane"><h3><span>${p ? esc(p) : "Global"}</span><span>${sks.length}</span></h3>${cards(sks)}</section>`).join("")}</div>${egoHtml}`;
+
+  const egoBox = graph.querySelector(".ego");
+  redrawLinks = () => egoBox && egoLines(egoBox);
+  redrawLinks();
+  graph.querySelector(".scard.sel")?.scrollIntoView({block: "nearest"});
+  graph.querySelector(".ov").onclick = (e) => {
+    const c = e.target.closest(".scard");
+    pickedSubject = c && c.dataset.sk !== pickedSubject ? c.dataset.sk : null;
+    renderGraph(currentAt());
+  };
+  if (!egoBox) return;
+  egoBox.querySelector(".open").onclick = () => { focusSubject = pickedSubject; renderGraph(currentAt()); };
+  egoBox.querySelectorAll(".erow").forEach((el) => el.onclick = () => {
+    pickedSubject = el.dataset.sk;
+    renderGraph(currentAt());
+  });
+}
+
+// Draws tree-style connectors from the centre box of an ego panel to each linked row, coloured by link kind.
+function egoLines(egoBox) {
+  egoBox.querySelector("svg.elines")?.remove();
+  const center = egoBox.querySelector(".ecenter");
+  if (!center) return;
+  const svg = svgEl("svg", {class: "elines", width: egoBox.scrollWidth, height: egoBox.scrollHeight});
+  egoBox.prepend(svg);
+  const base = egoBox.getBoundingClientRect(), c = center.getBoundingClientRect();
+  const x = c.left - base.left + 10;
+  egoBox.querySelectorAll(".erow").forEach((el) => {
+    const r = el.getBoundingClientRect(), y = r.top - base.top + r.height / 2, above = r.top < c.top;
+    const y0 = above ? c.top - base.top : c.bottom - base.top, turn = above ? 8 : -8;
+    svg.appendChild(svgEl("path", {d: `M${x} ${y0} L${x} ${y + turn} Q${x} ${y},${x + 8} ${y} L${r.left - base.left} ${y}`,
+      fill: "none", stroke: ECOLORS[el.dataset.kind] || "#888", "stroke-width": 1.4, "stroke-dasharray": dash(el.dataset.kind)}));
+  });
+}
+
+function renderSubjectView(st) {
+  const graph = document.getElementById("graph");
+  const rs = st.bySubject.get(focusSubject) || [];
+  const first = rs[0] || D.rows.find((r) => subjectKey(r) === focusSubject);
+  document.getElementById("graph-hint").textContent =
+    `${first ? first.subject : focusSubject}${first && first.project ? ` (${first.project})` : ""} · ${rs.length} facts`;
+
+  const groups = new Map();
+  for (const r of rs) {
+    const g = `${r.attribute}@${r.context || ""}`;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(r);
+  }
+  for (const g of groups.values()) g.sort((a, b) => isOld(a) - isOld(b) || String(b.recorded_at).localeCompare(String(a.recorded_at)));
+  const groupOf = new Map();
+  for (const [g, members] of groups) for (const r of members) groupOf.set(r.memory_id, g);
+  // Links between values of one attribute are shown by grouping them, so they are not counted or drawn.
+  const outside = (e) => !(groupOf.has(e.from_id) && groupOf.get(e.from_id) === groupOf.get(e.to_id) && e.kind === "coexists");
+  const linkCount = (members) => {
+    const ids = new Set(members.map((r) => r.memory_id));
+    const out = st.edges.filter((e) => ids.has(e.from_id) && !ids.has(e.to_id)).length;
+    const inn = st.edges.filter((e) => ids.has(e.to_id) && !ids.has(e.from_id)).length;
+    return `${out ? "→" + out : ""} ${inn ? "←" + inn : ""}`.trim();
+  };
+  const selGroup = groupOf.get(selectedId);
+  const sessCls = (r) => selectedSessionId ? (rowInSession(r, selectedSessionId) ? " hit" : " dim") : "";
+
+  const list = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([g, members]) => {
+    const head = members[0];
+    const label = `${head.attribute}${head.context ? "@" + head.context : ""}`;
+    const many = members.length > 1;
+    let html = `<div class="frow${g === selGroup ? " sel" : ""}${many ? "" : sessCls(head)}" data-mid="${esc(head.memory_id)}">
+      <i class="dot" style="background:${COLORS[worstStatus(members)]}"></i>
+      <div class="fx"><div class="fa">${esc(label)}${many ? `<span class="stack">${members.length} values</span>` : ""}</div>
+      <div class="fv">${esc(head.value)}</div></div><span class="lc">${linkCount(members)}</span></div>`;
+    if (many && g === selGroup) {
+      html += members.map((r) => `<div class="fsub${r.memory_id === selectedId ? " sel" : ""}${isOld(r) ? " old" : ""}${sessCls(r)}" data-mid="${esc(r.memory_id)}">
+        <i class="dot" style="background:${COLORS[r.status]}"></i><span class="fv">${esc(r.value)}</span><span class="lc">${esc(r.status)}</span></div>`).join("");
+    }
+    return html;
+  }).join("");
+
+  const ego = st.byId.get(selectedId) && groupOf.has(selectedId) ? st.byId.get(selectedId) : null;
+  let egoHtml = '<div class="empty">Select a fact to see what it links to.</div>';
+  if (ego) {
+    const rel = st.edges.filter((e) => (e.from_id === ego.memory_id || e.to_id === ego.memory_id) && outside(e));
+    const row = (e, incoming) => {
+      const other = st.byId.get(incoming ? e.from_id : e.to_id);
+      const where = subjectKey(other) === focusSubject ? "" : `${other.subject} · `;
+      return `<div class="erow" data-mid="${esc(other.memory_id)}" data-kind="${esc(e.kind)}">
+        <div class="ek" style="color:${ECOLORS[e.kind] || "#888"}">${esc((incoming ? LINK_IN : LINK_OUT)[e.kind] || e.kind)}</div>
+        <div class="el"><i class="dot" style="background:${COLORS[other.status]}"></i> ${esc(where + other.attribute)}: ${esc(other.value)}</div></div>`;
+    };
+    const inn = rel.filter((e) => e.to_id === ego.memory_id), out = rel.filter((e) => e.from_id === ego.memory_id);
+    egoHtml = `${inn.length ? `<div class="esec">Links in</div>${inn.map((e) => row(e, true)).join("")}` : ""}
+      <div class="ecenter"><div class="fa">${esc(ego.attribute)}${ego.context ? "@" + esc(ego.context) : ""}</div><div class="ev">${esc(ego.value)}</div></div>
+      ${out.length ? `<div class="esec">Links out</div>${out.map((e) => row(e, false)).join("")}` : ""}
+      ${rel.length ? "" : '<div class="empty">No links to other facts.</div>'}`;
+  }
+  const keep = graph.dataset.sk === focusSubject && graph.className === "subject"
+    ? [graph.querySelector(".flist")?.scrollTop || 0, graph.querySelector(".ego")?.scrollTop || 0] : [0, 0];
+  graph.className = "subject";
+  graph.innerHTML = `<div class="flist">${list || '<div class="empty">No facts at this point in time.</div>'}</div><div class="ego">${egoHtml}</div>`;
+
+  graph.dataset.sk = focusSubject;
+  [graph.querySelector(".flist").scrollTop, graph.querySelector(".ego").scrollTop] = keep;
+  const egoBox = graph.querySelector(".ego");
+  redrawLinks = () => egoLines(egoBox);
+  redrawLinks();
+  graph.querySelectorAll(".frow, .fsub").forEach((el) => el.onclick = () => { selectMemory(el.dataset.mid); renderGraph(currentAt()); });
+  graph.querySelectorAll(".erow").forEach((el) => el.onclick = () => revealMemory(el.dataset.mid));
+}
+
+// Opens the subject a fact belongs to and selects the fact; used by search hits, the log, and links.
+function revealMemory(mid) {
+  const r = D.rows.find((x) => x.memory_id === mid);
+  if (r) { focusSubject = subjectKey(r); pickedSubject = focusSubject; }
+  selectMemory(mid);
+  renderGraph(currentAt());
+  document.querySelector("#graph .frow.sel")?.scrollIntoView({block: "nearest"});
 }
 
 function renderQuestions(at) {
@@ -551,7 +632,7 @@ function renderLogAndSessions(at) {
         <td>${esc(e.reason)}</td>
       </tr>`;
     }).join("");
-    tbody.querySelectorAll("tr[data-mid]").forEach((tr) => { if (tr.dataset.mid) tr.onclick = () => selectMemory(tr.dataset.mid); });
+    tbody.querySelectorAll("tr[data-mid]").forEach((tr) => { if (tr.dataset.mid) tr.onclick = () => revealMemory(tr.dataset.mid); });
   }
 
   document.getElementById("sess-count").textContent = String(D.sessions.length);
@@ -633,7 +714,7 @@ function selectMemory(mid) {
     ${edgesHtml}
     <h3 style="font-size:11.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Version History (${versions.length})</h3>
     ${verHtml}`;
-  el.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => { e.preventDefault(); selectMemory(a.dataset.jump); });
+  el.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => { e.preventDefault(); revealMemory(a.dataset.jump); });
 }
 
 function runSearch() {
@@ -654,7 +735,7 @@ function runSearch() {
       <div class="val">${esc(r.value)}</div>
       <span class="pill s-${esc(r.status)}">${esc(r.status)}</span>
     </div>`).join("");
-  box.querySelectorAll("[data-pick]").forEach((el) => el.onclick = () => selectMemory(el.dataset.pick));
+  box.querySelectorAll("[data-pick]").forEach((el) => el.onclick = () => revealMemory(el.dataset.pick));
 }
 
 async function runTimeTravel() {
@@ -732,7 +813,6 @@ document.getElementById("slider").oninput = () => {
   renderQuestions(at);
   renderLogAndSessions(at);
 };
-document.getElementById("btn-fit").onclick = () => cy && cy.fit(null, 24);
 document.getElementById("btn-back").onclick = () => { focusSubject = null; renderGraph(currentAt()); };
 document.getElementById("chk-old").onchange = (e) => { showOld = e.target.checked; renderGraph(currentAt()); };
 document.getElementById("btn-play").onclick = () => {
@@ -796,7 +876,7 @@ document.getElementById("btn-apply-op").onclick = async () => {
   closeModal();
   toast(`${data.action.toUpperCase()} ${data.memory_id || ""}: ${data.reason}`);
   await refreshFromServer();
-  if (data.memory_id) selectMemory(data.memory_id);
+  if (data.memory_id) revealMemory(data.memory_id);
 };
 
 document.getElementById("btn-sync").onclick = async () => {
