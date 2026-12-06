@@ -114,6 +114,74 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
     assert len(called) == 1
 
 
+def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
+    path, repo = db
+    prompts = []
+
+    def runner(args, prompt):
+        prompts.append(prompt)
+        return json.dumps({"structured_output": {"operations": []}})
+
+    def stop(answer, sid="sess-note", **extra):
+        event = {"cwd": repo, "session_id": sid, "last_assistant_message": answer, **extra}
+        return hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=runner))
+
+    out = json.loads(stop("Use port 5432 to reach shop-db on staging."))
+    assert out == {"systemMessage": out["systemMessage"]}
+    assert "Disagrees: The answer says shop-db.port (staging) is 5432; memory says 5433" in out["systemMessage"]
+    assert "Which is correct?" in out["systemMessage"]
+    assert "answer_conflicts_with_memory" in prompts[-1] and "Do not record the assistant's values" in prompts[-1]
+
+    m = MemoryDB(path)
+    assert m.current("shop-db", "port", context="staging", project="client-shop")["value"] == "5433"
+    m.close()
+
+    reply = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "5432 is right, it moved"}), db=path)
+    assert reply.startswith("MemoryMesh showed the user this note under your last answer:")
+    assert "memory says 5433" in reply and "update_memory" in reply
+    again = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "thanks"}), db=path)
+    assert "showed the user" not in again
+    stop("Use port 5432 to reach shop-db on staging.", sid="sess-other")
+    other = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "ok"}), db=path)
+    assert "showed the user" not in other
+
+    assert stop("Use port 5433 to reach shop-db on staging.") == ""
+    assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""
+
+
+def test_stop_hook_notes_facts_from_the_question_that_the_answer_leaves_out(db):
+    path, repo = db
+    hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-miss", "prompt": "Write the psql command for the staging database"}), db=path)
+    event = {"cwd": repo, "session_id": "sess-miss", "last_assistant_message": "Run psql -p 5433 against the staging database."}
+    out = json.loads(hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=lambda a, p: "{}")))
+    assert out["systemMessage"] == (
+        "MemoryMesh:\n- Memory also has shop-db.database_name (staging) = shop_staging, which the answer leaves out."
+    )
+    assert hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=lambda a, p: "{}")) == ""
+
+
+def test_stop_hook_shows_what_was_saved_from_the_last_exchange(tmp_path):
+    db_path = str(tmp_path / "memory.db")
+    MemoryDB(db_path).close()
+    repo = tmp_path / "my-app"
+    (repo / ".git").mkdir(parents=True)
+
+    def runner(args, prompt):
+        ops = [{"action": "add", "subject": "my-app", "attribute": "port", "value": "8080", "project": "my-app"}] if "8080" in prompt.split("<input>")[-1] else []
+        return json.dumps({"structured_output": {"operations": ops}})
+
+    def stop(answer):
+        event = {"cwd": str(repo), "session_id": "sess-saved", "last_assistant_message": answer}
+        return hook.after_answer(json.dumps(event), db=db_path, background=False, curator=Curator(runner=runner))
+
+    assert stop("Got it, my-app now serves on port 8080.") == ""
+    out = json.loads(stop("Here is the nginx config for it, proxying to the app server."))
+    assert out["systemMessage"] == "MemoryMesh:\n- Saved from your last exchange: my-app.port = 8080."
+    reply = hook.prompt(json.dumps({"cwd": str(repo), "session_id": "sess-saved", "prompt": "the port is wrong"}), db=db_path)
+    assert "Saved from your last exchange: my-app.port = 8080" in reply and "something saved is wrong" in reply
+    assert stop("Anything else?") == ""
+
+
 def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
     db_path = str(tmp_path / "memory.db")
     repo = tmp_path / "my-app"

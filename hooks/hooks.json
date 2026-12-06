@@ -1,5 +1,5 @@
 {
-  "description": "Automatic session sync, per-prompt recall, after-answer memory extraction, and tool/file watchers.",
+  "description": "Automatic session sync, per-prompt recall, after-answer notes and memory extraction, and tool/file watchers.",
   "hooks": {
     "SessionStart": [
       {

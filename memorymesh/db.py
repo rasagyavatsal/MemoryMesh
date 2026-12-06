@@ -379,6 +379,18 @@ class MemoryDB:
             (key, value),
         )
 
+    def put_meta(self, key: str, value: str) -> None:
+        """Set a meta value and commit it on its own, for callers outside a transaction (like hooks)."""
+        with self._tx():
+            self.set_meta(key, value)
+
+    def pop_meta(self, key: str) -> str | None:
+        """Read a meta value and delete it in one step, so it is handed over exactly once."""
+        with self._tx():
+            value = self.get_meta(key)
+            self.conn.execute("DELETE FROM meta WHERE key = ?", (key,))
+            return value
+
     def _clock(self, at: str | None = None) -> str:
         return max(to_ts(at) or now_ts(), self.get_meta("clock") or "")
 
