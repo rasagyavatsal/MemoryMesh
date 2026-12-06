@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from . import conflicts, embeddings, paths, sync
+from . import conflicts, embeddings, notes, paths, sync
 from .curator import Curator, CuratorError, find_claude
 from .db import LIVE_STATUSES, MemoryDB, attr_slug
 
@@ -21,7 +21,7 @@ MAX_ITEMS = 8
 MAX_FACTS = 6
 BG_SYNC_COOLDOWN_SEC = 300
 BG_SYNC_LIMIT = 5
-PENDING_NOTE = "conflict_note:"
+PENDING_NOTE = "answer_note:"
 
 
 def _in_curator() -> bool:
@@ -247,10 +247,10 @@ def prompt(stdin: str = "", db: str | None = None) -> str:
         sid = str(event.get("session_id") or "").strip()
         note = memory.pop_meta(PENDING_NOTE + sid) if sid else None
         lines = [
-            "MemoryMesh: your last answer disagreed with memory, and the user was shown this note under it:",
+            "MemoryMesh showed the user this note under your last answer:",
             note,
-            "If the user's message says which value is correct, record that with update_memory (or resolve_dispute for an "
-            "open dispute). If it doesn't, leave memory as it is.",
+            "If the user's message responds to it (says which value is correct, or that something saved is wrong), update "
+            "memory to match with update_memory (or resolve_dispute for an open dispute). Otherwise leave memory as it is.",
             "",
         ] if note else []
         hits = memory.search(text, project=project, limit=MAX_FACTS)
@@ -371,19 +371,19 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
         memory.close()
 
 
-def _check_answer(event: dict[str, Any], payload: dict[str, Any] | None, db: str | None) -> list[dict[str, Any]]:
-    """Find where the answer disagrees with memory and keep the note for the next prompt, so Claude knows what the user was asked."""
+def _check_answer(event: dict[str, Any], payload: dict[str, Any] | None, db: str | None) -> dict[str, Any] | None:
+    """Build the note for this answer and keep it for the next prompt, so Claude knows what the user was shown."""
     answer = str(event.get("last_assistant_message") or "")
     if not answer.strip() and payload:
         answer = next((t["text"] for t in reversed(payload["turns"]) if t["role"] == "assistant"), "")
-    memory = _open_existing(db) if answer.strip() else None
+    memory = _open_existing(db)
     if memory is None:
-        return []
+        return None
     try:
-        found = conflicts.find_conflicts(memory, answer, paths.detect_project(event.get("cwd") or None))
-        if found and (sid := str(event.get("session_id") or "").strip()):
-            memory.put_meta(PENDING_NOTE + sid, conflicts.render(found))
-        return found
+        note = notes.build(memory, answer, paths.detect_project(event.get("cwd") or None))
+        if notes.render(note) and (sid := str(event.get("session_id") or "").strip()):
+            memory.put_meta(PENDING_NOTE + sid, notes.render(note))
+        return note
     finally:
         memory.close()
 
@@ -395,9 +395,10 @@ def after_answer(
     background: bool = True,
     curator: Curator | None = None,
 ) -> str:
-    """Stop hook: after every Claude reply, note where it disagrees with memory, then update memory in the background.
+    """Stop hook: after every Claude reply, show a MemoryMesh note under it if useful, then update memory in the background.
 
-    The answer itself is never changed: a disagreement is shown to the user as a note under it, asking which is correct.
+    The answer itself is never changed. The note says where it disagrees with memory (asking which is correct),
+    what a change in it affects, and which facts memory has that it left out.
     """
     if _in_curator():
         return ""
@@ -405,13 +406,14 @@ def after_answer(
     if not event or event.get("stop_hook_active"):
         return ""
     payload = _extract_turn_payload(event, db)
-    found: list[dict[str, Any]] = []
+    note = None
     with suppress(Exception):
-        found = _check_answer(event, payload, db)
+        note = _check_answer(event, payload, db)
     if payload is not None:
-        payload["conflicts"] = [conflicts.describe(n) for n in found]
+        payload["conflicts"] = [conflicts.describe(n) for n in (note or {}).get("conflicts", [])]
         _update_memory(payload, db, background=background, curator=curator)
-    return json.dumps({"systemMessage": conflicts.render(found)}) if found else ""
+    text = notes.render(note) if note else ""
+    return json.dumps({"systemMessage": text}) if text else ""
 
 
 def _update_memory(payload: dict[str, Any], db: str | None, *, background: bool, curator: Curator | None) -> None:

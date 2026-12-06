@@ -1,4 +1,4 @@
-"""Spot where Claude's answer disagrees with MemoryMesh, so the Stop hook can append a note for the user.
+"""Read Claude's answer against MemoryMesh: which remembered facts it talks about, and where it disagrees.
 
 The check is local and only looks for clear cases: a sentence that names a remembered subject and attribute
 and states a value of the same shape (a version, port, region, date) that memory does not hold, or a value
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from typing import Any
 
 from .db import LIVE_STATUSES, Memory, MemoryDB
@@ -55,7 +56,7 @@ def _best(rows: list[Memory]) -> Memory:
     return max(rows, key=lambda r: (r.status == "active", r.confidence, r.recorded_at))
 
 
-def _label(subject: str, attribute: str, context: str) -> str:
+def label(subject: str, attribute: str, context: str) -> str:
     return f"{subject}.{attribute}{' (' + context + ')' if context else ''}"
 
 
@@ -108,11 +109,40 @@ def _maybe(lower: str, text: str, sep: str) -> bool:
     return all(p in lower for p in text.split(sep) if p)
 
 
-def find_conflicts(memory: MemoryDB, answer: str, project: str = "") -> list[dict[str, Any]]:
-    """Return up to MAX_NOTES places where `answer` states a value memory disagrees with."""
-    if not answer or not answer.strip():
-        return []
-    lower = answer.lower()
+def names(text: str, subject: str) -> bool:
+    """Whether `text` names this subject (or context) slug, e.g. 'shop-db' as 'shop db' or 'shop_db'."""
+    return bool(_words(subject, "-").search(text))
+
+
+def mentions_attribute(text: str, attribute: str) -> bool:
+    return any(p.search(text) for p in _attribute(attribute))
+
+
+@dataclass
+class Scan:
+    """The remembered facts an answer talks about, found once and shared by every part of the note."""
+
+    answer: str
+    project: str
+    sentences: list[str] = field(default_factory=list)
+    names_other: list[bool] = field(default_factory=list)
+    slots: dict[tuple[str, str, str], list[Memory]] = field(default_factory=dict)
+
+    def about(self, key: tuple[str, str, str]) -> list[str]:
+        """Sentences that name this fact's subject and attribute; facts about the project itself need no name."""
+        proj, subj, attr = key
+        implicit = bool(proj) and subj == proj
+        return [
+            s for s, other in zip(self.sentences, self.names_other, strict=True)
+            if (names(s, subj) or (implicit and not other)) and mentions_attribute(s, attr)
+        ]
+
+
+def scan(memory: MemoryDB, answer: str, project: str = "") -> Scan:
+    out = Scan(answer or "", project)
+    if not out.answer.strip():
+        return out
+    lower = out.answer.lower()
     slots: dict[tuple[str, str, str], list[Memory]] = defaultdict(list)
     subjects: set[str] = set()
     for r in memory._rows_at(None):
@@ -124,23 +154,26 @@ def find_conflicts(memory: MemoryDB, answer: str, project: str = "") -> list[dic
         if r.project in (project, "") and r.status in (*LIVE_STATUSES, "historical"):
             if any(t in lower for t in [t for t in r.attribute.split("_") if t not in _GENERIC] or r.attribute.split("_")):
                 slots[(r.project, r.subject, r.attribute)].append(r)
-    if not slots:
-        return []
-    sentences = [s for s in _SENTENCE.split(answer) if s.strip()]
+    out.slots = {k: v for k, v in slots.items() if any(r.status in LIVE_STATUSES for r in v)}
+    out.sentences = [s for s in _SENTENCE.split(out.answer) if s.strip()]
     # A sentence that names no remembered subject may still be about the project itself ("it serves on port 9000").
     others = [_words(subj, "-") for subj in subjects if subj != project]
-    names_one = [any(p.search(s) for p in others) for s in sentences]
+    out.names_other = [any(p.search(s) for p in others) for s in out.sentences]
+    return out
+
+
+def find_conflicts(memory: MemoryDB, answer: str, project: str = "", seen: Scan | None = None) -> list[dict[str, Any]]:
+    """Return up to MAX_NOTES places where `answer` states a value memory disagrees with."""
+    sc = seen or scan(memory, answer, project)
     notes: list[dict[str, Any]] = []
-    for (proj, subj, attr), rows in slots.items():
+    for (proj, subj, attr), rows in sc.slots.items():
         live = [r for r in rows if r.status in LIVE_STATUSES]
-        if not live:
-            continue
         held = {_norm(r.value) for r in live}
         old = [r for r in rows if r.status == "historical" and _norm(r.value) not in held and len(r.value.strip()) >= 2]
-        for s, named in zip(sentences, names_one, strict=True):
-            if hit := _check(s, subj, attr, bool(proj) and subj == proj and not named, live, old):
-                answered_both = all(re.search(re.escape(v), answer, re.I) for v in hit["memory"])
-                if hit["kind"] == "disputed" and (answered_both or _HEDGED.search(answer)):
+        for s, other in zip(sc.sentences, sc.names_other, strict=True):
+            if hit := _check(s, subj, attr, bool(proj) and subj == proj and not other, live, old):
+                answered_both = all(re.search(re.escape(v), sc.answer, re.I) for v in hit["memory"])
+                if hit["kind"] == "disputed" and (answered_both or _HEDGED.search(sc.answer)):
                     break  # the answer already tells the user memory is unsure
                 notes.append({"project": proj, "subject": subj, "attribute": attr, **hit})
                 break
@@ -150,7 +183,7 @@ def find_conflicts(memory: MemoryDB, answer: str, project: str = "") -> list[dic
 
 
 def describe(note: dict[str, Any]) -> str:
-    what = _label(note["subject"], note["attribute"], note.get("context") or "")
+    what = label(note["subject"], note["attribute"], note.get("context") or "")
     mem = " or ".join(note["memory"])
     if note["kind"] == "disputed":
         return f"The answer says {what} is {note['said']}, but memory has an open dispute between {mem}."
@@ -158,11 +191,3 @@ def describe(note: dict[str, Any]) -> str:
         until = f" until {note['until']}" if note.get("until") else ""
         return f"The answer says {what} is {note['said']}, but memory has that as the old value{until}; it is now {mem}{note.get('since', '')}."
     return f"The answer says {what} is {note['said']}; memory says {mem}{note.get('since', '')}."
-
-
-def render(notes: list[dict[str, Any]]) -> str:
-    """The note shown to the user under Claude's answer."""
-    lines = ["MemoryMesh: this answer disagrees with memory."]
-    lines += [f"- {describe(n)}" for n in notes]
-    lines.append("Which is correct? Reply and Claude will update memory to match; nothing changes until you say.")
-    return "\n".join(lines)

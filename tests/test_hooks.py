@@ -128,7 +128,7 @@ def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
 
     out = json.loads(stop("Use port 5432 to reach shop-db on staging."))
     assert out == {"systemMessage": out["systemMessage"]}
-    assert "The answer says shop-db.port (staging) is 5432; memory says 5433" in out["systemMessage"]
+    assert "Disagrees: The answer says shop-db.port (staging) is 5432; memory says 5433" in out["systemMessage"]
     assert "Which is correct?" in out["systemMessage"]
     assert "answer_conflicts_with_memory" in prompts[-1] and "Do not record the assistant's values" in prompts[-1]
 
@@ -137,13 +137,13 @@ def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
     m.close()
 
     reply = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "5432 is right, it moved"}), db=path)
-    assert reply.startswith("MemoryMesh: your last answer disagreed with memory")
+    assert reply.startswith("MemoryMesh showed the user this note under your last answer:")
     assert "memory says 5433" in reply and "update_memory" in reply
     again = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "thanks"}), db=path)
-    assert "disagreed" not in again
+    assert "showed the user" not in again
     stop("Use port 5432 to reach shop-db on staging.", sid="sess-other")
     other = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "ok"}), db=path)
-    assert "disagreed" not in other
+    assert "showed the user" not in other
 
     assert stop("Use port 5433 to reach shop-db on staging.") == ""
     assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""

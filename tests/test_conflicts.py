@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from memorymesh.conflicts import find_conflicts, render
+from memorymesh.conflicts import describe, find_conflicts
 from memorymesh.db import MemoryDB
 
 
@@ -24,6 +24,10 @@ def memory():
     m.close()
 
 
+def render(notes):
+    return "\n".join(describe(n) for n in notes)
+
+
 def kinds(notes):
     return {(n["subject"], n["attribute"], n["kind"], n["said"]) for n in notes}
 
@@ -40,7 +44,6 @@ def test_flags_an_old_value_with_when_it_stopped(memory):
     assert kinds(notes) == {("laptop", "python_version", "old_value", "3.10")}
     text = render(notes)
     assert "old value until 2026-07-01" in text and "it is now 3.12 since 2026-07-01" in text
-    assert "Which is correct?" in text
 
 
 def test_agreeing_answers_and_unrelated_numbers_are_left_alone(memory):
