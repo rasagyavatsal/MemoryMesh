@@ -123,7 +123,7 @@ def test_tools_resource_prompt_and_instructions(desktop):
     text = json.dumps(prompt.model_dump(), default=str)
     assert "update_memory" in text and "Fira Code" in text
     assert "proactive" in (init.instructions or "").lower() and "Claude Desktop" in (init.instructions or "")
-    assert not stored.isError, stored
+    assert not stored.is_error, stored
     assert "e2e-desk.font = Fira Code" in briefing, briefing
     assert empty, "the briefing resource returned nothing"
 
