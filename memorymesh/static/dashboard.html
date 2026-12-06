@@ -66,9 +66,14 @@ textarea{resize:vertical;min-height:76px}
 .ov{position:relative;padding:12px 16px;column-width:190px;column-gap:32px}
 #graph.canvas{overflow:hidden;cursor:grab;touch-action:none;background-image:radial-gradient(var(--border) 1px,transparent 1px);background-size:22px 22px}
 #graph.canvas.dragging{cursor:grabbing}#graph.canvas.dragging .scard{cursor:grabbing}
-#graph.canvas .ov{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:var(--gutter);padding:24px;transform-origin:0 0;column-width:auto}
-.ocol{width:200px;flex:none}
-.lane{break-inside:avoid;margin-bottom:16px}#graph.canvas .lane{margin-bottom:28px}#graph.canvas .scard{margin-bottom:12px}
+#graph.canvas .ov{position:absolute;left:0;top:0;width:1px;height:1px;padding:0;transform-origin:0 0;column-width:auto}
+#graph.canvas .scard{position:absolute;left:0;top:0;width:200px;margin:0;touch-action:none}
+#graph.canvas .scard.lift{z-index:3;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.lhead{position:absolute;left:0;top:0;width:200px;display:flex;justify-content:space-between;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;transition:opacity .2s;pointer-events:none}
+.lhead span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov.focus .lhead{opacity:0}
+.scard .pj{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane{break-inside:avoid;margin-bottom:16px}
 .zoombar{position:absolute;right:12px;bottom:12px;z-index:5;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
 .zoombar button{border:none;background:none;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12.5px;color:var(--text)}
 .zoombar button:hover{background:var(--panel2)}.zoombar .pct{min-width:48px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -373,21 +378,40 @@ const svgEl = (tag, attrs) => {
 };
 let redrawLinks = () => {};
 
-// The overview is a canvas: lanes sit in columns with wide gutters for the arrows, and the whole picture can be
-// dragged and zoomed. The view survives re-renders and is fitted again only when the layout itself changes.
-const GUTTER = 96, COL_W = 200, ZOOM_MIN = 0.25, ZOOM_MAX = 2;
-let view = {k: 1, x: 0, y: 0, key: ""}, drag = null, dragged = false;
+// The overview is a canvas of subject cards placed by coordinates. Cards start in project lanes, can each be dragged
+// anywhere (their places are remembered), and the whole canvas can be panned and zoomed. Clicking a subject moves its
+// linked subjects beside it, incoming links on the left and outgoing on the right, and pushes other cards out of the
+// way, so its arrows run through open space.
+const CARD_W = 200, GUTTER = 96, EGO_GAP = 150, ZOOM_MIN = 0.25, ZOOM_MAX = 2, LAYOUT_KEY = "memorymesh.layout";
+let view = {k: 1, x: 0, y: 0, key: ""}, drag = null, dragged = false, anim = 0;
+// home: lane positions; cur: where each card is drawn now; h: card heights; heads: lane titles.
+const layout = {home: new Map(), cur: new Map(), h: new Map(), heads: [], els: new Map()};
+let manual = new Map();
+try { manual = new Map(Object.entries(JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}"))); } catch { /* storage unavailable */ }
+const saveManual = () => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(Object.fromEntries(manual))); } catch { /* ignore */ } };
 const canvasOv = () => document.querySelector("#graph.canvas .ov");
+const placeCard = (sk, p) => { const el = layout.els.get(sk); if (el) el.style.transform = `translate(${p.x}px,${p.y}px)`; };
+const cardBox = (sk, p = layout.cur.get(sk)) => p && {l: p.x, r: p.x + CARD_W, t: p.y, b: p.y + (layout.h.get(sk) || 60)};
+
+function bounds(pos = layout.cur) {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (const sk of layout.els.keys()) {
+    const c = cardBox(sk, pos.get(sk));
+    if (!c) continue;
+    l = Math.min(l, c.l); t = Math.min(t, c.t); r = Math.max(r, c.r); b = Math.max(b, c.b);
+  }
+  return l === Infinity ? {l: 0, t: 0, r: 1, b: 1} : {l, t, r, b};
+}
 function applyView() {
   const graph = document.getElementById("graph"), ov = canvasOv();
   if (!ov) return;
-  const w = ov.offsetWidth * view.k, h = ov.offsetHeight * view.k, W = graph.clientWidth, H = graph.clientHeight;
+  const B = bounds(), W = graph.clientWidth, H = graph.clientHeight, k = view.k;
   // Keep some of the picture on screen however far it is dragged.
-  view.x = Math.min(W - 80, Math.max(80 - w, view.x));
-  view.y = Math.min(H - 80, Math.max(80 - h, view.y));
-  ov.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  view.x = Math.min(W - 80 - B.l * k, Math.max(80 - B.r * k, view.x));
+  view.y = Math.min(H - 80 - B.t * k, Math.max(80 - B.b * k, view.y));
+  ov.style.transform = `translate(${view.x}px,${view.y}px) scale(${k})`;
   const pct = graph.querySelector(".zoombar .pct");
-  if (pct) pct.textContent = Math.round(view.k * 100) + "%";
+  if (pct) pct.textContent = Math.round(k * 100) + "%";
 }
 function zoomAt(k, cx, cy) {
   k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
@@ -396,16 +420,99 @@ function zoomAt(k, cx, cy) {
   view.k = k;
   applyView();
 }
-// Fits the whole picture on screen, but not smaller than minK, so a first look stays readable on a big graph.
+// The view that shows box B, no larger than 100% and no smaller than minK; centred when it fits, else from the top left.
+function viewFor(B, minK = ZOOM_MIN) {
+  const graph = document.getElementById("graph"), W = graph.clientWidth, H = graph.clientHeight, pad = 32;
+  const k = Math.max(minK, Math.min(1, (W - 2 * pad) / (B.r - B.l), (H - 2 * pad) / (B.b - B.t)));
+  const w = (B.r - B.l) * k, h = (B.b - B.t) * k;
+  return {k, x: (w < W - 2 * pad ? (W - w) / 2 : pad) - B.l * k, y: (h < H - 2 * pad ? (H - h) / 2 : pad) - B.t * k};
+}
 function fitView(minK = ZOOM_MIN) {
-  const graph = document.getElementById("graph"), ov = canvasOv();
-  if (!ov) return;
-  const W = graph.clientWidth, H = graph.clientHeight;
-  view.k = Math.max(minK, Math.min(1, W / ov.offsetWidth, H / ov.offsetHeight));
-  view.x = Math.max(0, (W - ov.offsetWidth * view.k) / 2);
-  view.y = 0;
+  Object.assign(view, viewFor(bounds(), minK));
   applyView();
 }
+
+// Moves cards (and optionally the view) to their targets over a short ease, redrawing the arrows on every frame.
+function animateTo(targets, viewTo = null) {
+  cancelAnimationFrame(anim);
+  const from = new Map(layout.cur), v0 = {k: view.k, x: view.x, y: view.y}, t0 = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / 320), e = 1 - Math.pow(1 - t, 3);
+    for (const [sk, p] of targets) {
+      const a = from.get(sk) || p, q = {x: a.x + (p.x - a.x) * e, y: a.y + (p.y - a.y) * e};
+      layout.cur.set(sk, q);
+      placeCard(sk, q);
+    }
+    if (viewTo) for (const f of ["k", "x", "y"]) view[f] = v0[f] + (viewTo[f] - v0[f]) * e;
+    applyView();
+    redrawLinks();
+    if (t < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+
+// Places the picked subject's neighbours in a column on each side of it, then pushes every other card out of that
+// cluster and apart from each other. The picked card itself stays where it is.
+function egoTargets(picked, rel, base) {
+  const target = new Map(base);
+  const P = base.get(picked), hP = layout.h.get(picked) || 60;
+  if (!P) return target;
+  const side = new Map();
+  for (const l of rel) {
+    const other = l.a === picked ? l.b : l.a;
+    if (l.a === picked || !side.has(other)) side.set(other, l.a === picked ? 1 : -1);
+  }
+  const fixed = new Set([picked]);
+  for (const dir of [-1, 1]) {
+    const col = [...side].filter(([, d]) => d === dir).map(([sk]) => sk).sort((a, b) => base.get(a).y - base.get(b).y);
+    const total = col.reduce((n, sk) => n + (layout.h.get(sk) || 60), 0) + 18 * Math.max(0, col.length - 1);
+    let y = P.y + hP / 2 - total / 2;
+    const x = P.x + dir * (CARD_W + EGO_GAP);
+    for (const sk of col) {
+      target.set(sk, {x, y});
+      fixed.add(sk);
+      y += (layout.h.get(sk) || 60) + 18;
+    }
+  }
+  if (fixed.size === 1) return target;
+  let R = null;
+  for (const sk of fixed) {
+    const c = cardBox(sk, target.get(sk));
+    R = R ? {l: Math.min(R.l, c.l), r: Math.max(R.r, c.r), t: Math.min(R.t, c.t), b: Math.max(R.b, c.b)} : c;
+  }
+  R = {l: R.l - 40, r: R.r + 40, t: R.t - 30, b: R.b + 30};
+  const others = [...target.keys()].filter((sk) => !fixed.has(sk) && layout.els.has(sk));
+  const pushOut = (sk) => {
+    const p = target.get(sk), c = cardBox(sk, p);
+    if (c.r <= R.l || c.l >= R.r || c.b <= R.t || c.t >= R.b) return false;
+    const moves = [[R.l - c.r, 0], [R.r - c.l, 0], [0, R.t - c.b], [0, R.b - c.t]];
+    const [dx, dy] = moves.sort((m, n) => Math.abs(m[0] + m[1]) - Math.abs(n[0] + n[1]))[0];
+    target.set(sk, {x: p.x + dx, y: p.y + dy});
+    return true;
+  };
+  others.forEach(pushOut);
+  const all = [...fixed, ...others], m = 14;
+  for (let iter = 0; iter < 60; iter++) {
+    let moved = false;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], b = all[j];
+      if (fixed.has(a) && fixed.has(b)) continue;
+      const A = cardBox(a, target.get(a)), B = cardBox(b, target.get(b));
+      const ox = Math.min(A.r, B.r) - Math.max(A.l, B.l) + m, oy = Math.min(A.b, B.b) - Math.max(A.t, B.t) + m;
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      const horiz = ox < oy, sgn = horiz ? Math.sign((B.l + B.r) - (A.l + A.r)) || 1 : Math.sign((B.t + B.b) - (A.t + A.b)) || 1;
+      const amt = horiz ? ox : oy, shareA = fixed.has(a) ? 0 : fixed.has(b) ? 1 : 0.5;
+      const pa = target.get(a), pb = target.get(b);
+      if (horiz) { target.set(a, {x: pa.x - sgn * amt * shareA, y: pa.y}); target.set(b, {x: pb.x + sgn * amt * (1 - shareA), y: pb.y}); }
+      else { target.set(a, {x: pa.x, y: pa.y - sgn * amt * shareA}); target.set(b, {x: pb.x, y: pb.y + sgn * amt * (1 - shareA)}); }
+    }
+    for (const sk of others) if (pushOut(sk)) moved = true;
+    if (!moved) break;
+  }
+  return target;
+}
+
 {
   const graph = document.getElementById("graph");
   const local = (e) => { const r = graph.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -416,21 +523,36 @@ function fitView(minK = ZOOM_MIN) {
     if (e.ctrlKey || e.metaKey) zoomAt(view.k * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01), ...local(e));
     else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); }
   }, {passive: false});
+  // Dragging a card moves that card; dragging anywhere else moves the whole canvas.
   graph.addEventListener("pointerdown", (e) => {
     if (!graph.classList.contains("canvas") || e.button !== 0 || e.target.closest("button")) return;
-    drag = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false};
+    const card = e.target.closest(".scard")?.dataset.sk;
+    drag = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, card, start: card && {...layout.cur.get(card)}, moved: false};
   });
   window.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) { cancelAnimationFrame(anim); if (drag.card) layout.els.get(drag.card)?.classList.add("lift"); }
     drag.moved = true;
     graph.classList.add("dragging");
-    view.x = drag.vx + dx; view.y = drag.vy + dy;
-    applyView();
+    if (drag.card) {
+      const p = {x: drag.start.x + dx / view.k, y: drag.start.y + dy / view.k};
+      layout.cur.set(drag.card, p);
+      manual.set(drag.card, p);
+      placeCard(drag.card, p);
+      redrawLinks();
+    } else {
+      view.x = drag.vx + dx; view.y = drag.vy + dy;
+      applyView();
+    }
   });
   window.addEventListener("pointerup", () => {
-    if (drag?.moved) { dragged = true; setTimeout(() => { dragged = false; }, 0); }
+    if (drag?.moved) {
+      dragged = true;
+      setTimeout(() => { dragged = false; }, 0);
+      if (drag.card) { layout.els.get(drag.card)?.classList.remove("lift"); saveManual(); }
+    }
     drag = null;
     graph.classList.remove("dragging");
   });
@@ -487,7 +609,7 @@ function renderOverview(st) {
   graph.className = "";
   if (pickedSubject && !st.bySubject.has(pickedSubject)) pickedSubject = null;
   document.getElementById("graph-hint").textContent = st.bySubject.size
-    ? `${st.bySubject.size} subjects · select one to see its links · drag to move, pinch or ⌘-scroll to zoom` : "";
+    ? `${st.bySubject.size} subjects · click one to gather its links · drag cards or the background · pinch or ⌘-scroll to zoom` : "";
   if (!st.bySubject.size) { graph.innerHTML = '<div class="empty">No facts at this point in time.</div>'; redrawLinks = () => {}; return; }
 
   const links = new Map();
@@ -525,6 +647,7 @@ function renderOverview(st) {
     return `<div class="${cls}" data-sk="${esc(sk)}">
       ${nb ? nb.map((x) => `<div class="ek" style="color:${ECOLORS[x.kind] || "#888780"}">${esc(x.words.join(" · "))}</div>`).join("") : ""}
       <div class="n" title="${esc(rs[0].subject)}">${esc(rs[0].subject)}</div>
+      ${(nb || sk === pickedSubject) && rs[0].project ? `<div class="pj">${esc(rs[0].project)}</div>` : ""}
       <div class="m"><span>${n} fact${n === 1 ? "" : "s"}</span>${flags}${degree[sk] ? `<span class="lk">${degree[sk]} link${degree[sk] === 1 ? "" : "s"}</span>` : ""}</div>
       <div class="sbar"><i style="width:${Math.max(4, Math.round(Math.sqrt(n / biggest) * 100))}%;background:${COLORS[worstStatus(rs)]}"></i></div>
       ${sk === pickedSubject ? `<button class="btn small primary open">Open facts →</button>${rel.length ? "" : '<div class="muted" style="margin-top:4px">No links to other subjects.</div>'}` : ""}
@@ -540,32 +663,80 @@ function renderOverview(st) {
     if (!relOf.has(other)) relOf.set(other, []);
     relOf.get(other).push({kind: topKind(l), words});
   }
-  const cards = (sks) => sks.sort((a, b) => size(b) - size(a)).map(card).join("");
-  const lane = ([p, sks]) => `<section class="lane"><h3><span>${p ? esc(p) : "Global"}</span><span>${sks.length}</span></h3>${cards(sks)}</section>`;
-
-  // Lanes go into as many columns as make the picture roughly the shape of the panel, each into the shortest column,
-  // using an estimate of their height so picking a subject never moves a lane to another column.
+  // Lanes go into as many columns as make the picture roughly the shape of the panel, each into the shortest column.
   const laneH = (sks) => 44 + sks.length * 74;
   const totalH = order.reduce((h, [, sks]) => h + laneH(sks), 0);
   const aspect = (graph.clientWidth || 1000) / (graph.clientHeight || 700);
-  const ncol = Math.max(1, Math.min(order.length, Math.round(Math.sqrt(totalH * aspect / (COL_W + GUTTER)))));
-  const cols = Array.from({length: ncol}, () => ({h: 0, lanes: []}));
-  for (const l of order) {
-    const c = cols.reduce((a, b) => (b.h < a.h ? b : a));
-    c.lanes.push(l);
-    c.h += laneH(l[1]);
-  }
-  graph.className = "canvas";
-  graph.style.setProperty("--gutter", GUTTER + "px");
-  graph.innerHTML = `<div class="ov${pickedSubject ? " focus" : ""}">${cols.map((c) => `<div class="ocol">${c.lanes.map(lane).join("")}</div>`).join("")}</div>
-    <div class="zoombar"><button data-z="out" title="Zoom out (−)">−</button><button class="pct" data-z="one" title="Actual size"></button>
-      <button data-z="in" title="Zoom in (+)">+</button><button data-z="fit" title="Fit to screen (0)">Fit</button></div>`;
-
-  const ov = graph.querySelector(".ov");
+  const ncol = Math.max(1, Math.min(order.length, Math.round(Math.sqrt(totalH * aspect / (CARD_W + GUTTER)))));
   const key = `${projFilter}|${ncol}|${order.map(([p, sks]) => p + sks.length).join(",")}`;
-  if (key !== view.key) { view.key = key; fitView(0.75); } else applyView();
+
+  graph.className = "canvas";
+  graph.innerHTML = `<div class="ov${pickedSubject ? " focus" : ""}">
+      ${order.map(([p, sks]) => `<div class="lhead" data-lane="${esc(p)}"><span>${p ? esc(p) : "Global"}</span><span>${sks.length}</span></div>`).join("")}
+      ${order.flatMap(([, sks]) => sks.sort((a, b) => size(b) - size(a))).map(card).join("")}</div>
+    <div class="zoombar"><button data-z="out" title="Zoom out (−)">−</button><button class="pct" data-z="one" title="Actual size"></button>
+      <button data-z="in" title="Zoom in (+)">+</button><button data-z="fit" title="Fit to screen (0)">Fit</button>
+      <button data-z="tidy" title="Put every card back in its project lane">Tidy</button></div>`;
+  const ov = graph.querySelector(".ov");
+  layout.els = new Map([...ov.querySelectorAll(".scard")].map((el) => [el.dataset.sk, el]));
+  for (const [sk, el] of layout.els) layout.h.set(sk, el.offsetHeight);
+
+  // Lane positions are worked out once per set of lanes, from the cards' heights without a subject picked.
+  const fresh = key !== view.key;
+  if (fresh) {
+    const cols = Array.from({length: ncol}, () => ({h: 0, lanes: []}));
+    for (const l of order) {
+      const c = cols.reduce((a, b) => (b.h < a.h ? b : a));
+      c.lanes.push(l);
+      c.h += laneH(l[1]);
+    }
+    layout.home = new Map();
+    layout.heads = [];
+    cols.forEach((c, ci) => {
+      const x = ci * (CARD_W + GUTTER);
+      let y = 0;
+      for (const [p, sks] of c.lanes) {
+        layout.heads.push({p, x, y});
+        y += 24;
+        for (const sk of sks) {
+          layout.home.set(sk, {x, y});
+          y += (pickedSubject && (sk === pickedSubject || relOf.has(sk)) ? 64 : layout.h.get(sk)) + 12;
+        }
+        y += 28;
+      }
+    });
+  }
+  for (const {p, x, y} of layout.heads) {
+    const el = ov.querySelector(`.lhead[data-lane="${CSS.escape(p)}"]`);
+    if (el) el.style.transform = `translate(${x}px,${y}px)`;
+  }
+  const base = new Map([...layout.els.keys()].map((sk) => [sk, manual.get(sk) || layout.home.get(sk) || {x: 0, y: 0}]));
+  const targets = pickedSubject ? egoTargets(pickedSubject, rel, base) : base;
+
   redrawLinks = () => overviewLinks(ov, rel, pickedSubject);
-  redrawLinks();
+  for (const sk of layout.els.keys()) {
+    if (fresh || !layout.cur.has(sk)) layout.cur.set(sk, targets.get(sk));
+    placeCard(sk, layout.cur.get(sk));
+  }
+  if (fresh) { view.key = key; fitView(0.75); redrawLinks(); }
+  else {
+    applyView();
+    // Bring the picked subject and its neighbours into view if the new arrangement leaves them off screen.
+    let viewTo = null;
+    if (pickedSubject && rel.length) {
+      const cluster = new Map([pickedSubject, ...relOf.keys()].map((sk) => [sk, targets.get(sk)]));
+      let B = null;
+      for (const [sk, p] of cluster) {
+        const c = cardBox(sk, p);
+        B = B ? {l: Math.min(B.l, c.l), r: Math.max(B.r, c.r), t: Math.min(B.t, c.t), b: Math.max(B.b, c.b)} : c;
+      }
+      const W = graph.clientWidth, H = graph.clientHeight, k = view.k;
+      const visible = view.x + B.l * k >= 0 && view.x + B.r * k <= W && view.y + B.t * k >= 0 && view.y + B.b * k <= H;
+      if (!visible) viewTo = viewFor(B, Math.min(view.k, 0.4));
+    }
+    animateTo(targets, viewTo);
+  }
+
   const mid = () => [graph.clientWidth / 2, graph.clientHeight / 2];
   graph.querySelector(".zoombar").onclick = (e) => {
     const z = e.target.closest("[data-z]")?.dataset.z;
@@ -573,6 +744,7 @@ function renderOverview(st) {
     else if (z === "out") zoomAt(view.k / 1.25, ...mid());
     else if (z === "one") zoomAt(1, ...mid());
     else if (z === "fit") fitView();
+    else if (z === "tidy") { manual.clear(); saveManual(); renderGraph(currentAt()); }
   };
   graph.onclick = (e) => {
     if (dragged || !graph.classList.contains("canvas") || e.target.closest(".zoombar")) return;
@@ -603,17 +775,13 @@ function arrowDefs(svg) {
 function overviewLinks(ov, rel, picked) {
   ov.querySelector("svg.elines")?.remove();
   if (!rel.length) return;
-  const svg = svgEl("svg", {class: "elines", width: ov.offsetWidth, height: ov.offsetHeight});
+  // The svg is 1px with overflow visible, so arrows can reach cards anywhere on the canvas, even at negative positions.
+  const svg = svgEl("svg", {class: "elines", width: 1, height: 1});
   arrowDefs(svg);
   ov.prepend(svg);
-  const base = ov.getBoundingClientRect();
   const box = (sk) => {
-    const el = ov.querySelector(`.scard[data-sk="${CSS.escape(sk)}"]`);
-    if (!el) return null;
-    // Rects are measured on screen, so divide out the zoom to get the canvas's own coordinates.
-    const r = el.getBoundingClientRect(), k = view.k;
-    return {l: (r.left - base.left) / k, r: (r.right - base.left) / k, t: (r.top - base.top) / k, b: (r.bottom - base.top) / k,
-      cy: ((r.top + r.bottom) / 2 - base.top) / k};
+    const c = layout.els.has(sk) && cardBox(sk);
+    return c ? {...c, cy: (c.t + c.b) / 2} : null;
   };
   const P = box(picked);
   if (!P) return;
