@@ -73,5 +73,13 @@ def shared(request, scratch):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
-    if rep.when == "call" and rep.failed:
-        (ARTIFACTS / "failures.txt").open("a").write(f"{item.nodeid}\n{rep.longreprtext[-4000:]}\n\n")
+    if rep.failed and rep.when in ("setup", "call"):
+        with (ARTIFACTS / "failures.txt").open("a") as f:
+            f.write(f"{item.nodeid}\n{rep.longreprtext[-4000:]}\n\n")
+        if item.get_closest_marker("desktop_app"):
+            import desktop_driver as ui  # only importable in the desktop container
+            ui.screenshot(item.name)
+            try:
+                ui.dump(ui.find_app(timeout=5), item.name)
+            except Exception as e:  # the app may be gone; the screenshot still shows why
+                (ARTIFACTS / "screens" / f"{item.name}.a11y.txt").write_text(f"no accessibility dump: {e}")
