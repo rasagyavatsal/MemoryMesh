@@ -79,7 +79,7 @@ textarea{resize:vertical;min-height:76px}
 .lane h3{display:flex;justify-content:space-between;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 6px;font-weight:600}
 .lane h3 span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scard{position:relative;z-index:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:opacity .15s,border-color .15s}
-.scard:hover{border-color:var(--accent)}.scard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.scard:hover{border-color:var(--accent)}.scard.sel{z-index:2;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .ov.focus .scard:not(.nb):not(.sel){opacity:.35}.scard.dim{opacity:.35}.scard.hit{box-shadow:0 0 0 2px var(--accent)}
 .scard .n{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scard .m{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:11px;color:var(--muted);margin-top:1px}.scard .m .lk{margin-left:auto}
@@ -472,7 +472,7 @@ function egoTargets(picked, rel, base) {
       y += (layout.h.get(sk) || 60) + 18;
     }
   }
-  if (fixed.size === 1) return target;
+  // Even with no links the picked card grows (project, Open facts), so cards around it are still pushed clear.
   let R = null;
   for (const sk of fixed) {
     const c = cardBox(sk, target.get(sk));
@@ -706,7 +706,7 @@ function renderOverview(st) {
     applyView();
     // Bring the picked subject and its neighbours into view if the new arrangement leaves them off screen.
     let viewTo = null;
-    if (pickedSubject && rel.length) {
+    if (pickedSubject) {
       const cluster = new Map([pickedSubject, ...relOf.keys()].map((sk) => [sk, targets.get(sk)]));
       let B = null;
       for (const [sk, p] of cluster) {
