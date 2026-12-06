@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.21.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.21.0...v0.21.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **db:** scrub edges.reason on purge and support MemoryDB context manager ([2168798](https://github.com/rasagyavatsal/MemoryMesh/commit/2168798abb7cc58840d123755dc7092c6761646a))
+
+
+### Reverts
+
+* restore comments in package source ([750cf77](https://github.com/rasagyavatsal/MemoryMesh/commit/750cf773b963aab83e65bea2696aa8dcea0e909a))
+* restore comments in project and workflow config ([d2ef7a1](https://github.com/rasagyavatsal/MemoryMesh/commit/d2ef7a1cd69154b27c36836b105b82699058a9d7))
+* restore comments in tests ([5112b72](https://github.com/rasagyavatsal/MemoryMesh/commit/5112b722284a63cadca64cab859f5b9d2be0b33d))
+
+
+### Documentation
+
+* remove stale eval reports and trim redundant agent prose ([1b7c417](https://github.com/rasagyavatsal/MemoryMesh/commit/1b7c41703118cbaaf52e023f75ae208a49b194ac))
+
 ## [0.21.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.2...v0.21.0) (2026-12-06)
 
 
