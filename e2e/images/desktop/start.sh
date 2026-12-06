@@ -2,7 +2,7 @@
 # Starts a virtual desktop session for Claude Desktop inside the container.
 #   setup  - virtual screen + VNC so a person can sign in and allow MemoryMesh's tools
 #   test   - run the Desktop app tests against the saved profile, with empty MemoryMesh memory
-#   shell  - the same session, then a shell (for debugging)
+#   shell  - the same session, then a shell or the given command (for debugging)
 set -euo pipefail
 MODE=${1:-test}
 shift || true
@@ -63,7 +63,7 @@ case "$MODE" in
     ;;
   shell)
     install_memorymesh
-    exec bash
+    exec "${@:-bash}"
     ;;
   *) echo "unknown mode $MODE" >&2; exit 2 ;;
 esac

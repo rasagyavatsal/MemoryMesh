@@ -28,15 +28,15 @@ RUN uv venv --system-site-packages --python /usr/bin/python3 /opt/e2e-venv \
 
 RUN userdel -r ubuntu 2>/dev/null || true \
  && useradd -m -u 1000 -s /bin/bash tester
-COPY start.sh /usr/local/bin/mm-desktop-start
-RUN chmod 755 /usr/local/bin/mm-desktop-start
-
 # Changing REFRESH (run.sh passes today's date) picks up the current Claude Desktop release.
 ARG REFRESH=unset
 RUN echo "refresh $REFRESH" && apt-get update \
  && apt-get install -y --no-install-recommends claude-desktop \
  && rm -rf /var/lib/apt/lists/* \
  && dpkg-query -W claude-desktop
+
+COPY start.sh /usr/local/bin/mm-desktop-start
+RUN chmod 755 /usr/local/bin/mm-desktop-start
 
 USER tester
 WORKDIR /home/tester

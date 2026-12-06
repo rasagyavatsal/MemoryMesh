@@ -1,0 +1,22 @@
+"""Debugging aid: start Claude Desktop, then save a screenshot and the accessibility tree to /artifacts."""
+
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/src/e2e/suite")
+import desktop_driver as ui  # noqa: E402
+
+wait = float(sys.argv[1]) if len(sys.argv) > 1 else 40
+proc = subprocess.Popen(["claude-desktop", "--force-renderer-accessibility"],
+                        stdout=open("/artifacts/probe-app.log", "w"), stderr=subprocess.STDOUT)
+time.sleep(wait)
+ui.screenshot("probe")
+try:
+    app = ui.find_app(timeout=20)
+    print("app:", app.name, "children:", app.childCount)
+    print("dump:", ui.dump(app, "probe"))
+except Exception as e:
+    print("no app on the accessibility bus:", e)
+print("exit code so far:", proc.poll())
+proc.terminate()
