@@ -35,6 +35,8 @@ memorymesh install
 
 `memorymesh install` auto-detects Claude Code and Claude Desktop on your machine, previews every change, and asks before configuring them. For Claude Code it registers the `memorymesh` MCP server, adds a short section to `~/.claude/CLAUDE.md`, installs the `/remember` skill, and wires four hooks in `~/.claude/settings.json`; for Claude Desktop it connects the same shared `~/.memorymesh/memory.db` graph with proactive instructions, a startup briefing resource, and a `remember` prompt. Add `--dry-run` to preview without changing anything, or `--uninstall` to cleanly remove everything it added while keeping your database in `~/.memorymesh/memory.db`.
 
+Claude Code has its own auto-memory (MEMORY.md files), which can keep the same facts in a second place. `memorymesh install` offers to turn it off; add `--no-auto-memory` to do that without asking, and `--uninstall` offers to turn it back on. On a headless server signed in only with `CLAUDE_CODE_OAUTH_TOKEN`, Claude Code doesn't pass that token to hooks, so facts aren't saved after each reply. Nothing is lost: run `memorymesh sync` now and then, or sign in with `/login` inside `claude` so saving happens automatically.
+
 To try the interactive SNH'26 demo without touching your personal memory, run `memorymesh ui --demo`. It opens a live local web dashboard where you can explore the memory graph, scrub the timeline replay slider, run `Current`, `As-Of`, and `Believed-At` time-travel queries, ingest new claims live, resolve open disputes with one click, and browse synced Claude sessions. Add `--export` to write a standalone offline HTML snapshot instead (for either your personal memory or `--demo`).
 
 ## How it works automatically

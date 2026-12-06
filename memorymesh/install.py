@@ -102,6 +102,28 @@ class Installer:
     def has_desktop(self) -> bool:
         return self.desktop_config().parent.exists()
 
+    def includes(self, remove: bool = False) -> tuple[bool, bool]:
+        """(Claude Code, Claude Desktop). Installing for Claude Code needs its `claude` command; Claude Desktop
+        makes ~/.claude on its own, so that folder alone doesn't mean Claude Code is there to set up."""
+        desktop = self.desktop_config().exists() if remove else self.has_desktop()
+        code = (self.has_code() if remove else bool(self.claude)) or not desktop
+        return code, desktop
+
+    def settings(self) -> dict:
+        return _read_json(self.claude_dir / "settings.json")
+
+    def auto_memory_on(self) -> bool:
+        if os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "").strip().lower() in ("1", "true", "yes"):
+            return False
+        return self.settings().get("autoMemoryEnabled") is not False
+
+    def set_auto_memory(self, on: bool) -> None:
+        _edit_json(self.claude_dir / "settings.json", lambda s: s.pop("autoMemoryEnabled", None) if on else s.__setitem__("autoMemoryEnabled", False))
+
+    def token_only(self) -> bool:
+        """Signed in only through CLAUDE_CODE_OAUTH_TOKEN, which Claude Code doesn't pass on to hooks."""
+        return bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")) and not (self.claude_dir / ".credentials.json").exists()
+
     def _run_claude(self, *args: str) -> None:
         out = subprocess.run([self.claude, "mcp", *args], capture_output=True, text=True, env={**os.environ, "HOME": str(self.home)})
         if out.returncode != 0:
@@ -182,9 +204,11 @@ class Installer:
         return steps
 
     def plan(self, remove: bool = False) -> list[Step]:
-        include_desktop = self.desktop_config().exists() if remove else self.has_desktop()
-        include_code = self.has_code() or not include_desktop
+        include_code, include_desktop = self.includes(remove)
         steps: list[Step] = []
+        if not include_code and self.has_code():
+            steps.append(Step("Claude Code", str(self.claude_dir), "skip",
+                              detail="the `claude` command was not found; install Claude Code and run this again to add it"))
         if include_code:
             steps.extend([
                 self.mcp_step(remove),
@@ -201,25 +225,63 @@ class Installer:
 throwaway_python = lambda python: bool(THROWAWAY.search(python))
 
 
+TOKEN_ONLY = (
+    "\nNote: Claude Code is signed in with CLAUDE_CODE_OAUTH_TOKEN, which Claude Code doesn't pass to hooks, so MemoryMesh "
+    "can't save facts after each reply. Nothing is lost: run `memorymesh sync` now and then to catch up, or sign in "
+    "with /login inside `claude` so it happens automatically."
+)
+AUTO_MEMORY = (
+    "\nClaude Code's own auto-memory (MEMORY.md files) is on, so some facts may be kept in two places. "
+    "MemoryMesh reads those files when it syncs, but answers come from MemoryMesh."
+)
+
+
+def _auto_memory(inst: Installer, remove: bool, yes: bool, dry_run: bool, turn_off: bool, out, ask: Callable[[str], str]) -> None:
+    """Offer to turn Claude Code's built-in auto-memory off (or, when uninstalling, back on)."""
+    path = inst.claude_dir / "settings.json"
+    if remove:
+        if inst.settings().get("autoMemoryEnabled") is not False:
+            return
+        if not yes and not dry_run and ask("\nClaude Code's own auto-memory is off. Turn it back on? [y/N] ").strip().lower() in ("y", "yes"):
+            inst.set_auto_memory(True)
+            print(f"  turned on: Claude Code's auto-memory ({path})", file=out)
+        else:
+            print(f"\nClaude Code's own auto-memory is still off; remove \"autoMemoryEnabled\" from {path} to turn it back on.", file=out)
+        return
+    if not inst.auto_memory_on():
+        return
+    if turn_off or (not yes and not dry_run and ask(AUTO_MEMORY + " Turn it off? [y/N] ").strip().lower() in ("y", "yes")):
+        inst.set_auto_memory(False)
+        print(f"  turned off: Claude Code's auto-memory (\"autoMemoryEnabled\": false in {path})", file=out)
+    elif yes or dry_run:
+        print(AUTO_MEMORY + " Run `memorymesh install --no-auto-memory` to turn it off.", file=out)
+
+
 def run(remove: bool, yes: bool, dry_run: bool, home: Path | None = None,
-        claude: str | None = None, out=None, ask: Callable[[str], str] = input, python: str | None = None) -> int:
+        claude: str | None = None, out=None, ask: Callable[[str], str] = input, python: str | None = None,
+        no_auto_memory: bool = False) -> int:
     out, inst = out or sys.stdout, Installer(home=home, python=python, claude=claude)
     if not remove and throwaway_python(inst.python):
         print(f"memorymesh is running from a temporary environment. Install permanently first:\n    uv tool install {SOURCE}\n    (or: pipx install {SOURCE})", file=out)
         return 2
     steps = inst.plan(remove)
-    include_desktop = inst.desktop_config().exists() if remove else inst.has_desktop()
-    include_code = inst.has_code() or not include_desktop
+    include_code, include_desktop = inst.includes(remove)
     targets = " and ".join(t for t, ok in (("Claude Code", include_code), ("Claude Desktop", include_desktop)) if ok)
     pending, rc = [s for s in steps if s.apply], (0 if all(s.status != "manual" for s in steps) else 1)
     print("memorymesh install --uninstall removes what `memorymesh install` set up:" if remove else f"memorymesh install sets up {targets} ({paths.default_personal_db()}):", file=out)
     for s in steps:
         print(f"  [{LABELS[s.status]}] {s.what}\n      {s.where}" + (f"\n      {s.detail}" if s.detail else ""), file=out)
+    if include_code and not remove and inst.token_only():
+        print(TOKEN_ONLY, file=out)
     if not pending:
         print("\nNothing to change." if remove else "\nAlready set up; nothing to change.", file=out)
+        if include_code:
+            _auto_memory(inst, remove, yes, dry_run, no_auto_memory, out, ask)
         return rc
     if dry_run:
         print("\nDry run: nothing was changed.", file=out)
+        if include_code:
+            _auto_memory(inst, remove, yes, dry_run, False, out, ask)
         return 0
     if not yes and ask("\nMake these changes? [y/N] ").strip().lower() not in ("y", "yes"):
         print("Nothing was changed.", file=out)
@@ -227,6 +289,8 @@ def run(remove: bool, yes: bool, dry_run: bool, home: Path | None = None,
     for s in pending:
         s.apply()
         print(f"  {DONE[s.status]}: {s.what}", file=out)
+    if include_code:
+        _auto_memory(inst, remove, yes, dry_run, no_auto_memory, out, ask)
     if remove:
         print(f"\nYour memory is still in {paths.home()}; delete that folder to remove it too.", file=out)
     else:
