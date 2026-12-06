@@ -62,6 +62,4 @@ select = ["E", "W", "F", "I", "UP", "B"]
 ignore = [
     "E501",   # long strings and prompts read better unbroken
     "E731",   # a short lambda assigned to a name is fine
-    "B905",   # zip(strict=) where lengths are known to match adds nothing
-    "UP042",  # StrEnum changes what str() returns for Status, Action and LinkKind
 ]

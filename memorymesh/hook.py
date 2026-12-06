@@ -119,8 +119,8 @@ def read_terminal(command: str, output: str) -> list[tuple[str, str, str]]:
     if len(parts) == 1:
         return [f] if (f := _read_one(parts[0], output)) else []
     lines = [line for line in output.strip().splitlines() if line.strip()]
-    facts = [_read_one(p, line) for p, line in zip(parts, lines)] if len(lines) == len(parts) else []
-    return facts if facts and all(facts) else []  # type: ignore[return-value]
+    facts = [_read_one(p, line) for p, line in zip(parts, lines, strict=True)] if len(lines) == len(parts) else []
+    return [f for f in facts if f is not None] if facts and all(facts) else []
 
 
 def fact_line(project: str, subject: str, attribute: str, context: str, values: list, status: str | None) -> str:

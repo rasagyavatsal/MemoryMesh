@@ -23,20 +23,57 @@ import re
 import sqlite3
 import threading
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, fields
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal, TypedDict, get_args
 
 from . import paths, sensitive
 from .embeddings import Embedder, cosine, fuse
 
 log = logging.getLogger(__name__)
 
-LIVE_STATUSES = ("active", "disputed", "stale")
-ALL_STATUSES = ("active", "historical", "disputed", "rejected", "stale")
-VALID_ACTIONS = ("add", "reinforce", "modify", "replace", "correct", "coexist", "reject", "dispute", "retract", "historical")
-VALID_EDGES = ("supersedes", "refines", "contradicts", "coexists", "depends_on")
-ORIGIN_CONFIDENCE = {"tool": 0.85, "file": 0.85, "user": 0.8, "docs": 0.8, "agent": 0.55, "inferred": 0.45, "chat": 0.5, "web": 0.35}
+StatusName = Literal["active", "historical", "disputed", "rejected", "stale"]
+ActionName = Literal[
+    "add", "reinforce", "modify", "replace", "correct",
+    "coexist", "reject", "dispute", "retract", "historical",
+]
+EdgeKind = Literal["supersedes", "refines", "contradicts", "coexists", "depends_on"]
+OriginName = Literal["tool", "file", "user", "docs", "agent", "inferred", "chat", "web"]
+
+
+class GraphOpInput(TypedDict, total=False):
+    action: ActionName | str
+    subject: str | None
+    attribute: str | None
+    value: Any
+    project: str
+    context: str
+    target_id: str | None
+    source: str
+    origin: OriginName | str
+    confidence: float | None
+    valid_from: str | None
+    valid_to: str | None
+    learned_at: str | None
+    depends_on: list[str]
+    coexist_with: list[str]
+    derived_from: str
+    from_file: str
+    quote: str
+    reason: str
+    question: str
+    session_id: str
+
+
+LIVE_STATUSES: tuple[StatusName, ...] = ("active", "disputed", "stale")
+ALL_STATUSES: tuple[StatusName, ...] = get_args(StatusName)
+VALID_ACTIONS: tuple[ActionName, ...] = get_args(ActionName)
+VALID_EDGES: tuple[EdgeKind, ...] = get_args(EdgeKind)
+ORIGIN_CONFIDENCE: dict[OriginName, float] = {
+    "tool": 0.85, "file": 0.85, "user": 0.8, "docs": 0.8,
+    "agent": 0.55, "inferred": 0.45, "chat": 0.5, "web": 0.35,
+}
 TRUST_MARGIN = 0.25
 PURGED = "[purged]"
 PURGE_BARE_MIN = 6
@@ -573,10 +610,10 @@ class MemoryDB:
             entry["session_id"] = session_id
         return entry
 
-    def apply_ops(self, ops: list[dict], at: str | None = None, session_id: str = "") -> list[dict]:
+    def apply_ops(self, ops: Sequence[GraphOpInput], at: str | None = None, session_id: str = "") -> list[dict[str, Any]]:
         return [self.apply_op(op, at=at, session_id=session_id) for op in ops]
 
-    def apply_op(self, op: dict, at: str | None = None, session_id: str = "") -> dict[str, Any]:
+    def apply_op(self, op: GraphOpInput, at: str | None = None, session_id: str = "") -> dict[str, Any]:
         """Validate and apply one structured graph operation atomically."""
         action = (op.get("action") or "add").strip().lower()
         if action not in VALID_ACTIONS:
@@ -1180,7 +1217,9 @@ class MemoryDB:
                      synced_at = excluded.synced_at""",
                 (session_id, slug(project), path, title, to_ts(started_at), to_ts(ended_at), byte_offset, mtime, summary, tasks_json, facts_count, now),
             )
-            return self.get_session(session_id)  # type: ignore[return-value]
+            session = self.get_session(session_id)
+            assert session is not None
+            return session
 
     @_locked
     def get_session(self, session_id: str) -> dict[str, Any] | None:
@@ -1496,7 +1535,7 @@ class MemoryDB:
                 cached.update({r["text"]: json.loads(r["vector"]) for r in rows})
             missing = [t for t in uniq if t not in cached]
             if missing:
-                fresh = dict(zip(missing, self.embedder.embed(missing, "document")))
+                fresh = dict(zip(missing, self.embedder.embed(missing, "document"), strict=True))
                 self.conn.executemany(
                     "INSERT OR REPLACE INTO embeddings (model, text, vector) VALUES (?, ?, ?)",
                     [(model, t, json.dumps(v)) for t, v in fresh.items()],

@@ -15,7 +15,7 @@ from pydantic import Field
 
 from . import embeddings, paths, sync
 from .curator import Curator, CuratorError
-from .db import MemoryDB, attr_slug
+from .db import ActionName, GraphOpInput, MemoryDB, OriginName, attr_slug
 
 ClientName = Literal["code", "desktop"]
 
@@ -46,12 +46,6 @@ INSTRUCTIONS = CODE_INSTRUCTIONS
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
-
-ActionName = Literal[
-    "add", "reinforce", "modify", "replace", "correct",
-    "coexist", "reject", "dispute", "retract", "historical",
-]
-OriginName = Literal["tool", "file", "user", "docs", "agent", "inferred", "chat", "web"]
 
 
 def _call(fn, *args, **kwargs):
@@ -194,7 +188,7 @@ def build_server(
             except (ValueError, KeyError) as e:
                 raise ToolError(str(e).strip("'\"")) from e
         resolved_file = paths.resolve(from_file, folder) if from_file else ""
-        op = {
+        op: GraphOpInput = {
             "action": action,
             "subject": subject or "",
             "attribute": attribute or "",
@@ -310,7 +304,8 @@ def main(argv: list[str] | None = None, *, client: ClientName | None = None) -> 
         p.add_argument("--client", choices=("code", "desktop"), default=None)
         parsed, _ = p.parse_known_args(argv if argv is not None else [])
         env_client = (os.environ.get("MEMORYMESH_CLIENT") or "").strip().lower()
-        client = parsed.client or (env_client if env_client in ("code", "desktop") else "code")  # type: ignore[assignment]
+        chosen = parsed.client or (env_client if env_client in ("code", "desktop") else "code")
+        client = "desktop" if chosen == "desktop" else "code"
     folder = os.environ.get("CLAUDE_PROJECT_DIR") or (None if client == "desktop" else os.getcwd())
     proj = paths.detect_project(folder) if folder else ""
     build_server(open_db(), proj, folder, client=client).run("stdio")
