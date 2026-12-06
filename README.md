@@ -16,6 +16,8 @@ as_of 2026-08-05       -> eu-central-1  (what was true in reality)
 believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's email arrived)
 ```
 
+MemoryMesh also checks each answer against memory. If Claude says something memory disagrees with (an old Python version, the wrong region, one side of an open dispute), the answer stays as written and a note under it shows what memory says and asks which is correct; memory changes only after you reply. See `memorymesh/conflicts.py`.
+
 ## Running it
 
 To install MemoryMesh as a plugin (requires [uv](https://docs.astral.sh/uv/) and Python 3.11+), run this inside Claude Code—or in Claude Desktop open **Customize → Plugins → Add** and add `rasagyavatsal/MemoryMesh`:
