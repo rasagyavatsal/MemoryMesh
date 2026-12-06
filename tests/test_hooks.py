@@ -134,8 +134,16 @@ def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
 
     m = MemoryDB(path)
     assert m.current("shop-db", "port", context="staging", project="client-shop")["value"] == "5433"
-    assert "5432" in m.pop_meta("conflict_note:sess-note")
     m.close()
+
+    reply = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "5432 is right, it moved"}), db=path)
+    assert reply.startswith("MemoryMesh: your last answer disagreed with memory")
+    assert "memory says 5433" in reply and "update_memory" in reply
+    again = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "thanks"}), db=path)
+    assert "disagreed" not in again
+    stop("Use port 5432 to reach shop-db on staging.", sid="sess-other")
+    other = hook.prompt(json.dumps({"cwd": repo, "session_id": "sess-note", "prompt": "ok"}), db=path)
+    assert "disagreed" not in other
 
     assert stop("Use port 5433 to reach shop-db on staging.") == ""
     assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""

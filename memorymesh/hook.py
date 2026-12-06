@@ -244,10 +244,20 @@ def prompt(stdin: str = "", db: str | None = None) -> str:
         return ""
     try:
         project = paths.detect_project(event.get("cwd") or None)
+        sid = str(event.get("session_id") or "").strip()
+        note = memory.pop_meta(PENDING_NOTE + sid) if sid else None
+        lines = [
+            "MemoryMesh: your last answer disagreed with memory, and the user was shown this note under it:",
+            note,
+            "If the user's message says which value is correct, record that with update_memory (or resolve_dispute for an "
+            "open dispute). If it doesn't, leave memory as it is.",
+            "",
+        ] if note else []
         hits = memory.search(text, project=project, limit=MAX_FACTS)
         if not hits:
-            return ""
-        lines = ["MemoryMesh relevant facts (use automatically; call search_memory or inspect_memory for deeper history or past dates):"]
+            return "\n".join(lines).strip()
+        lines.append("MemoryMesh relevant facts (use automatically; call search_memory or inspect_memory for deeper history or past dates):")
+        facts_from = len(lines)
         for h in hits:
             vals = h["values"] or ([h["value"]] if h["value"] else [])
             if not vals:
@@ -258,7 +268,9 @@ def prompt(stdin: str = "", db: str | None = None) -> str:
                     f"  -> depends on this: {'[' + d['project'] + '] ' if d['project'] else ''}"
                     f"{d['subject']}.{d['attribute']} = {d['value']} [{d['status']}]"
                 )
-        return "\n".join(lines) if len(lines) > 1 else ""
+        if len(lines) == facts_from:
+            lines.pop()
+        return "\n".join(lines).strip()
     finally:
         memory.close()
 
