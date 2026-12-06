@@ -152,7 +152,6 @@ def build_parser() -> argparse.ArgumentParser:
             ("subject", {}), ("attribute", {}), ("--value", {}), ("--context", {}), ("--project", {}),
             ("--yes", {"action": "store_true"}), ("-y", {"dest": "yes", "action": "store_true"}), ("--db", {}),
         ]),
-        # Internal plumbing invoked by Claude Code/Desktop; intentionally omitted from top-level --help.
         ("mcp", None, lambda a: (__import__("memorymesh.mcp_server", fromlist=["main"]).main(client=a.client), 0)[1], [
             ("--client", {"choices": ["code", "desktop"], "default": None}),
         ]),

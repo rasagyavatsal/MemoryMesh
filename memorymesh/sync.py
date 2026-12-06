@@ -213,7 +213,6 @@ def format_turns(turns: list[dict[str, str]], title: str = "", budget: int = MAX
     body = "\n\n".join(rendered)
     if len(body) <= budget:
         return "\n\n".join(lines + [body])
-    # Keep opening context + compact summaries + most recent turns
     head = rendered[:3]
     summaries = [r for r in rendered[3:-6] if r.startswith("[SUMMARY]")]
     tail = rendered[-6:]
@@ -269,7 +268,6 @@ def discover_memory_files(
             mem_dir = proj_dir / "memory"
             if not mem_dir.is_dir():
                 continue
-            # Infer project name from newest transcript in this project folder, or folder name
             proj = ""
             for j in sorted(proj_dir.glob("*.jsonl"), key=lambda x: x.stat().st_mtime, reverse=True)[:1]:
                 _, proj, _ = _inspect_header(j)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MemoryMesh — Bitemporal Agent Memory</title>
-<script>/* Cytoscape.js bundled inline by MemoryMesh */__CYTOSCAPE__</script>
+<script>__CYTOSCAPE__</script>
 <style>
 :root{
   --bg:#f5f7fb;--panel:#ffffff;--panel2:#f0f3f8;--border:#dde3ec;--text:#162032;--muted:#5c6b80;
@@ -598,7 +598,6 @@ function renderAll() {
   if (selectedId) selectMemory(selectedId);
 }
 
-// Modal controls
 const addModal = document.getElementById("add-modal");
 const closeModal = () => addModal.classList.remove("open");
 document.getElementById("btn-open-add").onclick = () => { addModal.classList.add("open"); document.getElementById("note-text").focus(); };
@@ -606,10 +605,8 @@ document.getElementById("btn-close-add").onclick = closeModal;
 addModal.onclick = (e) => { if (e.target === addModal) closeModal(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 
-// Clear session highlight
 document.getElementById("btn-clear-sess").onclick = () => { selectedSessionId = null; renderGraph(currentAt()); renderLogAndSessions(currentAt()); };
 
-// Wire controls
 document.getElementById("slider").oninput = () => {
   const at = currentAt();
   renderGraph(at);
