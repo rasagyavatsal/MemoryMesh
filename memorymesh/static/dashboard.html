@@ -64,7 +64,14 @@ textarea{resize:vertical;min-height:76px}
 #graph.subject{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);overflow:hidden}
 #graph.subject>div{overflow:auto;min-height:0;position:relative}
 .ov{position:relative;padding:12px 16px;column-width:190px;column-gap:32px}
-.lane{break-inside:avoid;margin-bottom:16px}
+#graph.canvas{overflow:hidden;cursor:grab;touch-action:none;background-image:radial-gradient(var(--border) 1px,transparent 1px);background-size:22px 22px}
+#graph.canvas.dragging{cursor:grabbing}#graph.canvas.dragging .scard{cursor:grabbing}
+#graph.canvas .ov{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:var(--gutter);padding:24px;transform-origin:0 0;column-width:auto}
+.ocol{width:200px;flex:none}
+.lane{break-inside:avoid;margin-bottom:16px}#graph.canvas .lane{margin-bottom:28px}#graph.canvas .scard{margin-bottom:12px}
+.zoombar{position:absolute;right:12px;bottom:12px;z-index:5;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
+.zoombar button{border:none;background:none;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12.5px;color:var(--text)}
+.zoombar button:hover{background:var(--panel2)}.zoombar .pct{min-width:48px;color:var(--muted);font-variant-numeric:tabular-nums}
 .lane h3{display:flex;justify-content:space-between;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 6px;font-weight:600}
 .lane h3 span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scard{position:relative;z-index:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:opacity .15s,border-color .15s}
@@ -365,6 +372,76 @@ const svgEl = (tag, attrs) => {
   return el;
 };
 let redrawLinks = () => {};
+
+// The overview is a canvas: lanes sit in columns with wide gutters for the arrows, and the whole picture can be
+// dragged and zoomed. The view survives re-renders and is fitted again only when the layout itself changes.
+const GUTTER = 96, COL_W = 200, ZOOM_MIN = 0.25, ZOOM_MAX = 2;
+let view = {k: 1, x: 0, y: 0, key: ""}, drag = null, dragged = false;
+const canvasOv = () => document.querySelector("#graph.canvas .ov");
+function applyView() {
+  const graph = document.getElementById("graph"), ov = canvasOv();
+  if (!ov) return;
+  const w = ov.offsetWidth * view.k, h = ov.offsetHeight * view.k, W = graph.clientWidth, H = graph.clientHeight;
+  // Keep some of the picture on screen however far it is dragged.
+  view.x = Math.min(W - 80, Math.max(80 - w, view.x));
+  view.y = Math.min(H - 80, Math.max(80 - h, view.y));
+  ov.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  const pct = graph.querySelector(".zoombar .pct");
+  if (pct) pct.textContent = Math.round(view.k * 100) + "%";
+}
+function zoomAt(k, cx, cy) {
+  k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
+  view.x = cx - (cx - view.x) * (k / view.k);
+  view.y = cy - (cy - view.y) * (k / view.k);
+  view.k = k;
+  applyView();
+}
+// Fits the whole picture on screen, but not smaller than minK, so a first look stays readable on a big graph.
+function fitView(minK = ZOOM_MIN) {
+  const graph = document.getElementById("graph"), ov = canvasOv();
+  if (!ov) return;
+  const W = graph.clientWidth, H = graph.clientHeight;
+  view.k = Math.max(minK, Math.min(1, W / ov.offsetWidth, H / ov.offsetHeight));
+  view.x = Math.max(0, (W - ov.offsetWidth * view.k) / 2);
+  view.y = 0;
+  applyView();
+}
+{
+  const graph = document.getElementById("graph");
+  const local = (e) => { const r = graph.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  graph.addEventListener("wheel", (e) => {
+    if (!graph.classList.contains("canvas")) return;
+    e.preventDefault();
+    // Pinch on a trackpad arrives as a wheel event with ctrlKey set; a mouse wheel notch is capped to one gentle step.
+    if (e.ctrlKey || e.metaKey) zoomAt(view.k * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01), ...local(e));
+    else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); }
+  }, {passive: false});
+  graph.addEventListener("pointerdown", (e) => {
+    if (!graph.classList.contains("canvas") || e.button !== 0 || e.target.closest("button")) return;
+    drag = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false};
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    graph.classList.add("dragging");
+    view.x = drag.vx + dx; view.y = drag.vy + dy;
+    applyView();
+  });
+  window.addEventListener("pointerup", () => {
+    if (drag?.moved) { dragged = true; setTimeout(() => { dragged = false; }, 0); }
+    drag = null;
+    graph.classList.remove("dragging");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!graph.classList.contains("canvas") || graph.closest("[hidden]") || e.target.closest?.("input,textarea,select")) return;
+    const c = [graph.clientWidth / 2, graph.clientHeight / 2];
+    if (e.key === "+" || e.key === "=") zoomAt(view.k * 1.2, ...c);
+    else if (e.key === "-") zoomAt(view.k / 1.2, ...c);
+    else if (e.key === "0") fitView();
+  });
+}
 new ResizeObserver(() => redrawLinks()).observe(document.getElementById("graph"));
 
 function graphState(at) {
@@ -410,7 +487,7 @@ function renderOverview(st) {
   graph.className = "";
   if (pickedSubject && !st.bySubject.has(pickedSubject)) pickedSubject = null;
   document.getElementById("graph-hint").textContent = st.bySubject.size
-    ? `${st.bySubject.size} subjects · select one to see its links, then open it` : "";
+    ? `${st.bySubject.size} subjects · select one to see its links · drag to move, pinch or ⌘-scroll to zoom` : "";
   if (!st.bySubject.size) { graph.innerHTML = '<div class="empty">No facts at this point in time.</div>'; redrawLinks = () => {}; return; }
 
   const links = new Map();
@@ -464,14 +541,41 @@ function renderOverview(st) {
     relOf.get(other).push({kind: topKind(l), words});
   }
   const cards = (sks) => sks.sort((a, b) => size(b) - size(a)).map(card).join("");
-  graph.innerHTML = `<div class="ov${pickedSubject ? " focus" : ""}">${order.map(([p, sks]) => `
-    <section class="lane"><h3><span>${p ? esc(p) : "Global"}</span><span>${sks.length}</span></h3>${cards(sks)}</section>`).join("")}</div>`;
+  const lane = ([p, sks]) => `<section class="lane"><h3><span>${p ? esc(p) : "Global"}</span><span>${sks.length}</span></h3>${cards(sks)}</section>`;
+
+  // Lanes go into as many columns as make the picture roughly the shape of the panel, each into the shortest column,
+  // using an estimate of their height so picking a subject never moves a lane to another column.
+  const laneH = (sks) => 44 + sks.length * 74;
+  const totalH = order.reduce((h, [, sks]) => h + laneH(sks), 0);
+  const aspect = (graph.clientWidth || 1000) / (graph.clientHeight || 700);
+  const ncol = Math.max(1, Math.min(order.length, Math.round(Math.sqrt(totalH * aspect / (COL_W + GUTTER)))));
+  const cols = Array.from({length: ncol}, () => ({h: 0, lanes: []}));
+  for (const l of order) {
+    const c = cols.reduce((a, b) => (b.h < a.h ? b : a));
+    c.lanes.push(l);
+    c.h += laneH(l[1]);
+  }
+  graph.className = "canvas";
+  graph.style.setProperty("--gutter", GUTTER + "px");
+  graph.innerHTML = `<div class="ov${pickedSubject ? " focus" : ""}">${cols.map((c) => `<div class="ocol">${c.lanes.map(lane).join("")}</div>`).join("")}</div>
+    <div class="zoombar"><button data-z="out" title="Zoom out (−)">−</button><button class="pct" data-z="one" title="Actual size"></button>
+      <button data-z="in" title="Zoom in (+)">+</button><button data-z="fit" title="Fit to screen (0)">Fit</button></div>`;
 
   const ov = graph.querySelector(".ov");
+  const key = `${projFilter}|${ncol}|${order.map(([p, sks]) => p + sks.length).join(",")}`;
+  if (key !== view.key) { view.key = key; fitView(0.75); } else applyView();
   redrawLinks = () => overviewLinks(ov, rel, pickedSubject);
   redrawLinks();
-  graph.querySelector(".scard.sel")?.scrollIntoView({block: "nearest"});
-  ov.onclick = (e) => {
+  const mid = () => [graph.clientWidth / 2, graph.clientHeight / 2];
+  graph.querySelector(".zoombar").onclick = (e) => {
+    const z = e.target.closest("[data-z]")?.dataset.z;
+    if (z === "in") zoomAt(view.k * 1.25, ...mid());
+    else if (z === "out") zoomAt(view.k / 1.25, ...mid());
+    else if (z === "one") zoomAt(1, ...mid());
+    else if (z === "fit") fitView();
+  };
+  graph.onclick = (e) => {
+    if (dragged || !graph.classList.contains("canvas") || e.target.closest(".zoombar")) return;
     if (e.target.closest(".open")) { focusSubject = pickedSubject; renderGraph(currentAt()); return; }
     const c = e.target.closest(".scard");
     pickedSubject = c && c.dataset.sk !== pickedSubject ? c.dataset.sk : null;
@@ -499,15 +603,17 @@ function arrowDefs(svg) {
 function overviewLinks(ov, rel, picked) {
   ov.querySelector("svg.elines")?.remove();
   if (!rel.length) return;
-  const svg = svgEl("svg", {class: "elines", width: ov.scrollWidth, height: ov.scrollHeight});
+  const svg = svgEl("svg", {class: "elines", width: ov.offsetWidth, height: ov.offsetHeight});
   arrowDefs(svg);
   ov.prepend(svg);
   const base = ov.getBoundingClientRect();
   const box = (sk) => {
     const el = ov.querySelector(`.scard[data-sk="${CSS.escape(sk)}"]`);
     if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return {l: r.left - base.left, r: r.right - base.left, t: r.top - base.top, b: r.bottom - base.top, cy: (r.top + r.bottom) / 2 - base.top};
+    // Rects are measured on screen, so divide out the zoom to get the canvas's own coordinates.
+    const r = el.getBoundingClientRect(), k = view.k;
+    return {l: (r.left - base.left) / k, r: (r.right - base.left) / k, t: (r.top - base.top) / k, b: (r.bottom - base.top) / k,
+      cy: ((r.top + r.bottom) / 2 - base.top) / k};
   };
   const P = box(picked);
   if (!P) return;
@@ -532,7 +638,7 @@ function overviewLinks(ov, rel, picked) {
     if (l.a !== picked) [x1, y1, x2, y2] = [ox, oy, px, py];
     let d;
     if (side === "same") {
-      const bend = 14 + Math.min(40, Math.abs(y2 - y1) * 0.12), x = Math.max(x1, x2) + bend;
+      const bend = 18 + Math.min(GUTTER - 30, Math.abs(y2 - y1) * 0.15), x = Math.max(x1, x2) + bend;
       d = `M${x1} ${y1} C${x} ${y1},${x} ${y2},${x2} ${y2}`;
     } else {
       const mx = (x1 + x2) / 2;
