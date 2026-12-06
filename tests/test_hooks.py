@@ -39,7 +39,7 @@ def test_prompt_hook_recalls_project_and_global_facts_and_flags_disputes(db):
 
     text2 = hook.prompt(json.dumps({"cwd": repo, "prompt": "Which python version is on my laptop, and what port does api use?"}), db=path)
     assert "laptop.python_version = 3.12" in text2
-    assert "3000" not in text2  # client-api's port is scoped to another project
+    assert "3000" not in text2
 
     text3 = hook.prompt(json.dumps({"cwd": repo, "prompt": "When is the shop launch?"}), db=path)
     assert "2026-09-01" in text3 and "2026-09-08" in text3 and "disputed" in text3
@@ -69,7 +69,6 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
         encoding="utf-8",
     )
 
-    # Loop guard: stop_hook_active=True must exit immediately without running curator
     called = []
 
     def runner(args, prompt):
@@ -93,7 +92,6 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
     )
     assert called == []
 
-    # Normal Stop event extracts the turn and updates MemoryDB + session checkpoint
     hook.after_answer(
         json.dumps({"cwd": str(repo), "session_id": "sess-live", "transcript_path": str(transcript), "stop_hook_active": False}),
         db=db_path, background=False, curator=curator,
@@ -104,7 +102,6 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
     assert m.get_session("sess-live")["byte_offset"] > 0
     m.close()
 
-    # Pure chitchat turn does not invoke Curator
     transcript_chat = tmp_path / "sess-chat.jsonl"
     transcript_chat.write_text(
         json.dumps({"type": "user", "cwd": str(repo), "timestamp": "2026-08-10T11:00:00Z", "message": {"content": "ok thanks"}}) + "\n",
@@ -151,17 +148,14 @@ def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
 
 def test_post_tool_use_catches_bash_versions_and_watched_file_edits(db, tmp_path):
     path, repo = db
-    # Bash output for a new version -> suggests storing
     ev = {"cwd": repo, "tool_name": "Bash", "tool_input": {"command": "node -v"}, "tool_response": {"stdout": "v22.1.0\n", "stderr": ""}}
     out = hook.tool_output(json.dumps(ev), db=path)
     ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
     assert "node_version = 22.1.0" in ctx
 
-    # Already known version -> stays quiet
     ev_known = {"cwd": repo, "tool_name": "Bash", "tool_input": {"command": "python --version"}, "tool_response": {"stdout": "Python 3.12\n", "stderr": ""}}
     assert hook.tool_output(json.dumps(ev_known), db=path) == ""
 
-    # Editing a watched file immediately marks its memory stale and notifies Claude
     cfg = Path(repo) / ".python-version"
     cfg.write_text("3.12\n")
     m = MemoryDB(path)
@@ -190,14 +184,12 @@ def test_hooks_short_circuit_inside_curator_and_cap_locked_bg_sync(db, tmp_path,
     spawned = []
     monkeypatch.setattr(hook.subprocess, "Popen", lambda cmd, **kw: spawned.append(cmd))
 
-    # Holding the sync lock blocks both background spawn and concurrent CLI sync
     with sync.sync_lock() as acquired:
         assert acquired
         assert hook._maybe_spawn_bg_sync(path, "client-shop") is False
         assert cli.main(["sync", "--db", path, "--quiet"]) == 0
     assert spawned == []
 
-    # Once free, background sync spawns once with --limit and respects cooldown
     assert hook._maybe_spawn_bg_sync(path, "client-shop") is True
     assert "--limit" in spawned[0] and str(hook.BG_SYNC_LIMIT) in spawned[0]
     assert hook._maybe_spawn_bg_sync(path, "client-shop") is False

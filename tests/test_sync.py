@@ -31,25 +31,21 @@ def test_sync_all_orders_oldest_first_and_checkpoints_bytes(tmp_path):
     claude_dir = tmp_path / ".claude"
     proj_cwd = "/Users/demo/code/shop-api"
 
-    # Older session (June)
     s1 = claude_dir / "projects" / "shop" / "sess-june.jsonl"
     _write_jsonl(s1, [
         {"type": "user", "cwd": proj_cwd, "timestamp": "2026-06-01T10:00:00Z", "message": {"content": "The shop API runs on port 8000."}},
         {"type": "assistant", "cwd": proj_cwd, "timestamp": "2026-06-01T10:01:00Z", "message": {"content": "Got it, port 8000."}},
     ])
-    # Newer session (July)
     s2 = claude_dir / "projects" / "shop" / "sess-july.jsonl"
     _write_jsonl(s2, [
         {"type": "custom-title", "customTitle": "Port migration"},
         {"type": "user", "cwd": proj_cwd, "timestamp": "2026-07-01T10:00:00Z", "message": {"content": "We moved shop API to port 9000."}},
         {"type": "assistant", "cwd": proj_cwd, "timestamp": "2026-07-01T10:01:00Z", "message": {"content": "Updated to 9000."}},
     ])
-    # Claude memory markdown file
     md = claude_dir / "projects" / "shop" / "memory" / "notes.md"
     md.parent.mkdir(parents=True, exist_ok=True)
     md.write_text("Deploy branch is main.\n", encoding="utf-8")
 
-    # Temporary-folder session should be skipped automatically
     tmp_sess = claude_dir / "projects" / "scratch" / "sess-tmp.jsonl"
     _write_jsonl(tmp_sess, [
         {"type": "user", "cwd": "/tmp/scratch-test", "timestamp": "2026-07-02T10:00:00Z", "message": {"content": "Throwaway test"}},
@@ -83,18 +79,15 @@ def test_sync_all_orders_oldest_first_and_checkpoints_bytes(tmp_path):
     assert res["facts"] == 3
     assert len(calls) == 3
 
-    # Chronological bitemporal result works cleanly
     assert db.current("api", "port", project="shop-api")["value"] == "9000"
     assert db.as_of("api", "port", "2026-06-15", project="shop-api")["value"] == "8000"
     assert db.current("repo", "deploy_branch", project="shop-api")["value"] == "main"
 
-    # Re-running sync does ZERO LLM calls because byte_offsets match
     res2 = sync_all(db, curator, claude_dir=claude_dir)
     assert res2["synced"] == 0
     assert res2["skipped"] == 3
     assert len(calls) == 3
 
-    # Appending one new turn to sess-july only reads the new bytes!
     with s2.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"type": "user", "cwd": proj_cwd, "timestamp": "2026-07-02T12:00:00Z", "message": {"content": "Also we use Postgres 16."}}) + "\n")
     os.utime(s2, (s2.stat().st_atime + 10, s2.stat().st_mtime + 10))
