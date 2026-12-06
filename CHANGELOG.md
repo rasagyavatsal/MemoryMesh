@@ -11,7 +11,6 @@
 
 ### Bug Fixes
 
-* **install:** Desktop-only installs, auto-memory offer and token-only warning ([a1ed5c0](https://github.com/rasagyavatsal/MemoryMesh/commit/a1ed5c0c8ee396de14b3bc85e0cf99213a033c63))
 * **install:** set up Claude Desktop alone when the claude command is missing ([4c74b5b](https://github.com/rasagyavatsal/MemoryMesh/commit/4c74b5b90f6505711a24292036439244a354818b))
 
 
