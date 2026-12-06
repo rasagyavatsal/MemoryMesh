@@ -66,6 +66,8 @@ sync_all(db, curator)
 
 For development, clone the repository and install dev dependencies (`uv sync`), then run `pytest -q`, `ruff check .`, `python demo/load_demo.py`, `python eval/run_eval.py` (add `--curator` to score the live Claude Curator against naive baselines), and `python eval/bench_scale.py`. Setting `MEMORYMESH_EMBEDDINGS=local` with `sentence-transformers` installed adds local semantic recall fused with FTS5 keyword search (`memorymesh/embeddings.py`).
 
+Tests that install MemoryMesh into real Claude Code and Claude Desktop on a Linux test server are described in [e2e/README.md](e2e/README.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
