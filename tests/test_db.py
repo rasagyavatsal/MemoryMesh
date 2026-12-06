@@ -201,3 +201,26 @@ def test_sessions_search_and_snapshot():
     snap = db.snapshot()
     assert snap["counts"]["active"] == 1
     assert any(n["id"] == "m1" for n in snap["nodes"])
+
+
+def test_opens_database_with_legacy_questions_table(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "memory.db"
+    con = sqlite3.connect(path)
+    con.executescript(
+        "CREATE TABLE questions (id INTEGER PRIMARY KEY AUTOINCREMENT, subject_norm TEXT NOT NULL, attribute_norm TEXT NOT NULL, "
+        "context TEXT NOT NULL DEFAULT '', belief_ids TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL, "
+        "created_at TEXT NOT NULL, resolved_at TEXT, resolution TEXT);"
+        "INSERT INTO questions (subject_norm, attribute_norm, belief_ids, question, status, created_at) "
+        "VALUES ('server-a', 'python_version', '[]', 'Which one?', 'open', '2026-06-01');"
+    )
+    con.close()
+
+    m = MemoryDB(str(path))
+    assert m.questions("open") == []
+    m.apply_op({"action": "add", "subject": "server-a", "attribute": "python_version", "value": "3.12"})
+    assert m.current("server-a", "python_version")["value"] == "3.12"
+    assert [r[0] for r in m.conn.execute("SELECT question FROM questions_legacy")] == ["Which one?"]
+    m.close()
+    MemoryDB(str(path)).close()  # opening again leaves things as they are

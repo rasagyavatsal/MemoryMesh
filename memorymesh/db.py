@@ -274,12 +274,27 @@ class MemoryDB:
         self.conn.execute("PRAGMA foreign_keys = ON")
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode = WAL")
+        self._move_legacy_tables()
         self.conn.executescript(SCHEMA)
         self.fts = self._init_fts()
 
     def close(self) -> None:
         with self._lock:
             self.conn.close()
+
+    def _move_legacy_tables(self) -> None:
+        """Rename a `questions` table left by MemoryMesh 0.18 or earlier so the current schema can be created.
+
+        The old table has no `project` column, which made every open fail with "no such column: project".
+        Its rows are kept under the new name.
+        """
+        cols = {row[1] for row in self.conn.execute("PRAGMA table_info(questions)")}
+        if not cols or "project" in cols:
+            return
+        taken = {row[0] for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        name = next(n for n in (f"questions_legacy{'' if i == 0 else i}" for i in range(100)) if n not in taken)
+        self.conn.execute(f"ALTER TABLE questions RENAME TO {name}")
+        self.conn.commit()
 
     @contextlib.contextmanager
     def _tx(self):
