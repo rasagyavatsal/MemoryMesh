@@ -38,10 +38,12 @@ def test_semantic_search_finds_paraphrased_facts_and_caches_vectors():
     db.apply_op({"action": "add", "subject": "laptop", "attribute": "python_version", "value": "3.12", "source": "terminal"})
     db.apply_op({"action": "add", "subject": "shop-db", "attribute": "primary_region", "value": "eu-central-1", "source": "docs"})
 
+    # No exact keyword overlap between "which interpreter" and "laptop python_version 3.12"
     hits = db.search("which interpreter is installed", limit=1)
     assert len(hits) == 1 and hits[0]["value"] == "3.12"
     first_calls = emb.calls
 
+    # Second search reuses cached document embeddings (only embeds the query)
     hits2 = db.search("where is the location", limit=1)
     assert len(hits2) == 1 and hits2[0]["value"] == "eu-central-1"
     assert emb.calls == first_calls + 1

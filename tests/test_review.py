@@ -17,11 +17,12 @@ def test_review_lists_and_resolves_disputes_and_stale_facts():
 
     lines: list[str] = []
     res = review.run(db, project="shop", list_only=True, say=lines.append)
-    assert res["items"] == 3
+    assert res["items"] == 3  # 1 open dispute + 1 stale + 1 unconfirmed > 90 days
     assert any("Open disputes" in line for line in lines)
     assert any("Stale facts" in line for line in lines)
     assert any("Facts unconfirmed" in line for line in lines)
 
+    # Resolve dispute (option 2, wrong), confirm stale fact (y), skip old fact ("")
     answers = iter(["2", "w", "y", ""])
     out = review.run(db, project="shop", ask=lambda _: next(answers), say=lambda _: None)
     assert out["answered"] == 2 and out["skipped"] == 1

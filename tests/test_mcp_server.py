@@ -44,6 +44,7 @@ def test_update_search_time_travel_inspect_and_resolve(tmp_path):
     cfg.write_text("3.10\n")
     server = build_server(db, project="infra", folder=str(repo))
 
+    # 1. Direct structured write with relative from_file
     r1 = run(call(server, "update_memory", {
         "action": "add", "subject": "server-a", "attribute": "python_version", "value": "3.10",
         "source": "file", "origin": "file", "from_file": ".python-version", "valid_from": "2026-06-01",
@@ -52,12 +53,14 @@ def test_update_search_time_travel_inspect_and_resolve(tmp_path):
     m1 = r1.structured_content["memory_id"]
     assert r1.structured_content["memory"]["from_file"] == str(cfg.resolve())
 
+    # 2. Replace with newer version
     r2 = run(call(server, "update_memory", {
         "action": "replace", "target_id": m1, "subject": "server-a", "attribute": "python_version",
         "value": "3.12", "source": "terminal", "origin": "tool", "valid_from": "2026-07-01",
     }))
     assert not r2.is_error
 
+    # 3. Search & inspect
     hits = run(call(server, "search_memory", {"query": "server-a python"}))
     assert hits.structured_content["results"][0]["value"] == "3.12"
 
@@ -68,12 +71,14 @@ def test_update_search_time_travel_inspect_and_resolve(tmp_path):
     insp_attr = run(call(server, "inspect_memory", {"subject": "server-a", "attribute": "python_version"}))
     assert len(insp_attr.structured_content["facts"]) == 1
 
+    # 4. Bitemporal time travel via inspect_memory
     past = run(call(server, "inspect_memory", {"subject": "server-a", "attribute": "python_version", "date": "2026-06-15", "mode": "as_of"}))
     assert past.structured_content["value"] == "3.10"
 
     bad_tt = run(call(server, "inspect_memory", {"subject": "server-a", "date": "2026-06-15"}))
     assert bad_tt.is_error
 
+    # 5. Dispute, attention lookup via search_memory, and resolve_dispute
     d1 = run(call(server, "update_memory", {"action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01", "source": "pm", "confidence": 0.8}))
     d2 = run(call(server, "update_memory", {"action": "dispute", "target_id": d1.structured_content["memory_id"], "subject": "shop", "attribute": "launch_date", "value": "2026-09-15", "source": "cto", "confidence": 0.8}))
     qid = d2.structured_content["question_id"]

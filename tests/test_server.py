@@ -15,19 +15,25 @@ def test_snh_demo_covers_all_bitemporal_and_conflict_requirements():
     out = load_snh_demo(db)
     assert len(out) >= 12
 
+    # 1. Server A Python 3.10 -> 3.12 -> 3.12.4
     assert db.current("server-a", "python_version", project="infra")["value"] == "3.12.4"
     assert db.as_of("server-a", "python_version", "2026-06-15", project="infra")["value"] == "3.10"
 
+    # 2. Dependency staleness cascade
     assert db.current("payments-app", "tests_pass", project="infra")["status"] == "stale"
 
+    # 3. Multi-valued coexistence (nginx + redis)
     assert set(db.current("server-a", "runs", project="infra")["values"]) == {"nginx", "redis"}
 
+    # 4. Context separation (staging vs prod)
     assert db.current("storefront", "deploy_branch", context="staging", project="client-shop")["value"] == "develop"
     assert db.current("storefront", "deploy_branch", context="prod", project="client-shop")["value"] == "main"
 
+    # 5. Late news bitemporal split on Aug 5
     assert db.as_of("shop-db", "primary_region", "2026-08-05", project="client-shop")["value"] == "eu-central-1"
     assert db.believed_at("shop-db", "primary_region", "2026-08-05", project="client-shop")["value"] == "eu-west-1"
 
+    # 6. Weak wiki-draft rejected & open PM/CTO dispute present
     assert db.current("shop-db", "primary_region", project="client-shop")["value"] == "eu-central-1"
     assert len(db.questions("open", project="client-shop")) == 1
     assert len(db.list_sessions()) == 3
@@ -58,12 +64,15 @@ def test_live_dashboard_app_routes(tmp_path):
     db = MemoryDB(":memory:")
     app = DashboardApp(db, db_label="test", curator=curator, claude_dir=claude_dir)
 
+    # Load demo via POST /api/demo
     code, _, raw = app.handle("POST", "/api/demo")
     assert code == 200 and json.loads(raw)["loaded"] >= 12
 
+    # Render live HTML
     code, ctype, raw = app.handle("GET", "/")
     assert code == 200 and "text/html" in ctype and b'"live":true' in raw
 
+    # State & bitemporal time-travel query
     code, _, raw = app.handle("GET", "/api/state")
     assert code == 200 and len(json.loads(raw)["sessions"]) == 3
 
@@ -73,19 +82,23 @@ def test_live_dashboard_app_routes(tmp_path):
     code, _, raw = app.handle("GET", "/api/query?subject=shop-db&attribute=primary_region&mode=as_of&date=2026-08-05&project=client-shop")
     assert code == 200 and json.loads(raw)["value"] == "eu-central-1"
 
+    # Curate free-text note via POST /api/ingest
     code, _, raw = app.handle("POST", "/api/ingest", json.dumps({"note": "Redis listens on 6379", "project": "infra"}).encode())
     assert code == 200 and len(json.loads(raw)["results"]) == 1
     assert db.current("redis", "port", project="infra")["value"] == "6379"
 
+    # Direct structured op & secret refusal
     code, _, _ = app.handle("POST", "/api/ingest", json.dumps({"op": {"action": "add", "subject": "k", "attribute": "secret", "value": "sk_live_1234567890abcdef1234"}}).encode())
     assert code == 400
 
+    # Resolve open dispute via POST /api/resolve
     q = db.questions("open", project="client-shop")[0]
     chosen = q["options"][1]["memory_id"]
     code, _, raw = app.handle("POST", "/api/resolve", json.dumps({"question_id": q["id"], "chosen_id": chosen, "mode": "correct"}).encode())
     assert code == 200 and json.loads(raw)["action"] == "resolve"
     assert db.questions("open", project="client-shop") == []
 
+    # Trigger live ~/.claude/ sync via POST /api/sync
     code, _, raw = app.handle("POST", "/api/sync")
     assert code == 200 and json.loads(raw)["synced"] == 1
     assert db.current("redis", "maxmemory", project="infra")["value"] == "2gb"

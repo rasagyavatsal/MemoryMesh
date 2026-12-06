@@ -68,8 +68,10 @@ def test_curator_adds_replaces_and_handles_coexist():
     r2 = curator.curate(db, "Server A migrated to Python 3.12 on July 1 and also runs redis.", project="infra", date="2026-07-05", mode="session")
     assert len(r2["results"]) == 2
     assert r2["open_tasks"] == ["Verify app tests on 3.12"]
+    # Second prompt included existing_memories m1 and m2
     assert "m1" in calls[1][1] and "m2" in calls[1][1]
 
+    # Bitemporal check
     assert db.current("server-a", "python_version", project="infra")["value"] == "3.12"
     assert db.as_of("server-a", "python_version", "2026-06-15", project="infra")["value"] == "3.10"
     assert db.as_of("server-a", "python_version", "2026-07-02", project="infra")["value"] == "3.12"
@@ -97,8 +99,10 @@ def test_curator_redacts_secrets_before_calling_llm_and_skips_secret_ops():
     ])
     curator = Curator(runner=runner)
     res = curator.curate(db, "My stripe key is sk_live_1234567890abcdef1234, stored in 1Password vault.")
+    # Input sent to Claude had the secret redacted before leaving the process
     assert "sk_live_1234567890abcdef1234" not in calls[0][1]
     assert "[secret removed]" in calls[0][1]
+    # Even if LLM output included a secret, DB blocked it and still saved the safe op
     assert len(res["skipped"]) == 1
     assert len(res["results"]) == 1
     assert db.current("stripe", "key_location")["value"] == "1Password vault"

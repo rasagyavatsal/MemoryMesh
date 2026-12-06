@@ -18,6 +18,7 @@ def test_bitemporal_replace_and_late_news():
     assert r1["action"] == "add"
     m1 = r1["memory_id"]
 
+    # DB actually moved on 2026-08-01, but we only learned on 2026-08-10
     r2 = db.apply_op({
         "action": "replace", "target_id": m1, "value": "eu-central-1",
         "source": "elena-email", "confidence": 0.85,
@@ -78,6 +79,7 @@ def test_dependency_cascade_and_relink_across_upgrades():
         "project": "recipes-app", "source": "terminal", "confidence": 0.95,
         "depends_on": [py["memory_id"]], "learned_at": "2026-06-02",
     })
+    # Upgrade to 3.12 -> tests becomes stale
     py2 = db.apply_op({
         "action": "replace", "target_id": py["memory_id"], "value": "3.12",
         "source": "terminal", "confidence": 0.95, "learned_at": "2026-07-01",
@@ -85,12 +87,14 @@ def test_dependency_cascade_and_relink_across_upgrades():
     assert tests["memory_id"] in py2["stale"]
     assert db.current("tests", "pass_on_laptop", project="recipes-app")["status"] == "stale"
 
+    # Reconfirm tests -> active again
     db.apply_op({
         "action": "reinforce", "target_id": tests["memory_id"], "value": "true",
         "source": "terminal", "confidence": 0.95, "learned_at": "2026-07-02",
     })
     assert db.current("tests", "pass_on_laptop", project="recipes-app")["status"] == "active"
 
+    # Upgrade to 3.13 -> tests cascades stale again because depends_on followed py2
     py3 = db.apply_op({
         "action": "replace", "target_id": py2["memory_id"], "value": "3.13",
         "source": "terminal", "confidence": 0.95, "learned_at": "2026-08-01",
@@ -122,6 +126,7 @@ def test_weak_source_guardrail_and_dispute_resolution():
         "action": "add", "subject": "shop-db", "attribute": "region", "value": "eu-west-1",
         "source": "cmdb", "confidence": 0.95, "learned_at": "2026-06-01",
     })
+    # Prompt-injected weak source tries to 'correct' trusted CMDB -> DB guardrail forces reject
     r2 = db.apply_op({
         "action": "correct", "target_id": r1["memory_id"], "value": "us-east-1",
         "source": "wiki-draft", "confidence": 0.3, "learned_at": "2026-06-02",
@@ -129,6 +134,7 @@ def test_weak_source_guardrail_and_dispute_resolution():
     assert r2["action"] == "reject"
     assert db.current("shop-db", "region")["value"] == "eu-west-1"
 
+    # Two equally trusted sources -> dispute
     d1 = db.apply_op({
         "action": "add", "subject": "shop", "attribute": "launch_date", "value": "2026-09-01",
         "source": "pm", "confidence": 0.75, "learned_at": "2026-07-01",
@@ -140,6 +146,7 @@ def test_weak_source_guardrail_and_dispute_resolution():
     assert d2["question_id"] is not None
     assert db.current("shop", "launch_date")["status"] == "disputed"
 
+    # Weak source cannot close open dispute
     weak = db.apply_op({
         "action": "replace", "target_id": d1["memory_id"], "value": "2026-10-01",
         "source": "rumor", "confidence": 0.3, "learned_at": "2026-07-03",
@@ -147,6 +154,7 @@ def test_weak_source_guardrail_and_dispute_resolution():
     assert weak["action"] == "reject"
     assert len(db.questions("open")) == 1
 
+    # User resolves dispute
     db.resolve_question(d2["question_id"], d2["memory_id"], mode="correct")
     assert db.current("shop", "launch_date")["value"] == "2026-09-15"
     assert db.questions("open") == []
