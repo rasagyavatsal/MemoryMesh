@@ -104,8 +104,8 @@ def _kill_group(proc: subprocess.Popen) -> None:
 class Box:
     """An isolated Claude Code + MemoryMesh environment inside the container."""
 
-    def __init__(self, root: Path, name: str):
-        self.root, self.name = root, name
+    def __init__(self, root: Path, name: str, *, token_only: bool = False):
+        self.root, self.name, self.token_only = root, name, token_only
         self.home = root / "home"
         self.config = root / "claude-config"
         self.mm_home = root / "memorymesh"
@@ -116,6 +116,24 @@ class Box:
         shutil.copytree(SRC, self.checkout, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.db*"))
         self.project = self.make_project("e2e-app")
         self._plugin_root: Path | None = None
+        if not token_only:
+            self._sign_in()
+
+    def _sign_in(self) -> None:
+        """Sign in the way `/login` leaves things: a credentials file in the config folder.
+
+        Claude Code withholds CLAUDE_CODE_OAUTH_TOKEN from hooks, so with the variable alone the
+        curator that MemoryMesh's Stop hook starts is not signed in. The token is copied from the
+        environment into the file without being shown anywhere.
+        """
+        token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+        if not token:
+            return
+        creds = {"claudeAiOauth": {"accessToken": token, "refreshToken": None,
+                                   "expiresAt": int((time.time() + 300 * 86400) * 1000), "scopes": ["user:inference"]}}
+        fd = os.open(self.config / ".credentials.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(creds, f)
 
     # ---- environment -------------------------------------------------------------------------
     @property
@@ -136,6 +154,8 @@ class Box:
             MCP_CONNECTION_NONBLOCKING="false",
             E2E_BOX=self.name,
         )
+        if not self.token_only:
+            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         env.update(extra)
         return env
 

@@ -172,3 +172,29 @@ def test_damaged_database_does_not_take_claude_down(installed):
     assert run.text.strip(), "Claude gave no answer with a damaged DB"
     box.wait_idle()
     assert not box.own_processes(""), box.own_processes("")
+
+
+def test_token_only_sign_in_does_not_lose_turns(scratch):
+    """Signed in only through CLAUDE_CODE_OAUTH_TOKEN: hooks can't use it, but a later sync must catch up."""
+    import tempfile
+    from pathlib import Path
+
+    from harness import Box
+
+    box = Box(Path(tempfile.mkdtemp(prefix="token-only-", dir=scratch)), "token-only", token_only=True)
+    try:
+        box.install_plugin()
+        box.warm()
+        box.wait_idle()
+        run = box.ask("For e2e-app: the cache server is called heron-5.")
+        assert run.rc == 0, run.stderr[-800:]
+        box.wait_idle()
+        assert not box.find_value("heron-5"), "expected the Stop worker to be unable to curate without a credentials file"
+        session = box.rows("SELECT * FROM sessions WHERE session_id = ?", (run.session_id,))
+        assert not session or session[0]["byte_offset"] == 0, f"the failed turn was marked as synced: {session}"
+        synced = box.mm("sync", "--project", "e2e-app")
+        assert synced.rc == 0, synced.stdout + synced.stderr[-800:]
+        assert box.find_value("heron-5"), "`memorymesh sync` did not pick up the turn the Stop worker missed"
+    finally:
+        box.save_db()
+        box.save_transcripts()
