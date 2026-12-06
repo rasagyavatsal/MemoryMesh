@@ -41,6 +41,12 @@ def test_a_wrong_claim_is_a_disagreement_and_also_lists_what_depends_on_it(memor
     assert text.startswith("MemoryMesh:\n- Disagrees:") and text.endswith("nothing changes until you say.")
 
 
+def test_a_fact_being_changed_is_not_also_called_left_out(memory):
+    hits = recall(memory, "How do I move server-a to Python 3.13?")
+    note = notes.build(memory, "Upgrade server-a to Python 3.13 with pyenv.", "payments", recalled=hits)
+    assert [p for p in note["points"] if "leaves out" in p] == []
+
+
 def test_knock_on_effects_need_a_change_and_are_skipped_when_covered(memory):
     assert notes.build(memory, "server-a runs Python 3.12.", "payments")["points"] == []
     covered = notes.build(memory, "Upgrade Python on server-a, then rerun the payments-app tests.", "payments")

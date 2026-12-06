@@ -22,9 +22,13 @@ def _key(d: dict[str, Any]) -> tuple[str, str, str]:
     return (d["project"], d["subject"], d["attribute"])
 
 
-def affected(memory: MemoryDB, sc: conflicts.Scan, touched: set[tuple[str, str, str]]) -> list[str]:
+def changed(sc: conflicts.Scan) -> set[tuple[str, str, str]]:
+    """Facts the answer proposes or reports changing ("upgrade server-a to Python 3.13")."""
+    return {k for k in sc.slots if any(CHANGE.search(s) for s in sc.about(k))}
+
+
+def affected(memory: MemoryDB, sc: conflicts.Scan, keys: set[tuple[str, str, str]]) -> list[str]:
     """Facts that depend on one the answer changes (or states differently), unless the answer already covers them."""
-    keys = set(touched) | {k for k in sc.slots if any(CHANGE.search(s) for s in sc.about(k))}
     out, seen = [], set()
     for key in sorted(keys):
         ids = [r.memory_id for r in sc.slots.get(key, []) if r.status in LIVE_STATUSES]
@@ -74,9 +78,9 @@ def build(
 ) -> dict[str, Any]:
     sc = conflicts.scan(memory, answer, project)
     found = conflicts.find_conflicts(memory, answer, project, seen=sc) if sc.slots else []
-    touched = {_key(c) for c in found}
+    touched = {_key(c) for c in found} | changed(sc)
     points = [f"Disagrees: {conflicts.describe(c)}" for c in found]
-    points += affected(memory, sc, touched) if sc.slots else []
+    points += affected(memory, sc, touched) if touched else []
     points += missed(sc, recalled or [], touched) if sc.answer.strip() else []
     return {"conflicts": found, "points": points[:MAX_POINTS], "saved": list(dict.fromkeys(saved or []))}
 
