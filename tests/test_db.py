@@ -245,3 +245,18 @@ def test_replacing_a_fact_keeps_it_in_its_project():
     assert m.as_of("e2e-api", "python_version", "2026-06-01", project="e2e-api")["value"] == "3.11"
     assert m.as_of("e2e-api", "python_version", "2026-11-25", project="e2e-api")["value"] == "3.13"
     m.close()
+
+
+def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
+                      "project": "e2e-app", "valid_from": "2026-01-10", "learned_at": "2026-12-06T08:00:00"})
+    new = m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "e2e-api",
+                      "attribute": "python_version", "value": "3.13", "learned_at": "2026-12-06T08:35:54"})
+    assert m.as_of("e2e-api", "python_version", "2026-12-06", project="e2e-app")["value"] == "3.11"
+    m.apply_op({"action": "modify", "target_id": new["memory_id"], "subject": "e2e-api", "attribute": "python_version",
+                "value": "3.13", "valid_from": "2026-11-20", "learned_at": "2026-12-06T08:36:09"})
+    assert m.as_of("e2e-api", "python_version", "2026-11-19", project="e2e-app")["value"] == "3.11"
+    assert m.as_of("e2e-api", "python_version", "2026-11-20", project="e2e-app")["value"] == "3.13"
+    assert m.as_of("e2e-api", "python_version", "2026-12-06", project="e2e-app")["value"] == "3.13"
+    m.close()

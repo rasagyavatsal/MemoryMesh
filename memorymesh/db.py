@@ -447,6 +447,22 @@ class MemoryDB:
         )
         return old
 
+    def _move_handover(self, target: Memory, new_from: str, at: str, sid: str | None) -> list[str]:
+        """When `target` gets a new start date, end the value it took over from on that date too,
+        so the two never overlap or leave a gap in as_of answers."""
+        if not target.valid_from:
+            return []
+        moved = []
+        for h in self._rows_at(None, target.project, target.subject, target.attribute):
+            if (h.memory_id != target.memory_id and h.context == target.context and h.status == "historical"
+                    and h.valid_to == target.valid_from and (h.valid_from is None or h.valid_from < new_from)):
+                self._new_version(
+                    h.memory_id, at, valid_to=new_from, action="modify",
+                    reason=f"Ended on {new_from[:10]}, when {target.memory_id} ('{target.value}') started.", session_id=sid,
+                )
+                moved.append(h.memory_id)
+        return moved
+
     def _add_edge(self, kind: str, from_id: str, to_id: str, at: str, reason: str = "") -> None:
         if kind not in VALID_EDGES or not from_id or not to_id:
             return
@@ -762,6 +778,8 @@ class MemoryDB:
                 if target is None:
                     raise ValueError("reinforce requires an existing target_id")
                 earlier = valid_from if (valid_from_explicit and valid_from and target.valid_from and valid_from < target.valid_from) else None
+                if earlier:
+                    affected.extend(self._move_handover(target, earlier, T, sid))
                 new_status = "active" if target.status == "stale" else None
                 self._new_version(
                     target.memory_id, T, status=new_status, valid_from=earlier, add_source=src,
@@ -796,8 +814,12 @@ class MemoryDB:
             elif action == "modify":
                 if target is None:
                     raise ValueError("modify requires an existing target_id")
+                # An explicit start date re-dates the fact (and the end of the value it replaced).
+                redate = valid_from if (valid_from_explicit and valid_from and valid_from != target.valid_from) else None
+                if redate:
+                    affected.extend(self._move_handover(target, redate, T, sid))
                 self._new_version(
-                    target.memory_id, T, status="active", value=value, add_source=src,
+                    target.memory_id, T, status="active", value=value, valid_from=redate, add_source=src,
                     reason=reason or f"Refined from '{target.value}' to '{value}'.",
                     action="modify", session_id=sid,
                     from_file=from_file or None, file_sha256=file_sha or None,
