@@ -252,6 +252,23 @@ class Box:
         return self.run([str(self.python()), "-m", "memorymesh", *args], timeout=timeout, stdin=stdin,
                         label="memorymesh-" + args[0], **kw)
 
+    def mm_store(self, subject: str, attribute: str, value: str, **op: Any) -> dict[str, Any]:
+        """Seed one fact straight into the DB with the plugin's own code (no Claude call)."""
+        return self.seed([{"action": "add", "subject": subject, "attribute": attribute, "value": value, **op}])[0]
+
+    def seed(self, ops: list[dict[str, Any]], code: str | None = None) -> list[dict[str, Any]]:
+        code = code or (
+            "import json, sys\n"
+            "from memorymesh import paths\n"
+            "from memorymesh.db import MemoryDB\n"
+            "db = MemoryDB(paths.personal_db())\n"
+            "print(json.dumps([db.apply_op(o) for o in json.loads(sys.stdin.read())]))\n"
+            "db.close()\n"
+        )
+        run = self.run([str(self.python()), "-c", code], stdin=json.dumps(ops), label="seed")
+        assert run.rc == 0, run.stderr[-1500:]
+        return json.loads(run.stdout)
+
     # ---- database ----------------------------------------------------------------------------
     def rows(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         if not self.db.exists():
