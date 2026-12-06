@@ -252,3 +252,13 @@ def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
     assert m.as_of("e2e-api", "python_version", "2026-11-20", project="e2e-app")["value"] == "3.13"
     assert m.as_of("e2e-api", "python_version", "2026-12-06", project="e2e-app")["value"] == "3.13"
     m.close()
+
+
+def test_memorydb_context_manager_closes_connection():
+    import sqlite3
+
+    with MemoryDB(":memory:") as db:
+        db.apply_op({"action": "add", "subject": "box", "attribute": "os", "value": "linux"})
+        assert db.current("box", "os")["value"] == "linux"
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.current("box", "os")

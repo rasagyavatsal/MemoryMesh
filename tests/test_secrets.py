@@ -57,3 +57,15 @@ def test_redact_strips_secrets_cleanly(name):
     cleaned = redact(f"before {secret} after")
     assert REMOVED in cleaned and cleaned.startswith("before") and cleaned.endswith("after")
     assert find_secret(cleaned) is None
+
+
+def test_purge_scrubs_edge_reasons(tmp_path):
+    secret = "sensitive-internal-code-42"
+    with MemoryDB(str(tmp_path / "edge_purge.db")) as db:
+        m = db.apply_op({"action": "add", "subject": "svc", "attribute": "note", "value": "draft", "source": "user", "learned_at": "2026-06-01"})
+        db.apply_op({"action": "modify", "target_id": m["memory_id"], "value": secret, "source": "user", "learned_at": "2026-06-02"})
+        assert any(secret in e["reason"] for e in db.all_edges())
+
+        db.purge("svc", "note")
+        assert all(secret not in e["reason"] for e in db.all_edges())
+        assert all(secret not in r.value for r in db.all_rows())

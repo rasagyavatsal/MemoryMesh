@@ -307,6 +307,12 @@ class MemoryDB:
         with self._lock:
             self.conn.close()
 
+    def __enter__(self) -> MemoryDB:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
     def _move_legacy_tables(self) -> None:
         """Rename a `questions` table left by MemoryMesh 0.18 or earlier so the current schema can be created.
 
@@ -1118,6 +1124,10 @@ class MemoryDB:
                     new_q, new_res = scrub(r["question"]), scrub(r["resolution"])
                     if (new_q, new_res) != (r["question"], r["resolution"]):
                         self.conn.execute("UPDATE questions SET question = ?, resolution = ? WHERE id = ?", (new_q, new_res, r["id"]))
+                for r in self.conn.execute("SELECT id, reason FROM edges").fetchall():
+                    new_reason = scrub(r["reason"])
+                    if new_reason != r["reason"]:
+                        self.conn.execute("UPDATE edges SET reason = ? WHERE id = ?", (new_reason, r["id"]))
                 for t in values:
                     self.conn.execute("DELETE FROM embeddings WHERE instr(text, ?) > 0", (t,))
 
