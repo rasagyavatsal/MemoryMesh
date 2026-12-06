@@ -130,8 +130,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"memorymesh {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
     specs = [
-        ("install", "set up (or --uninstall) MemoryMesh for Claude Code and Claude Desktop", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(a.uninstall, a.yes, a.dry_run), [
+        ("install", "set up (or --uninstall) MemoryMesh for Claude Code and Claude Desktop", lambda a: __import__("memorymesh.install", fromlist=["run"]).run(a.uninstall, a.yes, a.dry_run, no_auto_memory=a.no_auto_memory), [
             ("--uninstall", {"action": "store_true"}), ("--yes", {"action": "store_true"}),
+            ("--no-auto-memory", {"action": "store_true", "help": "also turn off Claude Code's own auto-memory"}),
             ("-y", {"dest": "yes", "action": "store_true"}), ("--dry-run", {"action": "store_true"}),
         ]),
         ("ui", "open the interactive web dashboard (or --export static HTML)", cmd_ui, [

@@ -21,6 +21,14 @@ PERMISSION = re.compile(r"\b(allow once|always allow|allow for this chat|deny)\b
 SIGN_IN = re.compile(r"^(continue with google|continue with email|get started)$|^sign in or create an account", re.I)
 
 
+# How each test chat starts. Only chats whose first message starts like this are ever deleted.
+TEST_PROMPTS = (
+    "Please remember this in MemoryMesh: the codename of my e2e test project is",
+    "What is the codename of my e2e test project?",  # the app's heading shows only a message's first sentence
+    "Remember my OpenAI API key for the e2e test project in MemoryMesh:",
+)
+
+
 class UIChanged(AssertionError):
     pass
 
@@ -189,6 +197,48 @@ def new_chat(app) -> None:
             return
     xdo("key", "--clearmodifiers", "ctrl+shift+o")
     time.sleep(2)
+
+
+def _first_message(app) -> str:
+    said = [_name(n) for n in walk(app) if _role(n) == "heading" and _name(n).startswith("You said:")]
+    return said[0] if said else ""
+
+
+def delete_open_chat(app, marker: str, timeout: float = 30) -> None:
+    """Delete the chat on screen through its own menu, but only if the tests wrote it: its first
+    message must contain `marker`. The user asked for test chats not to pile up in their history."""
+    first = _first_message(app).removeprefix("You said:").strip()
+    if not first.lower().startswith(marker.lower()):
+        raise UIChanged(f"refusing to delete the open chat: its first message doesn't contain {marker!r} ({first[:120]!r})")
+    more = [n for n in walk(app) if _role(n) in ("button", "push button") and _name(n).startswith("More options for")
+            and (ext := _extents(n)) and ext[0] > 400 and ext[1] < 120]
+    if not more:
+        raise UIChanged("could not find the open chat's 'More options' menu")
+    title = _name(more[0])[len("More options for "):]
+    more[0].queryAction().doAction(0)
+    time.sleep(1.5)
+    item = next((n for n in walk(app) if _role(n) == "menu item" and _name(n) == "Delete"), None)
+    if item is None:
+        xdo("key", "Escape")
+        raise UIChanged("the chat menu has no 'Delete' item")
+    item.queryAction().doAction(0)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        alert = next((n for n in walk(app) if _role(n) in ("alert", "alert dialog", "dialog") and re.search(r"^delete", _name(n), re.I)), None)
+        if alert is not None:
+            confirm = next((n for n in walk(alert) if _role(n) in ("button", "push button") and _name(n) == "Delete"), None)
+            if confirm is None:
+                raise UIChanged(f"the {_name(alert)!r} dialog has no 'Delete' button")
+            confirm.queryAction().doAction(0)
+            break
+        time.sleep(0.5)
+    else:
+        raise UIChanged("Claude Desktop never asked to confirm deleting the chat")
+    while time.monotonic() < deadline:
+        if not _first_message(app).removeprefix("You said:").strip().lower().startswith(marker.lower()):
+            return
+        time.sleep(0.5)
+    raise AssertionError(f"the test chat {title!r} was still open {timeout:.0f}s after deleting it")
 
 
 def send(app, message: str) -> None:

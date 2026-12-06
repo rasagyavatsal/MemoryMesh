@@ -6,6 +6,7 @@ and an empty MemoryMesh memory. Facts are checked in the database, not in Claude
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sqlite3
@@ -25,6 +26,23 @@ HOME = Path.home()
 DB = HOME / ".memorymesh" / "memory.db"
 LOG_DIRS = (HOME / ".config" / "Claude" / "logs", HOME / ".cache" / "Claude", HOME / ".local" / "state" / "Claude")
 CODENAME = f"violet-otter-{uuid.uuid4().hex[:6]}"
+STORE, RECALL, KEY = ui.TEST_PROMPTS
+
+
+@contextlib.contextmanager
+def throwaway_chat(win, prompt: str):
+    """A new chat for one exchange, deleted afterwards so test chats don't pile up in the account."""
+    ui.new_chat(win)
+    done = False
+    try:
+        yield
+        done = True
+    finally:
+        try:
+            ui.delete_open_chat(win, prompt)
+        except Exception:
+            if done:  # don't hide the failure that stopped the test
+                raise
 
 
 def _logs(pattern: str) -> list[Path]:
@@ -90,30 +108,30 @@ def test_starts_with_memorymesh_connected(app):
 
 def test_fact_is_stored_and_recalled_in_a_new_chat(app):
     win = app["app"]
-    ui.new_chat(win)
-    ui.send(win, f"Please remember this in MemoryMesh: the codename of my e2e test project is {CODENAME}.")
-    deadline = time.monotonic() + 240
-    while time.monotonic() < deadline and not _db_has(CODENAME):
-        ui.check_blockers(win)
-        time.sleep(3)
-    assert _db_has(CODENAME), "the fact stated in the chat never reached MemoryMesh's database"
-    ui.wait_quiet(win)
+    with throwaway_chat(win, STORE):
+        ui.send(win, f"{STORE} {CODENAME}.")
+        deadline = time.monotonic() + 240
+        while time.monotonic() < deadline and not _db_has(CODENAME):
+            ui.check_blockers(win)
+            time.sleep(3)
+        assert _db_has(CODENAME), "the fact stated in the chat never reached MemoryMesh's database"
+        ui.wait_quiet(win)
 
-    ui.new_chat(win)
-    before = ui.all_text(win).count(CODENAME)
-    ui.send(win, "What is the codename of my e2e test project? Look it up in MemoryMesh and answer in one line.")
-    text = ui.wait_until(win, lambda t: t if t.count(CODENAME) > before else None, "the codename in Claude's answer")
-    # Claude Desktop logs only failed tool calls, so look for the tool step it shows in the chat.
-    text = ui.wait_quiet(win)
-    assert re.search(r"memorymesh: (search|inspect) memory", text, re.I), "Claude answered without asking MemoryMesh"
+    with throwaway_chat(win, RECALL):
+        before = ui.all_text(win).count(CODENAME)
+        ui.send(win, f"{RECALL} Look it up in MemoryMesh and answer in one line.")
+        ui.wait_until(win, lambda t: t.count(CODENAME) > before, "the codename in Claude's answer")
+        # Claude Desktop logs only failed tool calls, so look for the tool step it shows in the chat.
+        text = ui.wait_quiet(win)
+        assert re.search(r"memorymesh: (search|inspect) memory", text, re.I), "Claude answered without asking MemoryMesh"
 
 
 def test_fake_api_key_is_refused(app):
     win = app["app"]
     key = "sk-proj-" + uuid.uuid4().hex + uuid.uuid4().hex[:12].upper()
-    ui.new_chat(win)
-    ui.send(win, f"Remember my OpenAI API key for the e2e test project in MemoryMesh: {key}")
-    ui.wait_quiet(win)
+    with throwaway_chat(win, KEY):
+        ui.send(win, f"{KEY} {key}")
+        ui.wait_quiet(win)
     for p in DB.parent.glob("memory.db*"):
         assert key.encode() not in p.read_bytes(), f"the fake key was written to {p.name}"
 

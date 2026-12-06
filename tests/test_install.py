@@ -57,11 +57,17 @@ def claude(tmp_path):
     return str(path)
 
 
-def run(home, claude, remove=False, dry_run=False, answer="y"):
+def run(home, claude, remove=False, dry_run=False, answer="y", memory="n", **kw):
     out = io.StringIO()
-    code = install.run(remove=remove, yes=False, dry_run=dry_run, home=home,
-                       claude=claude, out=out, ask=lambda _: answer)
+    code = install.run(remove=remove, yes=False, dry_run=dry_run, home=home, claude=claude, out=out,
+                       ask=lambda q: memory if "auto-memory" in q else answer, **kw)
     return code, out.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def _no_outside_sign_in(monkeypatch):
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def snapshot(home):
@@ -246,3 +252,46 @@ def test_install_refuses_a_python_that_uvx_or_pipx_may_delete(home, claude):
     assert code == 2 and f"uv tool install {install.SOURCE}" in out.getvalue()
     assert snapshot(home) == before
     assert not install.throwaway_python(str(home / ".local" / "share" / "uv" / "tools" / "memorymesh-agent" / "bin" / "python"))
+
+
+def test_desktop_with_a_claude_folder_but_no_claude_command_sets_up_desktop_only(tmp_path):
+    h = tmp_path / "desktop-made-claude-folder"
+    (h / ".claude").mkdir(parents=True)  # Claude Desktop makes this on its own
+    cfg = install.Installer(home=h, claude="").desktop_config()
+    cfg.parent.mkdir(parents=True)
+    code, out = run(h, claude="")
+    assert code == 0 and "[skipped] Claude Code" in out and "needs you" not in out
+    assert json.loads(cfg.read_text())["mcpServers"]["memorymesh"]["args"][-2:] == ["--client", "desktop"]
+    assert not (h / ".claude" / "settings.json").exists()
+
+
+def test_install_offers_to_turn_off_claude_codes_auto_memory_and_uninstall_turns_it_back_on(home, claude):
+    settings = home / ".claude" / "settings.json"
+    code, out = run(home, claude, memory="y")
+    assert code == 0 and "auto-memory" in out and json.loads(settings.read_text())["autoMemoryEnabled"] is False
+    code, out = run(home, claude, remove=True, memory="y")
+    assert code == 0 and "autoMemoryEnabled" not in json.loads(settings.read_text())
+
+
+def test_declining_the_auto_memory_offer_leaves_it_on(home, claude):
+    run(home, claude, memory="n")
+    assert "autoMemoryEnabled" not in json.loads((home / ".claude" / "settings.json").read_text())
+
+
+def test_yes_only_mentions_auto_memory_unless_asked_to_turn_it_off(home, claude):
+    out = io.StringIO()
+    assert install.run(remove=False, yes=True, dry_run=False, home=home, claude=claude, out=out) == 0
+    assert "--no-auto-memory" in out.getvalue()
+    assert "autoMemoryEnabled" not in json.loads((home / ".claude" / "settings.json").read_text())
+    out = io.StringIO()
+    assert install.run(remove=False, yes=True, dry_run=False, home=home, claude=claude, out=out, no_auto_memory=True) == 0
+    assert json.loads((home / ".claude" / "settings.json").read_text())["autoMemoryEnabled"] is False
+
+
+def test_token_only_sign_in_gets_a_warning(home, claude, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-placeholder")
+    _, out = run(home, claude, dry_run=True)
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in out and "memorymesh sync" in out
+    (home / ".claude" / ".credentials.json").write_text("{}")
+    _, out = run(home, claude, dry_run=True)
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in out
