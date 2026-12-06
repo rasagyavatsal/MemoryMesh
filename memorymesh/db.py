@@ -595,6 +595,7 @@ class MemoryDB:
         coexist_with = [str(x).strip() for x in (op.get("coexist_with") or []) if str(x).strip()]
         sid = (op.get("session_id") or session_id or "").strip()
 
+        # Invariant 2: Never store secrets.
         sensitive.check(value, attribute, quote, derived_from)
 
         from_file = (op.get("from_file") or "").strip()
@@ -606,6 +607,7 @@ class MemoryDB:
                 raise ValueError(f"from_file: cannot read {from_file}")
 
         with self._tx():
+            # Allow historical replay with explicit learned_at; enforce non-decreasing clock only when no explicit past timestamp
             explicit_at = to_ts(op.get("learned_at") or at)
             T = explicit_at or self._clock()
             clock = self.get_meta("clock") or ""
@@ -630,6 +632,8 @@ class MemoryDB:
             if action != "retract" and not value:
                 raise ValueError(f"action {action!r} requires a non-empty value")
 
+            # Invariant 4: Prompt-injection / weak-source guardrails.
+            # First: protect open questions from being closed or polluted by weak/equal sources.
             open_q = self._open_question(project, subject, attribute, context)
             if open_q and action in ("replace", "correct", "add", "dispute"):
                 q_rows = [r for mid in json.loads(open_q["memory_ids"]) if (r := self._active_row(mid)) and r.status == "disputed"]
@@ -644,6 +648,8 @@ class MemoryDB:
                         target = q_rows[0]
                         reason = reason or f"Joins open dispute on {subject}.{attribute}."
 
+            # Second: a much weaker source cannot silently replace/correct a trusted active memory
+            # unless it was stale or explicitly dated later (for replace).
             if target is not None and action in ("replace", "correct"):
                 gap = target.confidence - src["confidence"]
                 later = bool(valid_from_explicit and valid_from and target.valid_from and valid_from > target.valid_from)
@@ -754,6 +760,7 @@ class MemoryDB:
                 elif action == "historical" and target:
                     self._add_edge("supersedes", target.memory_id, new_id, T, "later value")
                 elif open_q and status == "active":
+                    # Authoritative source settled an open question
                     for mid in json.loads(open_q["memory_ids"]):
                         if (r := self._active_row(mid)) and r.status == "disputed":
                             self._new_version(mid, T, status="rejected", action="resolve", reason=f"Overruled by authoritative {src['source']}.", session_id=sid)
@@ -781,6 +788,7 @@ class MemoryDB:
                 )
                 affected.append(target.memory_id)
                 updated = self._active_row(target.memory_id)
+                # Check if reinforcement settled a dispute
                 if updated and target.status == "disputed" and open_q:
                     rivals = [
                         r for mid in json.loads(open_q["memory_ids"])
@@ -1131,6 +1139,10 @@ class MemoryDB:
             res["compacted"] = not busy or busy[0] == 0
             return res
 
+    # ------------------------------------------------------------------
+    # Session checkpoints & structured summaries
+    # ------------------------------------------------------------------
+
     def upsert_session(
         self,
         session_id: str,
@@ -1190,6 +1202,10 @@ class MemoryDB:
         else:
             rows = self.conn.execute("SELECT * FROM sessions ORDER BY coalesce(ended_at, synced_at) DESC LIMIT ?", (limit,))
         return [{**dict(r), "open_tasks": json.loads(r["open_tasks"] or "[]")} for r in rows]
+
+    # ------------------------------------------------------------------
+    # Bitemporal & Graph Queries
+    # ------------------------------------------------------------------
 
     def _resolve_project(self, subject: str, attribute: str | None, project: str | None) -> str:
         if project is not None:

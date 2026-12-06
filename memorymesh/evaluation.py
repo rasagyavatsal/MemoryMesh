@@ -121,6 +121,7 @@ def check_answer(answer: dict[str, Any], expect: dict[str, Any]) -> tuple[bool, 
     got = answer.get("values") or []
     status = answer.get("status")
     want_status = expect.get("status")
+    # Treat legacy "current" expectation as matching "active"
     if want_status == "current":
         want_status = "active"
     if status == "current":
