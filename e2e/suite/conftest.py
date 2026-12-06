@@ -1,0 +1,74 @@
+"""Fixtures for the MemoryMesh end-to-end suite (run by e2e/run.sh inside a container, never on a laptop)."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
+
+import pytest
+from harness import ARTIFACTS, Box
+
+if not os.environ.get("E2E_IN_CONTAINER"):
+    raise pytest.UsageError("The e2e suite only runs inside its container; use e2e/run.sh on the test server.")
+
+
+def _name(request) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", request.node.name)[:80]
+
+
+def _box(request, scratch: Path, name: str) -> Box:
+    return Box(Path(tempfile.mkdtemp(prefix=name[:30] + "-", dir=scratch)), name)
+
+
+@pytest.fixture(scope="session")
+def scratch() -> Path:
+    path = Path(tempfile.mkdtemp(prefix="mm-e2e-"))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _finish(box: Box) -> None:
+    box.save_db()
+    box.save_transcripts()
+
+
+@pytest.fixture
+def box(request, scratch):
+    """A brand-new environment with nothing installed."""
+    b = _box(request, scratch, _name(request))
+    yield b
+    _finish(b)
+
+
+@pytest.fixture
+def installed(request, scratch):
+    """A brand-new environment with the plugin installed from the checkout and warmed up once."""
+    b = _box(request, scratch, _name(request))
+    b.install_plugin()
+    b.warm()
+    b.wait_idle()
+    yield b
+    _finish(b)
+
+
+@pytest.fixture(scope="module")
+def shared(request, scratch):
+    """One installed environment shared by the tests of a module, in order (memory stories build on each other)."""
+    name = request.module.__name__.rsplit(".", 1)[-1]
+    b = Box(Path(tempfile.mkdtemp(prefix=name + "-", dir=scratch)), name)
+    b.install_plugin()
+    b.warm()
+    b.wait_idle()
+    yield b
+    _finish(b)
+
+
+@pytest.hookimpl(tryfirst=True, hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    if rep.when == "call" and rep.failed:
+        (ARTIFACTS / "failures.txt").open("a").write(f"{item.nodeid}\n{rep.longreprtext[-4000:]}\n\n")
