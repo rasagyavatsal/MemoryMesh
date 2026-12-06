@@ -23,6 +23,7 @@ BG_SYNC_COOLDOWN_SEC = 300
 BG_SYNC_LIMIT = 5
 PENDING_NOTE = "answer_note:"
 RECALLED = "recalled:"
+SAVED = "saved:"
 
 
 def _in_curator() -> bool:
@@ -357,6 +358,9 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
                 )
             except CuratorError:
                 failed = True
+        if sid and (saved := notes.saved_lines(curated.get("results") or [])):
+            earlier = json.loads(memory.get_meta(SAVED + sid) or "[]")  # shown under the next answer
+            memory.put_meta(SAVED + sid, json.dumps(earlier + saved))
         if sid and not failed:
             memory.upsert_session(
                 sid,
@@ -387,7 +391,8 @@ def _check_answer(event: dict[str, Any], payload: dict[str, Any] | None, db: str
     try:
         sid = str(event.get("session_id") or "").strip()
         recalled = json.loads(memory.pop_meta(RECALLED + sid) or "[]") if sid else []
-        note = notes.build(memory, answer, paths.detect_project(event.get("cwd") or None), recalled=recalled)
+        saved = json.loads(memory.pop_meta(SAVED + sid) or "[]") if sid else []
+        note = notes.build(memory, answer, paths.detect_project(event.get("cwd") or None), recalled=recalled, saved=saved)
         if sid and (text := notes.render(note)):
             memory.put_meta(PENDING_NOTE + sid, text)
         return note
@@ -405,7 +410,7 @@ def after_answer(
     """Stop hook: after every Claude reply, show a MemoryMesh note under it if useful, then update memory in the background.
 
     The answer itself is never changed. The note says where it disagrees with memory (asking which is correct),
-    what a change in it affects, and which facts memory has that it left out.
+    what a change in it affects, which facts memory has that it left out, and what was saved from the last exchange.
     """
     if _in_curator():
         return ""

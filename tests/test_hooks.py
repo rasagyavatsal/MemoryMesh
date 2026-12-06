@@ -160,6 +160,28 @@ def test_stop_hook_notes_facts_from_the_question_that_the_answer_leaves_out(db):
     assert hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=lambda a, p: "{}")) == ""
 
 
+def test_stop_hook_shows_what_was_saved_from_the_last_exchange(tmp_path):
+    db_path = str(tmp_path / "memory.db")
+    MemoryDB(db_path).close()
+    repo = tmp_path / "my-app"
+    (repo / ".git").mkdir(parents=True)
+
+    def runner(args, prompt):
+        ops = [{"action": "add", "subject": "my-app", "attribute": "port", "value": "8080", "project": "my-app"}] if "8080" in prompt.split("<input>")[-1] else []
+        return json.dumps({"structured_output": {"operations": ops}})
+
+    def stop(answer):
+        event = {"cwd": str(repo), "session_id": "sess-saved", "last_assistant_message": answer}
+        return hook.after_answer(json.dumps(event), db=db_path, background=False, curator=Curator(runner=runner))
+
+    assert stop("Got it, my-app now serves on port 8080.") == ""
+    out = json.loads(stop("Here is the nginx config for it, proxying to the app server."))
+    assert out["systemMessage"] == "MemoryMesh:\n- Saved from your last exchange: my-app.port = 8080."
+    reply = hook.prompt(json.dumps({"cwd": str(repo), "session_id": "sess-saved", "prompt": "the port is wrong"}), db=db_path)
+    assert "Saved from your last exchange: my-app.port = 8080" in reply and "something saved is wrong" in reply
+    assert stop("Anything else?") == ""
+
+
 def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
     db_path = str(tmp_path / "memory.db")
     repo = tmp_path / "my-app"
