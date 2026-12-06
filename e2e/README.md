@@ -12,6 +12,8 @@ The Desktop tests start the MCP server with the exact command `memorymesh instal
 
 Everything goes through `e2e/run.sh` on the server. `e2e/run.sh build` builds both images, `e2e/run.sh code` runs the Claude Code and Desktop MCP tests, `e2e/run.sh desktop` runs the Desktop app tests, and `e2e/run.sh all` runs both. Each run tests the commit that is checked out, starts a brand-new container that is deleted afterwards, and keeps logs, transcripts, a copy of the database and, for failures, screenshots under `~/memorymesh-e2e/runs/`. Sessions and the background curator use Haiku to keep subscription use low, and every `claude` call has a hard timeout.
 
+From your own machine, `e2e/remote.sh` does the same for whatever commit is checked out, from any worktree: it sends that commit to the server over SSH and runs `e2e/run.sh` there, `all` unless you name another command, such as `e2e/remote.sh code -k memory`. Commit first, since it tests commits. Tell it the server once with `git config e2e.host user@server`. Runs from different sessions take turns on the server.
+
 From GitHub, open Actions, pick "E2E on pavilion" and press "Run workflow". It only ever runs when someone starts it by hand, on the self-hosted runner labelled `pavilion`. Claude Code results are attached to the run; Desktop logs and screenshots stay on the server unless you tick the upload box, because they can show your account.
 
 ## One-time setup
