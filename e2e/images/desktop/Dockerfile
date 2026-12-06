@@ -44,5 +44,8 @@ ENV PATH=/home/tester/.local/bin:$PATH \
     DISPLAY=:99 \
     NO_AT_BRIDGE=0 \
     GTK_MODULES=gail:atk-bridge \
-    ACCESSIBILITY_ENABLED=1
+    ACCESSIBILITY_ENABLED=1 \
+    DESKTOP_FLAGS=--no-sandbox
+# Chromium's own sandbox can't create namespaces in an unprivileged container; the container
+# is the sandbox here, and the app is otherwise the stock package.
 ENTRYPOINT ["/usr/local/bin/mm-desktop-start"]

@@ -99,7 +99,7 @@ desktop_setup() {
   docker rm -f mm-e2e-desktop-setup >/dev/null 2>&1 || true
   docker run -d --init --name mm-e2e-desktop-setup \
     -v "$PROFILE:/home/tester" -v "$RUN/src:/src:ro" -v "$RUN/artifacts:/artifacts" \
-    -e DESKTOP_FLAGS="${DESKTOP_FLAGS:-}" \
+    -e DESKTOP_FLAGS="${DESKTOP_FLAGS:---no-sandbox}" \
     -p "$ip:5900:5900" --shm-size 2g \
     "$DESKTOP_IMAGE" setup >/dev/null
   for _ in $(seq 60); do
@@ -118,7 +118,7 @@ run_desktop() {
   mkdir -p "$RUN/artifacts/desktop"
   docker run --rm --init --name "mm-e2e-desktop-$STAMP" \
     -e E2E_IN_CONTAINER=1 -e PYTHONDONTWRITEBYTECODE=1 -e E2E_ARTIFACTS=/artifacts \
-    -e DESKTOP_FLAGS="${DESKTOP_FLAGS:-}" \
+    -e DESKTOP_FLAGS="${DESKTOP_FLAGS:---no-sandbox}" \
     -v "$PROFILE:/home/tester" -v "$RUN/src:/src:ro" -v "$RUN/artifacts/desktop:/artifacts" \
     --shm-size 2g --memory 6g \
     "$DESKTOP_IMAGE" test "$@"
