@@ -25,7 +25,10 @@ def _box(request, scratch: Path, name: str) -> Box:
 
 @pytest.fixture(scope="session")
 def scratch() -> Path:
-    path = Path(tempfile.mkdtemp(prefix="mm-e2e-"))
+    # Not under /tmp: MemoryMesh's sync deliberately skips sessions started in temporary folders.
+    work = Path.home() / "work"
+    work.mkdir(exist_ok=True)
+    path = Path(tempfile.mkdtemp(prefix="mm-e2e-", dir=work))
     yield path
     shutil.rmtree(path, ignore_errors=True)
 

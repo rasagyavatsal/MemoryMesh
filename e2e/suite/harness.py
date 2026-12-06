@@ -269,6 +269,21 @@ class Box:
         assert run.rc == 0, run.stderr[-1500:]
         return json.loads(run.stdout)
 
+    def query(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        """Call a MemoryDB method (e.g. as_of) with the plugin's own code and return its JSON result."""
+        code = (
+            "import json, sys\n"
+            "from memorymesh import paths\n"
+            "from memorymesh.db import MemoryDB\n"
+            "m, a, k = json.loads(sys.stdin.read())\n"
+            "db = MemoryDB(paths.personal_db())\n"
+            "print(json.dumps(getattr(db, m)(*a, **k), default=str))\n"
+            "db.close()\n"
+        )
+        run = self.run([str(self.python()), "-c", code], stdin=json.dumps([method, args, kwargs]), label="query")
+        assert run.rc == 0, run.stderr[-1500:]
+        return json.loads(run.stdout)
+
     # ---- database ----------------------------------------------------------------------------
     def rows(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         if not self.db.exists():
