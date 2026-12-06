@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -x "$ROOT/.venv/bin/python" ]; then
+    exec "$ROOT/.venv/bin/python" "$ROOT/scripts/check_commit_msg.py" "$1"
+fi
+exec python3 "$ROOT/scripts/check_commit_msg.py" "$1"
