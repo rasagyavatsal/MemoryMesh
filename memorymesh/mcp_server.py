@@ -20,25 +20,19 @@ from .db import ActionName, GraphOpInput, MemoryDB, OriginName, attr_slug
 ClientName = Literal["code", "desktop"]
 
 CODE_INSTRUCTIONS = (
-    "MemoryMesh is the user's personal bitemporal long-term memory graph across projects. "
-    "When MemoryMesh hooks are active (Claude Code), relevant facts are injected automatically and updates run in the background; "
-    "if no MemoryMesh context was injected in this session (e.g. Claude Desktop or Cowork plugin mode), proactively call `search_memory` before answering about the user's preferences, setup, projects, or past work, "
-    "and proactively call `update_memory` with structured fields (`action`, `subject`, `attribute`, `value`, `target_id`) whenever the user states a lasting fact, change, or correction. "
-    "Call `search_memory` for keyword/semantic lookups (or with `attention=True` to list open disputes and stale facts), "
-    "`inspect_memory` for a subject's full history, links, or bitemporal `as_of`/`believed_at` time travel, "
-    "`update_memory` to store/update/retract a fact immediately (either as a plain-English `note` or structured graph op), "
-    "`sync_sessions` to extract unsynced ~/.claude/ sessions on demand, and `resolve_dispute` ONLY after the user answers an open dispute. "
-    "Never store or quote secrets—store where the secret lives instead. Only call `purge_memory` when the user explicitly asks to wipe a value from history."
+    "MemoryMesh is the user's personal bitemporal memory graph across projects. "
+    "If automatic hooks did not inject context in this session, proactively call `search_memory` before answering about the user's setup, preferences, or projects, "
+    "and call `update_memory` with structured fields when they state lasting facts or changes. "
+    "Surface `[disputed]` and `[stale]` facts rather than guessing, and call `resolve_dispute` only after the user answers. "
+    "Never store secrets—store where they live instead. Only call `purge_memory` when explicitly asked."
 )
 
 DESKTOP_INSTRUCTIONS = (
-    "MemoryMesh is the user's personal bitemporal long-term memory graph shared across all projects and Claude apps. "
-    "Because Claude Desktop does not run automatic lifecycle hooks, YOU are responsible for proactive recall and updates: "
-    "1) Before answering questions involving the user's preferences, setup, projects, tools, servers, or past decisions, proactively call `search_memory` (or `inspect_memory` for version history or past dates, and `search_memory(attention=True)` for open disputes/stale facts). "
-    "2) Whenever the user states a lasting fact, preference, decision, version/config change, or correction, proactively call `update_memory` right away without waiting to be asked. "
-    "Check existing facts first (`search_memory` / `inspect_memory`), pick the right `action` (`add`, `reinforce`, `modify`, `replace`, `correct`, `coexist`, `dispute`, `retract`, or `historical`, with `target_id` when updating an existing fact), and pass structured fields directly (`subject`, `attribute`, `value`, `scope`='global' or `project`) so it works without requiring the `claude` CLI. "
-    "3) Never guess on `[disputed]` or `[stale]` facts—surface them to the user and call `resolve_dispute` ONLY after they confirm. "
-    "4) Never store or quote secrets—store where the secret lives instead. Only call `purge_memory` when explicitly asked."
+    "MemoryMesh is the user's personal bitemporal memory graph shared across projects and Claude apps. "
+    "Claude Desktop has no automatic hooks, so proactively call `search_memory` or `inspect_memory` before answering about the user's setup, preferences, or past decisions, "
+    "and proactively call `update_memory` with structured fields after checking existing facts whenever they state a lasting fact, change, or correction. "
+    "Surface `[disputed]` and `[stale]` facts instead of guessing, call `resolve_dispute` only after the user confirms, "
+    "never store secrets, and only call `purge_memory` when explicitly asked."
 )
 
 INSTRUCTIONS = CODE_INSTRUCTIONS
@@ -139,15 +133,13 @@ def build_server(
     def remember_prompt(note: str) -> str:
         if client == "desktop":
             return (
-                "Check existing MemoryMesh facts (`search_memory` / `inspect_memory`) and store or reconcile the note below "
-                "using `update_memory` with structured fields (`action`, `subject`, `attribute`, `value`, and `target_id` if updating). "
-                "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
+                "Check existing MemoryMesh facts and reconcile the note below using `update_memory` with structured fields. "
+                "Report what changed in one concise line and never resolve open disputes without asking me.\n\n"
                 f"Note:\n\n{note}"
             )
         return (
-            "Pass the note below to MemoryMesh `update_memory` so the Curator reconciles it against existing memory "
-            "(handling changes, corrections, refinements, coexistence, dependencies, and retractions). "
-            "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
+            "Pass the note below to MemoryMesh `update_memory`, report what changed in one concise line, "
+            "and never resolve open disputes without asking me.\n\n"
             f"Note:\n\n{note}"
         )
 

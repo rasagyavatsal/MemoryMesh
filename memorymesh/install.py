@@ -28,17 +28,16 @@ HOOKS = {
 }
 CLAUDE_MD = (
     f"{MARK_START}\n## MemoryMesh (personal memory)\n\n"
-    "MemoryMesh is my personal bitemporal long-term memory across all projects through the `memorymesh` MCP server and automatic hooks. "
-    "Use facts injected into context automatically rather than asking again; call `search_memory` or `inspect_memory` when deeper history or past dates matter. "
-    "Memory updates automatically after each reply and across `~/.claude/` sessions, and you can also call `update_memory` immediately when I ask you to remember or retract something. "
-    "Never guess on `[disputed]` or `[stale]` facts—surface them to me and settle disputes with `resolve_dispute` only after I answer.\n"
+    "MemoryMesh is my personal bitemporal memory across projects (`memorymesh` MCP server + automatic hooks). "
+    "Use injected facts instead of asking again, call `search_memory`/`inspect_memory` for deeper history, "
+    "and call `update_memory` when asked to remember or retract something. "
+    "Never guess on `[disputed]` or `[stale]` facts—ask me first and call `resolve_dispute` only after I answer.\n"
     f"{MARK_END}\n"
 )
 SKILL = (
     f"---\nname: remember\ndescription: Store or update a note in MemoryMesh.\nargument-hint: <note to remember>\n---\n\n"
     f"<!-- {SKILL_TAG}; `memorymesh install --uninstall` removes it -->\n\n"
-    "Pass the note below to MemoryMesh `update_memory` so the Curator reconciles it against existing memory (handling changes, corrections, refinements, coexistence, dependencies, and retractions). "
-    "Never store or quote secrets; report what changed in one concise line and never resolve open disputes without asking me.\n\n"
+    "Pass the note below to MemoryMesh `update_memory`, report what changed in one concise line, and never resolve open disputes without asking me.\n\n"
     "Note:\n\n$ARGUMENTS\n"
 )
 SKILLS = {"remember": (SKILL, "The /remember skill")}
