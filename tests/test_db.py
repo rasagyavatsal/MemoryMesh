@@ -224,3 +224,13 @@ def test_opens_database_with_legacy_questions_table(tmp_path):
     assert [r[0] for r in m.conn.execute("SELECT question FROM questions_legacy")] == ["Which one?"]
     m.close()
     MemoryDB(str(path)).close()  # opening again leaves things as they are
+
+
+def test_related_memories_include_other_projects_named_in_the_text():
+    m = MemoryDB()
+    m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11", "project": "e2e-api"})
+    m.apply_op({"action": "add", "subject": "billing", "attribute": "port", "value": "8080", "project": "shop"})
+    seen = {r["subject"] for r in m.related_memories("e2e-app", "We upgraded e2e-api from Python 3.11 to 3.13.")}
+    assert "e2e-api" in seen and "billing" not in seen
+    assert m.related_memories("e2e-app", "nothing relevant here") == []
+    m.close()

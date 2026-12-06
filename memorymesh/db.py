@@ -1487,9 +1487,13 @@ class MemoryDB:
     def related_memories(self, project: str = "", text: str = "", limit: int = 30) -> list[dict[str, Any]]:
         """Return compact existing memories relevant to a project and text snippet for the Curator Agent."""
         p = slug(project)
+        said = f"-{slug(text)}-"
+        # Facts from other projects count too when the text names their subject or project: the Curator
+        # may have filed them there, and must see them to update them instead of adding duplicates.
+        named = lambda r: bool(r.project) and (f"-{r.subject}-" in said or f"-{r.project}-" in said)
         rows = [
             r for r in self._rows_at(None)
-            if r.project in (p, "") and r.status in ("active", "disputed", "stale", "historical")
+            if (r.project in (p, "") or named(r)) and r.status in ("active", "disputed", "stale", "historical")
         ]
         if not rows:
             return []
