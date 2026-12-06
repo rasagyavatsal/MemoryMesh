@@ -18,7 +18,7 @@ import pyatspi
 ARTIFACTS = Path(os.environ.get("E2E_ARTIFACTS", "/artifacts"))
 APP_NAME = re.compile(r"claude", re.I)
 PERMISSION = re.compile(r"\b(allow once|always allow|allow for this chat|deny)\b", re.I)
-SIGN_IN = re.compile(r"\b(continue with google|continue with email|log in|sign in)\b", re.I)
+SIGN_IN = re.compile(r"^(continue with google|continue with email|get started)$|^sign in or create an account", re.I)
 
 
 class UIChanged(AssertionError):
@@ -125,7 +125,8 @@ def chat_input(app, timeout: float = 30):
         found = []
         for n in walk(app):
             st = _states(n)
-            if pyatspi.STATE_EDITABLE in st and pyatspi.STATE_SHOWING in st and (ext := _extents(n)) and ext[2] > 100:
+            if (pyatspi.STATE_EDITABLE in st and pyatspi.STATE_SHOWING in st and not re.search(r"mail|password|search", _name(n), re.I)
+                    and (ext := _extents(n)) and ext[2] > 100):
                 found.append((ext[1], n))
         if found:
             return max(found, key=lambda f: f[0])[1]
@@ -134,13 +135,13 @@ def chat_input(app, timeout: float = 30):
 
 
 def check_blockers(app) -> None:
-    text = all_text(app)
     for n in walk(app):
-        if _role(n) == "push button" and PERMISSION.search(_name(n)):
+        role, name = _role(n), _name(n)
+        if role in ("push button", "button") and PERMISSION.search(name):
             raise UIChanged("Claude Desktop is asking for permission to use a MemoryMesh tool. The tests never approve "
                             "that themselves: run e2e/run.sh desktop-setup and choose 'Always allow' for MemoryMesh.")
-    if chat_input(app, timeout=1) is None and SIGN_IN.search(text):
-        raise UIChanged("Claude Desktop is not signed in: run e2e/run.sh desktop-setup and sign in.")
+        if role in ("push button", "button", "document web") and SIGN_IN.search(name):
+            raise UIChanged("Claude Desktop is not signed in: run e2e/run.sh desktop-setup and sign in.")
 
 
 def xdo(*args: str) -> None:
@@ -161,7 +162,7 @@ def focus(node) -> None:
 def new_chat(app) -> None:
     """Open a fresh conversation through the app's own 'New chat' control, or its keyboard shortcut."""
     for n in walk(app):
-        if _role(n) in ("push button", "link") and re.search(r"\bnew chat\b", _name(n), re.I):
+        if _role(n) in ("push button", "button", "link") and re.search(r"\bnew chat\b", _name(n), re.I):
             try:
                 n.queryAction().doAction(0)
             except Exception:
