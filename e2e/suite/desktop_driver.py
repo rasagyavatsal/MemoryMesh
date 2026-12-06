@@ -124,6 +124,8 @@ def chat_input(app, timeout: float = 30):
     while time.monotonic() < deadline:
         found = []
         for n in walk(app):
+            if _role(n) == "entry" and re.search(r"prompt", _name(n), re.I) and pyatspi.STATE_SHOWING in _states(n):
+                return n
             st = _states(n)
             if (pyatspi.STATE_EDITABLE in st and pyatspi.STATE_SHOWING in st and not re.search(r"mail|password|search", _name(n), re.I)
                     and (ext := _extents(n)) and ext[2] > 100):
@@ -159,10 +161,22 @@ def focus(node) -> None:
     time.sleep(0.3)
 
 
-def new_chat(app) -> None:
-    """Open a fresh conversation through the app's own 'New chat' control, or its keyboard shortcut."""
+def chat_mode(app) -> None:
+    """The app can open on its Code tab; the tests talk to Claude on the chat ('Claude') tab."""
     for n in walk(app):
-        if _role(n) in ("push button", "button", "link") and re.search(r"\bnew chat\b", _name(n), re.I):
+        if _role(n) == "radio button" and _name(n) == "Claude":
+            if pyatspi.STATE_CHECKED not in _states(n):
+                n.queryAction().doAction(0)
+                time.sleep(3)
+            return
+    raise UIChanged("could not find Claude Desktop's 'Claude' (chat) tab")
+
+
+def new_chat(app) -> None:
+    """Open a fresh conversation through the app's own 'New' control, or its keyboard shortcut."""
+    chat_mode(app)
+    for n in walk(app):
+        if _role(n) in ("push button", "button", "link") and re.search(r"^new$|\bnew chat\b", _name(n), re.I):
             try:
                 n.queryAction().doAction(0)
             except Exception:

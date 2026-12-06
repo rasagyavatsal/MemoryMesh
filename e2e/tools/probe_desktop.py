@@ -18,7 +18,7 @@ try:
     app = ui.find_app(timeout=20)
     print("app:", app.name, "children:", app.childCount)
     for label in clicks:
-        hit = next((n for n in ui.walk(app) if ui._role(n) in ("push button", "button", "link") and ui._name(n) == label), None)
+        hit = next((n for n in ui.walk(app) if ui._role(n) in ("push button", "button", "link", "radio button") and ui._name(n) == label), None)
         print("click", label, "->", "found" if hit else "missing")
         if hit:
             hit.queryAction().doAction(0)

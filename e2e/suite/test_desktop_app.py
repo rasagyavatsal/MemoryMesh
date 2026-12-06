@@ -61,6 +61,7 @@ def app():
     try:
         window = ui.find_app()
         ui.check_blockers(window)
+        ui.chat_mode(window)
         if ui.chat_input(window, timeout=60) is None:
             raise ui.UIChanged("Claude Desktop started but no message box appeared")
         yield {"proc": proc, "app": window, "dumps": dumps}
