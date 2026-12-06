@@ -18,6 +18,11 @@ MAX_NOTES = 3
 NEAR = 60  # most characters allowed between the attribute's mention and the value the sentence gives it
 _GENERIC = set("version name value id type current default primary main number count date url path status level mode".split())
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+# Wording that proposes or reports a change ("upgrade to 3.13") rather than claiming what is true now.
+CHANGE = re.compile(
+    r"\b(?:upgrad|downgrad|chang|switch|migrat|bump|replac|updat|uninstall|remov|renam|mov(?:e|es|ed|ing)\b|set\b)",
+    re.I,
+)
 _HEDGED = re.compile(r"\bdisput|\bconflict|\bunclear\b|\bnot sure\b|\bunsure\b|\beither\b", re.I)
 
 
@@ -70,8 +75,8 @@ def _check(sentence: str, subject: str, attribute: str, implicit: bool, live: li
     if not subj_spans and not implicit:
         return None
     attr_spans = [m.span() for p in _attribute(attribute) for m in p.finditer(sentence)]
-    if not attr_spans:
-        return None
+    if not attr_spans or CHANGE.search(sentence):
+        return None  # a proposed change is not a claim about now; the note lists what it affects instead
     named = {r.context for r in live if r.context and _words(r.context, "-").search(sentence)}
     allowed = [r for r in live if not named or r.context in named or not r.context]
     shapes = {s.pattern: s for r in live if (s := _shape(r.value))}

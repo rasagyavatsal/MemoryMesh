@@ -26,7 +26,15 @@ def recall(memory, prompt):
 def test_a_planned_change_lists_what_depends_on_it(memory):
     note = notes.build(memory, "Upgrade server-a to Python 3.13 with pyenv, then restart the service.", "payments")
     assert note["points"] == [
-        "Disagrees: The answer says server-a.python_version is 3.13; memory says 3.12 since 2026-07-01 (from terminal).",
+        "Changing server-a.python_version affects payments-app.tests_pass = true, which depends on it; re-check it afterwards.",
+    ]
+    assert "Which is correct?" not in notes.render(note)
+
+
+def test_a_wrong_claim_is_a_disagreement_and_also_lists_what_depends_on_it(memory):
+    note = notes.build(memory, "server-a runs Python 3.11, so pin numpy below 2.", "payments")
+    assert note["points"] == [
+        "Disagrees: The answer says server-a.python_version is 3.11; memory says 3.12 since 2026-07-01 (from terminal).",
         "Changing server-a.python_version affects payments-app.tests_pass = true, which depends on it; re-check it afterwards.",
     ]
     text = notes.render(note)

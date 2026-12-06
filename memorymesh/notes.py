@@ -7,20 +7,15 @@ previous exchange. The answer itself is never changed, and nothing in memory cha
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from . import conflicts
-from .conflicts import label, mentions_attribute, names
+from .conflicts import CHANGE, label, mentions_attribute, names
 from .db import LIVE_STATUSES, MemoryDB
 
 MAX_POINTS = 4  # disagreements, knock-on effects and left-out facts together; the saved line is extra
 MAX_SAVED = 3
 SAVED_ACTIONS = {"add", "replace", "modify", "correct", "coexist", "dispute", "historical"}
-_CHANGE = re.compile(
-    r"\b(?:upgrad|downgrad|chang|switch|migrat|bump|replac|updat|uninstall|remov|renam|mov(?:e|es|ed|ing)\b|set\b)",
-    re.I,
-)
 
 
 def _key(d: dict[str, Any]) -> tuple[str, str, str]:
@@ -29,7 +24,7 @@ def _key(d: dict[str, Any]) -> tuple[str, str, str]:
 
 def affected(memory: MemoryDB, sc: conflicts.Scan, touched: set[tuple[str, str, str]]) -> list[str]:
     """Facts that depend on one the answer changes (or states differently), unless the answer already covers them."""
-    keys = set(touched) | {k for k in sc.slots if any(_CHANGE.search(s) for s in sc.about(k))}
+    keys = set(touched) | {k for k in sc.slots if any(CHANGE.search(s) for s in sc.about(k))}
     out, seen = [], set()
     for key in sorted(keys):
         ids = [r.memory_id for r in sc.slots.get(key, []) if r.status in LIVE_STATUSES]
