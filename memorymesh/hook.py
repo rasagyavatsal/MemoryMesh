@@ -1,4 +1,4 @@
-"""Claude Code hooks: automatic session sync, active recall, Stop after-answer updates, and tool checks."""
+"""Claude Code hooks: automatic session sync, active recall, Stop after-answer checks and updates, and tool checks."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from . import embeddings, paths, sync
+from . import conflicts, embeddings, paths, sync
 from .curator import Curator, CuratorError, find_claude
 from .db import LIVE_STATUSES, MemoryDB, attr_slug
 
@@ -21,6 +21,7 @@ MAX_ITEMS = 8
 MAX_FACTS = 6
 BG_SYNC_COOLDOWN_SEC = 300
 BG_SYNC_LIMIT = 5
+PENDING_NOTE = "conflict_note:"
 
 
 def _in_curator() -> bool:
@@ -325,11 +326,17 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
         failed = False
         if text and payload.get("worth_curating", True):
             cur = curator or Curator()
+            extra: dict[str, Any] = {"session_title": payload.get("title") or ""}
+            if payload.get("conflicts"):
+                extra["answer_conflicts_with_memory"] = {
+                    "note": "The assistant's answer disagreed with memory on these points and the user has been asked which is "
+                            "correct. Do not record the assistant's values for them; only the user's reply settles them.",
+                    "points": payload["conflicts"],
+                }
             try:
                 curated = cur.curate(
                     memory, text, project=project, source="user",
-                    session_id=sid, mode="turn",
-                    extra_context={"session_title": payload.get("title") or ""},
+                    session_id=sid, mode="turn", extra_context=extra,
                 )
             except CuratorError:
                 failed = True
@@ -352,6 +359,23 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
         memory.close()
 
 
+def _check_answer(event: dict[str, Any], payload: dict[str, Any] | None, db: str | None) -> list[dict[str, Any]]:
+    """Find where the answer disagrees with memory and keep the note for the next prompt, so Claude knows what the user was asked."""
+    answer = str(event.get("last_assistant_message") or "")
+    if not answer.strip() and payload:
+        answer = next((t["text"] for t in reversed(payload["turns"]) if t["role"] == "assistant"), "")
+    memory = _open_existing(db) if answer.strip() else None
+    if memory is None:
+        return []
+    try:
+        found = conflicts.find_conflicts(memory, answer, paths.detect_project(event.get("cwd") or None))
+        if found and (sid := str(event.get("session_id") or "").strip()):
+            memory.put_meta(PENDING_NOTE + sid, conflicts.render(found))
+        return found
+    finally:
+        memory.close()
+
+
 def after_answer(
     stdin: str = "",
     db: str | None = None,
@@ -359,15 +383,26 @@ def after_answer(
     background: bool = True,
     curator: Curator | None = None,
 ) -> str:
-    """Stop hook: after every Claude reply, check if memory should be updated (zero-lag background worker)."""
+    """Stop hook: after every Claude reply, note where it disagrees with memory, then update memory in the background.
+
+    The answer itself is never changed: a disagreement is shown to the user as a note under it, asking which is correct.
+    """
     if _in_curator():
         return ""
     event = _event(stdin)
     if not event or event.get("stop_hook_active"):
         return ""
     payload = _extract_turn_payload(event, db)
-    if payload is None:
-        return ""
+    found: list[dict[str, Any]] = []
+    with suppress(Exception):
+        found = _check_answer(event, payload, db)
+    if payload is not None:
+        payload["conflicts"] = [conflicts.describe(n) for n in found]
+        _update_memory(payload, db, background=background, curator=curator)
+    return json.dumps({"systemMessage": conflicts.render(found)}) if found else ""
+
+
+def _update_memory(payload: dict[str, Any], db: str | None, *, background: bool, curator: Curator | None) -> None:
     if not payload["worth_curating"]:
         if payload["session_id"] and (mem := _open_existing(db)) is not None:
             try:
@@ -377,12 +412,12 @@ def after_answer(
                 )
             finally:
                 mem.close()
-        return ""
+        return
     if not background:
         after_answer_worker(payload, db=db, curator=curator)
-        return ""
+        return
     if find_claude() is None:
-        return ""
+        return
     cmd = [sys.executable, "-m", "memorymesh", "hook", "after-answer-worker"]
     env = {**os.environ, **({"MEMORYMESH_DB": db} if db else {})}
     with suppress(OSError):
@@ -393,7 +428,6 @@ def after_answer(
         if proc.stdin:
             proc.stdin.write(json.dumps(payload).encode("utf-8"))
             proc.stdin.close()
-    return ""
 
 
 def tool_output(stdin: str = "", db: str | None = None) -> str:

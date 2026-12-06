@@ -114,6 +114,33 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
     assert len(called) == 1
 
 
+def test_stop_hook_appends_a_note_when_the_answer_disagrees_with_memory(db):
+    path, repo = db
+    prompts = []
+
+    def runner(args, prompt):
+        prompts.append(prompt)
+        return json.dumps({"structured_output": {"operations": []}})
+
+    def stop(answer, sid="sess-note", **extra):
+        event = {"cwd": repo, "session_id": sid, "last_assistant_message": answer, **extra}
+        return hook.after_answer(json.dumps(event), db=path, background=False, curator=Curator(runner=runner))
+
+    out = json.loads(stop("Use port 5432 to reach shop-db on staging."))
+    assert out == {"systemMessage": out["systemMessage"]}
+    assert "The answer says shop-db.port (staging) is 5432; memory says 5433" in out["systemMessage"]
+    assert "Which is correct?" in out["systemMessage"]
+    assert "answer_conflicts_with_memory" in prompts[-1] and "Do not record the assistant's values" in prompts[-1]
+
+    m = MemoryDB(path)
+    assert m.current("shop-db", "port", context="staging", project="client-shop")["value"] == "5433"
+    assert "5432" in m.pop_meta("conflict_note:sess-note")
+    m.close()
+
+    assert stop("Use port 5433 to reach shop-db on staging.") == ""
+    assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""
+
+
 def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
     db_path = str(tmp_path / "memory.db")
     repo = tmp_path / "my-app"
