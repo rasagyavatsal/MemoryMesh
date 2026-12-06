@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.21.1...v0.22.0) (2026-12-06)
+
+
+### Features
+
+* **dashboard:** drag subject cards and gather links around a click ([e146649](https://github.com/rasagyavatsal/MemoryMesh/commit/e14664953039e2da6fc12d8b5e7e37db1e582577))
+* **dashboard:** draw arrows between linked subjects and facts ([6108253](https://github.com/rasagyavatsal/MemoryMesh/commit/6108253f68d57e173645806adc53456d2304e282))
+* **dashboard:** make the subject overview a zoomable canvas ([e8d2a2c](https://github.com/rasagyavatsal/MemoryMesh/commit/e8d2a2c06474889d16e261b6634ac73d7b92d078))
+* **dashboard:** move to a sidebar layout with one page at a time ([5b360dd](https://github.com/rasagyavatsal/MemoryMesh/commit/5b360dd29cfc01ccf1dedfe2bf735e6274b3e3ec))
+
+
+### Bug Fixes
+
+* **dashboard:** keep cards clear of a selected subject with no links ([c6a414b](https://github.com/rasagyavatsal/MemoryMesh/commit/c6a414b65b7cd23d38a981c66a816be446858e5c))
+* **dashboard:** keep the memory graph legible as facts grow ([a72c373](https://github.com/rasagyavatsal/MemoryMesh/commit/a72c37305b9239c62ea2df4c115a36c76bc8f4c8))
+* **dashboard:** place subject cards only by the automatic layout ([99ec13a](https://github.com/rasagyavatsal/MemoryMesh/commit/99ec13ad84ebb3dd92cdc07d2adc31f19096dcad))
+* **dashboard:** replace the force-laid graph with subject lanes and link maps ([8ef0374](https://github.com/rasagyavatsal/MemoryMesh/commit/8ef037452fbe90f22caef14c995f9c9f49d4d0c6))
+* **dashboard:** say fact, not node, in the empty inspector ([20612fd](https://github.com/rasagyavatsal/MemoryMesh/commit/20612fd24737e2fb74485ae1a89c4c8b34d46d6e))
+
 ## [0.21.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.21.0...v0.21.1) (2026-12-06)
 
 
