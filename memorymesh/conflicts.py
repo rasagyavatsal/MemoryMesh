@@ -62,7 +62,14 @@ def _best(rows: list[Memory]) -> Memory:
 
 
 def label(subject: str, attribute: str, context: str) -> str:
-    return f"{subject}.{attribute}{' (' + context + ')' if context else ''}"
+    """A fact's name in plain words: shop-db, port, staging -> "shop-db's port (staging)"."""
+    return f"{subject}'s {attribute.replace('_', ' ')}{' (' + context + ')' if context else ''}"
+
+
+def short(value: str, limit: int = 60) -> str:
+    """A value cut to fit in one sentence, so a long stored note doesn't bury the point."""
+    v = " ".join(str(value).split())
+    return v if len(v) <= limit else v[: limit - 1].rstrip() + "…"
 
 
 def _since(r: Memory) -> str:
@@ -119,8 +126,9 @@ def names(text: str, subject: str) -> bool:
     return bool(_words(subject, "-").search(text))
 
 
-def mentions_attribute(text: str, attribute: str) -> bool:
-    return any(p.search(text) for p in _attribute(attribute))
+def mentions_attribute(text: str, attribute: str, every: bool = False) -> bool:
+    """Whether `text` mentions the attribute: any of its meaningful words, or with `every`, all of them."""
+    return (all if every else any)(p.search(text) for p in _attribute(attribute))
 
 
 @dataclass
@@ -189,10 +197,10 @@ def find_conflicts(memory: MemoryDB, answer: str, project: str = "", seen: Scan 
 
 def describe(note: dict[str, Any]) -> str:
     what = label(note["subject"], note["attribute"], note.get("context") or "")
-    mem = " or ".join(note["memory"])
+    mem, said = " or ".join(short(v) for v in note["memory"]), short(note["said"])
     if note["kind"] == "disputed":
-        return f"The answer says {what} is {note['said']}, but memory has an open dispute between {mem}."
+        return f"The answer says {what} is {said}, but memory has an open dispute between {mem}."
     if note["kind"] == "old_value":
         until = f" until {note['until']}" if note.get("until") else ""
-        return f"The answer says {what} is {note['said']}, but memory has that as the old value{until}; it is now {mem}{note.get('since', '')}."
-    return f"The answer says {what} is {note['said']}; memory says {mem}{note.get('since', '')}."
+        return f"The answer says {what} is {said}, but memory has that as the old value{until}; it is now {mem}{note.get('since', '')}."
+    return f"The answer says {what} is {said}; memory says {mem}{note.get('since', '')}."

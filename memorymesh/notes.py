@@ -1,8 +1,9 @@
-"""The note MemoryMesh shows under Claude's answer.
+"""The note MemoryMesh asks Claude to add under its answer.
 
-Most important first, it lists where the answer disagrees with memory, what a change in the answer
-affects, facts memory found for the question that the answer left out, and what memory saved from the
-previous exchange. The answer itself is never changed, and nothing in memory changes until the user says.
+It covers where the answer disagrees with memory and what a change in the answer affects, plus what
+memory saved from the previous exchange when there is already something to say. The Stop hook hands
+it to Claude, which tells the user in a sentence or two of chat. The answer itself is never changed,
+and nothing in memory changes until the user says.
 """
 
 from __future__ import annotations
@@ -10,10 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from . import conflicts
-from .conflicts import CHANGE, label, mentions_attribute, names
+from .conflicts import CHANGE, label, mentions_attribute, names, short
 from .db import LIVE_STATUSES, MemoryDB
 
-MAX_POINTS = 4  # disagreements, knock-on effects and left-out facts together; the saved line is extra
+MAX_POINTS = 3  # disagreements and knock-on effects together
 MAX_SAVED = 3
 SAVED_ACTIONS = {"add", "replace", "modify", "correct", "coexist", "dispute", "historical"}
 
@@ -23,8 +24,15 @@ def _key(d: dict[str, Any]) -> tuple[str, str, str]:
 
 
 def changed(sc: conflicts.Scan) -> set[tuple[str, str, str]]:
-    """Facts the answer proposes or reports changing ("upgrade server-a to Python 3.13")."""
-    return {k for k in sc.slots if any(CHANGE.search(s) for s in sc.about(k))}
+    """Facts the answer proposes or reports changing ("upgrade server-a to Python 3.13").
+
+    The sentence must name the subject and every meaningful word of the attribute, so a passing
+    "the plugin updates" doesn't count as changing some fact about the project.
+    """
+    return {
+        k for k in sc.slots
+        if any(CHANGE.search(s) and names(s, k[1]) and mentions_attribute(s, k[2], every=True) for s in sc.sentences)
+    }
 
 
 def affected(memory: MemoryDB, sc: conflicts.Scan, keys: set[tuple[str, str, str]]) -> list[str]:
@@ -37,62 +45,50 @@ def affected(memory: MemoryDB, sc: conflicts.Scan, keys: set[tuple[str, str, str
                 continue
             seen.add(_key(d))
             out.append(
-                f"Changing {label(key[1], key[2], '')} affects {label(d['subject'], d['attribute'], d['context'])} = {d['value']}, "
-                "which depends on it; re-check it afterwards."
+                f"Changing {label(key[1], key[2], '')} may affect {label(d['subject'], d['attribute'], d['context'])} "
+                f"(now {short(d['value'], 40)}), which depends on it."
             )
     return out
 
 
-def missed(sc: conflicts.Scan, recalled: list[dict[str, Any]], skip: set[tuple[str, str, str]]) -> list[str]:
-    """Facts memory found for the question that the answer talks around but leaves out."""
-    lower = sc.answer.lower()
-    out = []
-    for h in recalled:
-        vals = [str(v) for v in h.get("values") or [] if str(v).strip()]
-        if _key(h) in skip or h.get("status") != "active" or not vals or any(v.lower() in lower for v in vals):
-            continue
-        ctx = h.get("context") or ""
-        named = names(sc.answer, h["subject"]) or (ctx and names(sc.answer, ctx)) or (h["project"] and h["subject"] == h["project"])
-        if named and mentions_attribute(sc.answer, h["attribute"]):
-            out.append(f"Memory also has {label(h['subject'], h['attribute'], ctx)} = {' / '.join(vals)}, which the answer leaves out.")
-    return out
-
-
 def saved_lines(results: list[dict[str, Any]]) -> list[str]:
-    """Short 'subject.attribute = value' lines for what the curator stored from a turn."""
+    """Short names, with a short value, for what the curator stored from a turn."""
     out = []
     for res in results:
         m = res.get("memory")
         if res.get("action") in SAVED_ACTIONS and m:
-            line = f"{label(m['subject'], m['attribute'], m['context'])} = {m['value']}"
-            out.append(line + (" (disputed; you'll be asked)" if res["action"] == "dispute" else ""))
+            line = f"{label(m['subject'], m['attribute'], m['context'])} ({short(m['value'], 40)})"
+            out.append(line + (", disputed, so the user will be asked" if res["action"] == "dispute" else ""))
     return out
 
 
-def build(
-    memory: MemoryDB,
-    answer: str,
-    project: str = "",
-    recalled: list[dict[str, Any]] | None = None,
-    saved: list[str] | None = None,
-) -> dict[str, Any]:
+def build(memory: MemoryDB, answer: str, project: str = "", saved: list[str] | None = None) -> dict[str, Any]:
     sc = conflicts.scan(memory, answer, project)
     found = conflicts.find_conflicts(memory, answer, project, seen=sc) if sc.slots else []
     touched = {_key(c) for c in found} | changed(sc)
-    points = [f"Disagrees: {conflicts.describe(c)}" for c in found]
+    points = [conflicts.describe(c) for c in found]
     points += affected(memory, sc, touched) if touched else []
-    points += missed(sc, recalled or [], touched) if sc.answer.strip() else []
     return {"conflicts": found, "points": points[:MAX_POINTS], "saved": list(dict.fromkeys(saved or []))}
 
 
 def render(note: dict[str, Any]) -> str:
-    """The text shown to the user under the answer, or '' when there is nothing worth saying."""
-    lines = [f"- {p}" for p in note["points"]]
+    """What the Stop hook hands Claude, or '' when there is nothing worth interrupting the user for.
+
+    Saved facts alone never make a note: they ride along only when there is already a point to make.
+    """
+    if not note["points"]:
+        return ""
+    lines = ["MemoryMesh checked your answer against the user's memory:", *[f"- {p}" for p in note["points"]]]
     if saved := note["saved"]:
         more = f" and {len(saved) - MAX_SAVED} more" if len(saved) > MAX_SAVED else ""
-        lines.append(f"- Saved from your last exchange: {'; '.join(saved[:MAX_SAVED])}{more}.")
-    if not lines:
-        return ""
-    if note["conflicts"]:
-        lines.append("Which is correct? Reply and Claude will update memory to match; nothing changes until you say.")
-    return "\n".join(["MemoryMesh:", *lines])
+        lines.append(f"It also saved from the previous exchange: {'; '.join(saved[:MAX_SAVED])}{more}.")
+    ask = (
+        " Where your answer and memory disagree, ask which is right. Don't change memory until the user replies; then "
+        "update it with update_memory (or resolve_dispute for an open dispute)."
+        if note["conflicts"] else ""
+    )
+    lines.append(
+        'Tell the user this under your answer in one or two short, plain sentences starting with "MemoryMesh:". '
+        "Use plain names, not internal keys, and don't repeat or redo your answer." + ask
+    )
+    return "\n".join(lines)
