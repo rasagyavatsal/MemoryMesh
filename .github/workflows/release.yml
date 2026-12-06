@@ -1,3 +1,10 @@
+# Releases MemoryMesh from its Conventional Commits.
+#
+# On every push to main, release-please keeps a release pull request open
+# that bumps the version and adds the changes to CHANGELOG.md. Merging that
+# pull request tags the release and creates it on GitHub, where people
+# install it from. The repository must allow GitHub Actions to create pull
+# requests (Settings, Actions, General).
 name: Release
 
 on:
