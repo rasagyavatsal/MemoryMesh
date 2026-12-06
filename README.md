@@ -16,7 +16,7 @@ as_of 2026-08-05       -> eu-central-1  (what was true in reality)
 believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's email arrived)
 ```
 
-MemoryMesh also checks each answer against memory. If Claude says something memory disagrees with (an old Python version, the wrong region, one side of an open dispute), the answer stays as written and a note under it shows what memory says and asks which is correct; memory changes only after you reply. See `memorymesh/conflicts.py`.
+MemoryMesh also reads each answer against memory and, when it has something to add, shows a short note under it. The note points out where the answer disagrees with memory and asks which is correct, what a proposed change would affect, facts memory found for your question that the answer left out, and what it saved from your last exchange. The answer stays as written, and memory changes only after you reply. See `memorymesh/notes.py` and `memorymesh/conflicts.py`.
 
 ## Running it
 
