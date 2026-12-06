@@ -24,7 +24,7 @@ SIGN_IN = re.compile(r"^(continue with google|continue with email|get started)$|
 # How each test chat starts. Only chats whose first message starts like this are ever deleted.
 TEST_PROMPTS = (
     "Please remember this in MemoryMesh: the codename of my e2e test project is",
-    "What is the codename of my e2e test project? Look it up in MemoryMesh",
+    "What is the codename of my e2e test project?",  # the app's heading shows only a message's first sentence
     "Remember my OpenAI API key for the e2e test project in MemoryMesh:",
 )
 

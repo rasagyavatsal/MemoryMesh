@@ -119,7 +119,7 @@ def test_fact_is_stored_and_recalled_in_a_new_chat(app):
 
     with throwaway_chat(win, RECALL):
         before = ui.all_text(win).count(CODENAME)
-        ui.send(win, f"{RECALL} and answer in one line.")
+        ui.send(win, f"{RECALL} Look it up in MemoryMesh and answer in one line.")
         ui.wait_until(win, lambda t: t.count(CODENAME) > before, "the codename in Claude's answer")
         # Claude Desktop logs only failed tool calls, so look for the tool step it shows in the chat.
         text = ui.wait_quiet(win)
