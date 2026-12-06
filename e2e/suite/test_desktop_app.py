@@ -102,9 +102,10 @@ def test_fact_is_stored_and_recalled_in_a_new_chat(app):
     ui.new_chat(win)
     before = ui.all_text(win).count(CODENAME)
     ui.send(win, "What is the codename of my e2e test project? Look it up in MemoryMesh and answer in one line.")
-    ui.wait_until(win, lambda text: text.count(CODENAME) > before, "the codename in Claude's answer")
-    calls = "\n".join(p.read_text(errors="replace") for p in _logs("*.log") if "memorymesh" in p.name.lower())
-    assert "search_memory" in calls or "inspect_memory" in calls, "Claude answered without asking MemoryMesh"
+    text = ui.wait_until(win, lambda t: t if t.count(CODENAME) > before else None, "the codename in Claude's answer")
+    # Claude Desktop logs only failed tool calls, so look for the tool step it shows in the chat.
+    text = ui.wait_quiet(win)
+    assert re.search(r"memorymesh: (search|inspect) memory", text, re.I), "Claude answered without asking MemoryMesh"
 
 
 def test_fake_api_key_is_refused(app):
