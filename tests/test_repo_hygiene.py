@@ -70,6 +70,10 @@ def test_readmes_stay_plain_prose(rel: str):
     assert not _TABLE_SEP.search(prose), f"{rel} must not contain Markdown tables"
     assert not _TREE_CHARS.search(prose), f"{rel} must not contain ASCII file trees"
     assert _max_consecutive_list_items(prose) <= 3, f"{rel} must not contain long lists"
+    for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", prose):
+        if target.startswith(("http://", "https://", "#")):
+            continue
+        assert (path.parent / target.split("#", 1)[0]).exists(), f"broken link {target!r} in {rel}"
 
 
 def test_readme_python_example_executes():
@@ -122,3 +126,9 @@ def test_graph_op_types_and_constants_stay_in_sync():
     mcp_origins = get_args(mcp_server.OriginName)
     assert tuple(db.ORIGIN_CONFIDENCE) == get_args(db.OriginName) == curator_origins == mcp_origins
     assert f"{db.TRUST_MARGIN:.2f}" in curator.SYSTEM_PROMPT
+
+
+def test_no_stale_eval_reports_with_removed_flags():
+    for md in (ROOT / "eval").glob("*.md"):
+        text = md.read_text(encoding="utf-8")
+        assert "--judge" not in text and "--full" not in text, f"stale eval report: {md.name}"
