@@ -16,33 +16,49 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
-header,.replay{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
-header h1{font-size:17px;margin:0;letter-spacing:-.02em}
-.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
+.badge{font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--panel2);color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
 .badge.live{background:rgba(43,138,62,.15);color:var(--active)}
-.spacer{flex:1}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--panel2);font-size:12px;color:var(--muted);border:1px solid transparent;cursor:default}
-.chip.filter{cursor:pointer}.chip.filter.on{border-color:var(--accent);color:var(--text);font-weight:600}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
 .btn{border:1px solid var(--border);background:var(--panel);padding:5px 11px;border-radius:7px;cursor:pointer;font-size:12.5px}
 .btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn.small{padding:3px 8px;font-size:11.5px}
-.replay .when{min-width:240px;font-size:12.5px}.replay .when b{font-family:var(--mono)}
-.replay .track{flex:1;min-width:220px}
-.replay input[type=range]{width:100%;accent-color:var(--accent)}
-main{display:grid;grid-template-columns:320px minmax(0,1fr) 360px;gap:12px;padding:12px 16px;height:calc(100vh - 108px);min-height:600px}
-.col{display:flex;flex-direction:column;gap:12px;min-height:0}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
-.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 6px;border-bottom:1px solid var(--border)}
-.panel h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0}
-.scroll{overflow:auto;min-height:0}.pad{padding:10px 12px}
-input[type=text],input[type=number],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font-size:12.5px}
+input[type=text],input[type=search],input[type=number],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font-size:12.5px}
 textarea{resize:vertical;min-height:76px}
 .row{display:flex;gap:6px;margin-top:8px}.row>*{flex:1}
-.tabs{display:flex;gap:4px}.tab{border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--muted)}
-.tab.on{background:var(--panel2);color:var(--text);font-weight:600}
-#graph{flex:1;min-height:240px;overflow:auto;position:relative}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);height:100vh}
+.side{display:flex;flex-direction:column;gap:2px;padding:12px 10px;background:var(--panel);border-right:1px solid var(--border);overflow:auto}
+.brand{display:flex;align-items:center;gap:8px;padding:2px 8px 12px;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.nv{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:none;border-radius:7px;background:none;color:var(--muted);cursor:pointer;text-align:left;font-size:13px}
+.nv:hover{background:var(--panel2);color:var(--text)}.nv.on{background:var(--panel2);color:var(--text);font-weight:600}
+.nv .ct{margin-left:auto;font-size:11px;color:var(--muted);font-weight:400}
+.nv .ct.warn{padding:0 7px;border-radius:999px;background:rgba(224,142,0,.16);color:var(--disputed);font-weight:600}
+.nv .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec{font-size:11px;color:var(--muted);padding:16px 8px 4px}
+.side-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--border)}
+.side-foot .db{padding:8px 8px 0;font-size:10.5px;word-break:break-all}
+.mainc{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
+.search{position:relative;flex:1;max-width:520px}
+.pop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:100%;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.25);padding:6px 10px;display:none}
+.pop.open{display:block}
+.timewrap{position:relative}.timewrap .pop{left:auto;right:0;width:380px;padding:12px}
+.time-row{display:flex;align-items:center;gap:8px}.time-row input[type=range]{flex:1;accent-color:var(--accent)}
+.pop h4{margin:12px 0 2px;font-size:11px;color:var(--muted);font-weight:600}
+#status-line{margin-left:auto;display:flex;gap:12px;font-size:12px;color:var(--muted);white-space:nowrap}
+#status-line .dot{width:7px;height:7px;margin-right:4px}
+.page{flex:1;min-height:0;display:flex;flex-direction:column}.page[hidden]{display:none}
+.page.scroll{overflow:auto;padding:16px}
+.ghead{display:flex;align-items:center;gap:10px;padding:10px 16px 8px;border-bottom:1px solid var(--border)}
+.ghead .hint{font-size:12.5px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.gbody.open{grid-template-columns:minmax(0,1fr) 360px}
+.drawer{display:none;border-left:1px solid var(--border);background:var(--panel);overflow:auto;min-height:0}
+.gbody.open .drawer{display:block}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 0}
+.narrow{max-width:820px}
+.pad{padding:10px 12px}
+#graph{min-height:240px;overflow:auto;position:relative}
 #graph.subject,#graph.picked{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);overflow:hidden}
 #graph.subject>div,#graph.picked>div{overflow:auto;min-height:0;position:relative}
 .ov{position:relative;padding:12px;column-width:190px;column-gap:16px}
@@ -74,15 +90,15 @@ svg.elines{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow
 .ek{font-size:10.5px;font-weight:700}
 .el{font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.el .dot{width:6px;height:6px}
 .ecenter{position:relative;z-index:1;margin:8px 0;padding:8px 10px;border:1px solid var(--accent);box-shadow:0 0 0 1px var(--accent);border-radius:8px;background:var(--panel)}
-.legend{display:flex;flex-wrap:wrap;gap:10px;padding:7px 12px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
-.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
 .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.03em}
 .s-active{background:var(--active)}.s-historical{background:var(--historical)}.s-disputed{background:var(--disputed)}.s-rejected{background:var(--rejected)}.s-stale{background:var(--stale)}.s-none,.s-context_dependent{background:var(--muted)}
 .a-add,.a-coexist{background:#4c6ef5}.a-reinforce,.a-resolve{background:var(--active)}.a-replace,.a-modify,.a-correct{background:#0c8599}.a-historical{background:var(--historical)}.a-reject,.a-retract,.a-purge{background:var(--rejected)}.a-dispute{background:var(--disputed)}.a-stale{background:var(--stale)}
 .card{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:7px 0;background:var(--panel2);transition:border-color .15s}
+.pop .card{background:var(--panel)}
 .card.selectable{cursor:pointer}.card.selectable:hover{border-color:var(--accent)}
 .card.active-sess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.card .val{font-size:16px;font-weight:700;font-family:var(--mono);margin:2px 0;word-break:break-word}
+.card .val{font-size:13.5px;font-weight:600;margin:3px 0;word-break:break-word;line-height:1.4}
+.ver .vv{font-family:var(--mono);font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .muted{color:var(--muted);font-size:12px}.mono{font-family:var(--mono)}
 .qcard{border-left:3px solid var(--disputed);background:var(--panel2);padding:8px 10px;border-radius:0 7px 7px 0;margin:7px 0}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding:5px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--border)}
@@ -107,111 +123,87 @@ details.adv{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
 details.adv summary{cursor:pointer;font-size:12px;color:var(--muted);user-select:none}
 .toast-float{position:fixed;right:18px;bottom:18px;z-index:50;max-width:420px;padding:9px 13px;border-radius:8px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.22);font-size:12.5px;display:none}
 .toast-float.err{border-left-color:var(--rejected)}
-@media(max-width:1120px){main{grid-template-columns:1fr;height:auto}#graph{height:420px}}
+@media(max-width:860px){.app{grid-template-columns:1fr;height:auto}.side{flex-direction:row;flex-wrap:wrap;border-right:none;border-bottom:1px solid var(--border)}.sec,.side-foot,#proj-list{display:none}.gbody.open{grid-template-columns:1fr}#graph{height:480px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>MemoryMesh</h1>
-  <span class="badge" id="mode-badge"></span>
-  <span class="muted" id="db-label"></span>
-  <span class="spacer"></span>
-  <div class="chips" id="status-chips"></div>
-  <button class="btn primary small" id="btn-open-add" style="display:none">+ Add Claim</button>
-  <button class="btn small" id="btn-sync" style="display:none" title="Extract unsynced ~/.claude sessions">Sync ~/.claude</button>
-  <button class="btn small" id="btn-demo" style="display:none" title="Load SNH '26 conflict & bitemporal demo">Load SNH Demo</button>
-</header>
+<div class="app">
+<nav class="side" aria-label="Dashboard">
+  <div class="brand">MemoryMesh <span class="badge" id="mode-badge"></span></div>
+  <button class="nv on" data-page="graph">Graph</button>
+  <button class="nv" data-page="disputes">Disputes <span class="ct" id="nav-q"></span></button>
+  <button class="nv" data-page="activity">Activity</button>
+  <button class="nv" data-page="sessions">Sessions <span class="ct" id="nav-s"></span></button>
+  <div class="sec">Projects</div>
+  <div id="proj-list"></div>
+  <div class="side-foot">
+    <button class="nv" id="btn-open-add" style="display:none">+ Add claim</button>
+    <button class="nv" id="btn-sync" style="display:none" title="Extract unsynced ~/.claude sessions">Sync ~/.claude</button>
+    <button class="nv" id="btn-demo" style="display:none" title="Load the SNH '26 conflict and bitemporal demo">Load demo</button>
+    <div class="muted db" id="db-label"></div>
+  </div>
+</nav>
 
-<div class="replay">
-  <button class="btn small" id="btn-play">▶ Replay</button>
-  <div class="when" id="when-label"></div>
-  <div class="track"><input type="range" id="slider" min="0" max="0" value="0" aria-label="Timeline replay"></div>
-  <div class="chips" id="proj-chips"></div>
-</div>
-
-<main>
-  <div class="col">
-    <div class="panel" style="flex:1.2">
-      <div class="panel-head">
-        <h2>Search &amp; Time Travel</h2>
-        <div class="tabs">
-          <button class="tab on" data-qtab="search">Search</button>
-          <button class="tab" data-qtab="travel">Time Travel</button>
+<div class="mainc">
+  <div class="top">
+    <div class="search">
+      <input type="search" id="search-input" placeholder="Search facts" autocomplete="off">
+      <div class="pop" id="search-results"></div>
+    </div>
+    <div class="timewrap">
+      <button class="btn" id="btn-time">Now</button>
+      <div class="pop" id="time-pop">
+        <div class="muted" id="when-label"></div>
+        <div class="time-row" style="margin-top:6px">
+          <button class="btn small" id="btn-play">▶ Replay</button>
+          <input type="range" id="slider" min="0" max="0" value="0" aria-label="Timeline replay">
         </div>
-      </div>
-      <div class="pad scroll">
-        <div id="qtab-search">
-          <input type="text" id="search-input" placeholder="e.g. server-a python, shop region, nginx">
-          <div id="search-results"></div>
+        <h4>Ask what was true</h4>
+        <div class="row" style="margin-top:4px">
+          <input type="text" id="tt-subj" placeholder="subject (server-a)">
+          <input type="text" id="tt-attr" placeholder="attribute (python_version)">
         </div>
-        <div id="qtab-travel" style="display:none">
-          <div class="row" style="margin-top:0">
-            <input type="text" id="tt-subj" placeholder="subject (server-a)">
-            <input type="text" id="tt-attr" placeholder="attribute (python_version)">
-          </div>
-          <div class="row">
-            <select id="tt-mode">
-              <option value="current">Current truth</option>
-              <option value="as_of">True on date (as_of)</option>
-              <option value="believed_at">Believed at (believed_at)</option>
-            </select>
-            <input type="text" id="tt-date" placeholder="YYYY-MM-DD">
-          </div>
-          <div class="row">
-            <input type="text" id="tt-proj" placeholder="project (optional)">
-            <button class="btn primary small" id="btn-tt" style="flex:0 0 auto">Query</button>
-          </div>
-          <div id="tt-presets" class="chips" style="margin-top:8px"></div>
-          <div id="tt-result"></div>
+        <div class="row">
+          <select id="tt-mode">
+            <option value="current">Current truth</option>
+            <option value="as_of">True on date (as_of)</option>
+            <option value="believed_at">Believed at (believed_at)</option>
+          </select>
+          <input type="text" id="tt-date" placeholder="YYYY-MM-DD">
         </div>
+        <div class="row">
+          <input type="text" id="tt-proj" placeholder="project (optional)">
+          <button class="btn primary small" id="btn-tt" style="flex:0 0 auto">Query</button>
+        </div>
+        <div id="tt-presets" class="chips" style="margin-top:8px"></div>
+        <div id="tt-result"></div>
       </div>
     </div>
-
-    <div class="panel" style="flex:1">
-      <div class="panel-head"><h2>Open Disputes</h2><span class="muted" id="q-count"></span></div>
-      <div class="pad scroll" id="questions-box"></div>
-    </div>
+    <div id="status-line"></div>
   </div>
 
-  <div class="col">
-    <div class="panel" style="flex:2.6">
-      <div class="panel-head">
-        <h2>Memory Graph <span class="muted" id="graph-hint" style="text-transform:none;font-weight:400"></span></h2>
-        <div style="display:flex;align-items:center;gap:6px">
-          <span class="sess-banner" id="sess-banner"><span id="sess-banner-text"></span><button id="btn-clear-sess" title="Clear session highlight">×</button></span>
-          <button class="btn small" id="btn-back" style="display:none;white-space:nowrap">← All subjects</button>
-          <label class="muted" title="Show superseded and rejected facts"><input type="checkbox" id="chk-old" style="vertical-align:middle"> history</label>
-        </div>
-      </div>
+  <section class="page" id="page-graph">
+    <div class="ghead">
+      <button class="btn small" id="btn-back" style="display:none;white-space:nowrap">← All subjects</button>
+      <span class="hint" id="graph-hint"></span>
+      <span class="sess-banner" id="sess-banner"><span id="sess-banner-text"></span><button id="btn-clear-sess" title="Clear session highlight">×</button></span>
+      <label class="muted" title="Show superseded and rejected facts"><input type="checkbox" id="chk-old" style="vertical-align:middle"> history</label>
+    </div>
+    <div class="gbody" id="gbody">
       <div id="graph"></div>
-      <div class="legend">
-        <span><i style="border-color:var(--supersedes)"></i>supersedes</span>
-        <span><i style="border-color:var(--refines)"></i>refines</span>
-        <span><i style="border-color:var(--contradicts);border-top-style:dashed"></i>contradicts</span>
-        <span><i style="border-color:var(--coexists);border-top-style:dotted"></i>coexists</span>
-        <span><i style="border-color:var(--depends);border-top-style:dashed"></i>depends_on</span>
-      </div>
+      <aside class="drawer" aria-label="Fact details">
+        <div class="drawer-head"><span class="muted mono" id="insp-id"></span><button class="btn small" id="btn-close-insp">Close</button></div>
+        <div class="pad" id="inspector"></div>
+      </aside>
     </div>
-
-    <div class="panel" style="flex:1.4">
-      <div class="panel-head">
-        <div class="tabs">
-          <button class="tab on" data-btab="log">Decision Log</button>
-          <button class="tab" data-btab="sessions">Synced Claude Sessions (<span id="sess-count">0</span>)</button>
-        </div>
-      </div>
-      <div class="scroll" id="btab-log">
-        <table><thead><tr><th>Time</th><th>Source</th><th>Fact / Claim</th><th>Action</th><th>Reason</th></tr></thead><tbody id="log-body"></tbody></table>
-      </div>
-      <div class="pad scroll" id="btab-sessions" style="display:none"></div>
-    </div>
-  </div>
-
-  <div class="panel scroll">
-    <div class="panel-head"><h2>Inspector</h2><span class="muted mono" id="insp-id"></span></div>
-    <div class="pad" id="inspector"><div class="empty">Select a fact in the graph, a log row, or a search hit.</div></div>
-  </div>
-</main>
+  </section>
+  <section class="page scroll" id="page-disputes" hidden><div class="narrow" id="questions-box"></div></section>
+  <section class="page scroll" id="page-activity" hidden>
+    <table><thead><tr><th>Time</th><th>Source</th><th>Fact / claim</th><th>Action</th><th>Reason</th></tr></thead><tbody id="log-body"></tbody></table>
+  </section>
+  <section class="page scroll" id="page-sessions" hidden><div class="narrow" id="btab-sessions"></div></section>
+</div>
+</div>
 
 <div class="modal-backdrop" id="add-modal">
   <div class="modal" role="dialog" aria-modal="true" aria-label="Add or test a claim">
@@ -269,6 +261,8 @@ let projFilter = "", selectedId = null, selectedSessionId = null, playTimer = nu
 // pickedSubject: overview card showing its links; focusSubject: subject whose facts are open;
 // showOld: null follows the graph size, else the history checkbox.
 let pickedSubject = null, focusSubject = null, showOld = null;
+let page = "graph", projExpanded = false;
+const PROJECTS_SHOWN = 8;
 
 const COLORS = {active:"#2b8a3e",historical:"#748196",disputed:"#e08e00",rejected:"#d93025",stale:"#8e24aa"};
 const ECOLORS = {supersedes:"#3b5bdb",refines:"#0c8599",contradicts:"#d93025",coexists:"#9c36b5",depends_on:"#e8590c"};
@@ -317,13 +311,19 @@ function renderHeader() {
   sl.max = Math.max(0, D.times.length - 1);
   if (wasEnd || Number(sl.value) > Number(sl.max)) sl.value = sl.max;
 
-  const projects = [...new Set(D.rows.map((r) => r.project).filter(Boolean))].sort();
-  const pc = document.getElementById("proj-chips");
-  pc.innerHTML = ["", "__global__", ...projects].map((p) => {
-    const label = p === "" ? "All" : p === "__global__" ? "Global" : p;
-    return `<span class="chip filter ${projFilter === p ? "on" : ""}" data-proj="${esc(p)}">${esc(label)}</span>`;
-  }).join("");
-  pc.querySelectorAll("[data-proj]").forEach((el) => el.onclick = () => { projFilter = el.dataset.proj; focusSubject = null; renderAll(); });
+  const live = {};
+  for (const r of D.rows) if (held(r, null) && !isOld(r)) live[r.project || "__global__"] = (live[r.project || "__global__"] || 0) + 1;
+  const projects = Object.keys(live).sort((a, b) => live[b] - live[a]);
+  const shown = projExpanded ? projects : projects.slice(0, PROJECTS_SHOWN);
+  if (projFilter && !shown.includes(projFilter) && projects.includes(projFilter)) shown.push(projFilter);
+  const total = Object.values(live).reduce((a, b) => a + b, 0);
+  const item = (p, label, n) => `<button class="nv${projFilter === p ? " on" : ""}" data-proj="${esc(p)}"><span class="nm">${esc(label)}</span><span class="ct">${n}</span></button>`;
+  const pl = document.getElementById("proj-list");
+  pl.innerHTML = item("", "All", total) + shown.map((p) => item(p, p === "__global__" ? "Global" : p, live[p])).join("")
+    + (projects.length > PROJECTS_SHOWN ? `<button class="nv" id="proj-more">${projExpanded ? "Show fewer" : `+${projects.length - PROJECTS_SHOWN} more`}</button>` : "");
+  pl.querySelectorAll("[data-proj]").forEach((el) => el.onclick = () => { projFilter = el.dataset.proj; focusSubject = null; pickedSubject = null; renderAll(); });
+  const more = document.getElementById("proj-more");
+  if (more) more.onclick = () => { projExpanded = !projExpanded; renderHeader(); };
 
   const presets = document.getElementById("tt-presets");
   const hasServer = D.rows.some((r) => r.subject === "server-a" && r.attribute === "python_version");
@@ -383,9 +383,10 @@ function renderGraph(at) {
   const st = graphState(at);
   const counts = {};
   for (const r of st.all) counts[r.status] = (counts[r.status] || 0) + 1;
-  document.getElementById("status-chips").innerHTML = ["active","historical","disputed","stale","rejected"]
-    .map((s) => `<span class="chip"><i class="dot" style="background:${COLORS[s]}"></i>${s}: <b>${counts[s] || 0}</b></span>`).join("");
-  document.getElementById("when-label").innerHTML = at ? `Viewing belief state at <b>${esc(shortTs(at))}</b>` : `Viewing <b>latest state</b> (${D.times.length} events)`;
+  document.getElementById("status-line").innerHTML = ["active", "disputed", "stale"].filter((s) => counts[s])
+    .map((s) => `<span><i class="dot" style="background:${COLORS[s]}"></i>${counts[s]} ${s}</span>`).join("");
+  document.getElementById("when-label").innerHTML = at ? `Showing what was believed at <b>${esc(shortTs(at))}</b>` : `Showing the latest state (${D.times.length} events)`;
+  document.getElementById("btn-time").textContent = at ? shortTs(at) : "Now";
 
   const banner = document.getElementById("sess-banner");
   if (selectedSessionId) {
@@ -585,8 +586,9 @@ function renderSubjectView(st) {
 function revealMemory(mid) {
   const r = D.rows.find((x) => x.memory_id === mid);
   if (r) { focusSubject = subjectKey(r); pickedSubject = focusSubject; }
+  closePops();
   selectMemory(mid);
-  renderGraph(currentAt());
+  showPage("graph");
   document.querySelector("#graph .frow.sel")?.scrollIntoView({block: "nearest"});
 }
 
@@ -597,7 +599,9 @@ function renderQuestions(at) {
     if (!isOpen) return false;
     return !projFilter || q.project === projFilter || (projFilter === "__global__" && !q.project);
   });
-  document.getElementById("q-count").textContent = `${qs.length} open`;
+  const nq = document.getElementById("nav-q");
+  nq.textContent = qs.length || "";
+  nq.className = "ct" + (qs.length ? " warn" : "");
   const box = document.getElementById("questions-box");
   if (!qs.length) { box.innerHTML = '<div class="empty">No open disputes.</div>'; return; }
   box.innerHTML = qs.map((q) => {
@@ -634,8 +638,9 @@ function renderLogAndSessions(at) {
     tbody.querySelectorAll("tr[data-mid]").forEach((tr) => { if (tr.dataset.mid) tr.onclick = () => revealMemory(tr.dataset.mid); });
   }
 
-  document.getElementById("sess-count").textContent = String(D.sessions.length);
+  document.getElementById("nav-s").textContent = D.sessions.length || "";
   const sbox = document.getElementById("btab-sessions");
+  // Choosing a session highlights its facts in the graph.
   if (!D.sessions.length) {
     sbox.innerHTML = '<div class="empty">No ~/.claude/ sessions synced yet. Run <code>memorymesh sync</code> or click Sync.</div>';
   } else {
@@ -655,16 +660,19 @@ function renderLogAndSessions(at) {
     sbox.querySelectorAll("[data-sid]").forEach((el) => el.onclick = () => {
       const sid = el.dataset.sid;
       selectedSessionId = selectedSessionId === sid ? null : sid;
-      renderGraph(currentAt());
       renderLogAndSessions(currentAt());
+      if (selectedSessionId) showPage("graph");
+      else renderGraph(currentAt());
     });
   }
 }
 
 function selectMemory(mid) {
   selectedId = mid;
+  document.getElementById("gbody").classList.toggle("open", !!mid);
   document.getElementById("insp-id").textContent = mid || "";
   const el = document.getElementById("inspector");
+  if (!mid) { el.innerHTML = ""; return; }
   const versions = D.rows.filter((r) => r.memory_id === mid).sort((a, b) => a.version - b.version);
   if (!versions.length) { el.innerHTML = '<div class="empty">Memory not found.</div>'; return; }
   const cur = versions[versions.length - 1];
@@ -683,7 +691,8 @@ function selectMemory(mid) {
 
   const verHtml = versions.map((v) => `
     <div class="ver" style="--c:${COLORS[v.status] || "#888"}">
-      <div><span class="pill s-${esc(v.status)}">${esc(v.status)}</span> <b class="mono">${esc(v.value)}</b> <span class="muted">v${v.version}</span></div>
+      <div><span class="pill s-${esc(v.status)}">${esc(v.status)}</span> <span class="muted">v${v.version}</span></div>
+      <div class="vv" title="${esc(v.value)}">${esc(v.value)}</div>
       <div class="muted mono">${esc(shortTs(v.recorded_at))} · ${esc(v.action)}</div>
       <div>${esc(v.reason)}</div>
     </div>`).join("");
@@ -719,6 +728,7 @@ function selectMemory(mid) {
 function runSearch() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
   const box = document.getElementById("search-results");
+  box.classList.toggle("open", !!q);
   if (!q) { box.innerHTML = ""; return; }
   const words = q.split(/[^a-z0-9]+/).filter(Boolean);
   const rows = activeRows(currentAt()).filter((r) => ["active","stale","disputed"].includes(r.status));
@@ -828,16 +838,25 @@ document.getElementById("btn-play").onclick = () => {
 document.getElementById("search-input").oninput = runSearch;
 document.getElementById("btn-tt").onclick = runTimeTravel;
 
-document.querySelectorAll("[data-qtab]").forEach((b) => b.onclick = () => {
-  document.querySelectorAll("[data-qtab]").forEach((x) => x.classList.toggle("on", x === b));
-  document.getElementById("qtab-search").style.display = b.dataset.qtab === "search" ? "" : "none";
-  document.getElementById("qtab-travel").style.display = b.dataset.qtab === "travel" ? "" : "none";
-});
-document.querySelectorAll("[data-btab]").forEach((b) => b.onclick = () => {
-  document.querySelectorAll("[data-btab]").forEach((x) => x.classList.toggle("on", x === b));
-  document.getElementById("btab-log").style.display = b.dataset.btab === "log" ? "" : "none";
-  document.getElementById("btab-sessions").style.display = b.dataset.btab === "sessions" ? "" : "none";
-});
+function showPage(name) {
+  page = name;
+  document.querySelectorAll("[data-page]").forEach((b) => b.classList.toggle("on", b.dataset.page === name));
+  for (const p of ["graph", "disputes", "activity", "sessions"]) document.getElementById("page-" + p).hidden = p !== name;
+  if (name === "graph") renderGraph(currentAt());
+}
+document.querySelectorAll("[data-page]").forEach((b) => b.onclick = () => showPage(b.dataset.page));
+document.getElementById("btn-close-insp").onclick = () => { selectMemory(null); renderGraph(currentAt()); };
+
+const closePops = () => document.querySelectorAll(".pop.open").forEach((el) => el.classList.remove("open"));
+document.getElementById("btn-time").onclick = (e) => {
+  const pop = document.getElementById("time-pop"), opening = !pop.classList.contains("open");
+  closePops();
+  pop.classList.toggle("open", opening);
+  e.stopPropagation();
+};
+document.getElementById("search-input").onfocus = runSearch;
+document.addEventListener("click", (e) => { if (!e.target.closest(".search, .timewrap")) closePops(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePops(); });
 
 document.getElementById("btn-curate").onclick = async () => {
   const note = document.getElementById("note-text").value.trim();
