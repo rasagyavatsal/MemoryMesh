@@ -160,6 +160,14 @@ case "$cmd" in
     echo "e2e: Claude Code suite exit $code_rc, Claude Desktop suite exit $desktop_rc; results in $RUN"
     [ "$code_rc" = 0 ] && [ "$desktop_rc" = 0 ] ;;
   desktop-setup) desktop_setup "${1:-start}" ;;
+  desktop-clean)
+    # Delete chats the Desktop tests left in the account (only ones that start with a test prompt).
+    docker volume inspect "$PROFILE" >/dev/null 2>&1 || die "no saved Claude Desktop profile yet."
+    out=$(mktemp -d)
+    docker run --rm --init -e E2E_IN_CONTAINER=1 -e E2E_ARTIFACTS=/artifacts \
+      -e DESKTOP_FLAGS="${DESKTOP_FLAGS:---no-sandbox}" \
+      -v "$PROFILE:/home/tester" -v "$REPO:/src:ro" -v "$out:/artifacts" --shm-size 2g --memory 6g \
+      "$DESKTOP_IMAGE" shell /opt/e2e-venv/bin/python /src/e2e/tools/delete_test_chats.py ;;
   token) token ;;
-  *) die "usage: e2e/run.sh build | code | desktop | all | desktop-setup | token" ;;
+  *) die "usage: e2e/run.sh build | code | desktop | all | desktop-setup | desktop-clean | token" ;;
 esac
