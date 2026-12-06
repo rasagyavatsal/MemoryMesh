@@ -192,9 +192,14 @@ def test_token_only_sign_in_does_not_lose_turns(scratch):
         assert not box.find_value("heron-5"), "expected the Stop worker to be unable to curate without a credentials file"
         session = box.rows("SELECT * FROM sessions WHERE session_id = ?", (run.session_id,))
         assert not session or session[0]["byte_offset"] == 0, f"the failed turn was marked as synced: {session}"
-        synced = box.mm("sync", "--project", "e2e-app")
+        for _ in range(2):  # one retry: a single curator call can time out on a slow network
+            synced = box.mm("sync", "--project", "e2e-app")
+            caught = box.rows("SELECT byte_offset FROM sessions WHERE session_id = ?", (run.session_id,))
+            if synced.rc == 0 and caught and caught[0]["byte_offset"] > 0:
+                break
         assert synced.rc == 0, synced.stdout + synced.stderr[-800:]
-        assert box.find_value("heron-5"), "`memorymesh sync` did not pick up the turn the Stop worker missed"
+        assert caught and caught[0]["byte_offset"] > 0, "`memorymesh sync` never caught up the missed turn"
+        assert box.find_value("heron-5"), "`memorymesh sync` did not extract the fact the Stop worker missed"
     finally:
         box.save_db()
         box.save_transcripts()
