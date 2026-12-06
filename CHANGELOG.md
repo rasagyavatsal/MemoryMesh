@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.20.2](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.1...v0.20.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **curator:** show facts from other projects the text names ([170df32](https://github.com/rasagyavatsal/MemoryMesh/commit/170df32bd737164b39682fd3ded29aab049e4af8))
+* **db:** honour a start date given when modifying a fact ([bc03f5c](https://github.com/rasagyavatsal/MemoryMesh/commit/bc03f5ce31615530d12a2362a701485b3cfa39c8))
+* **db:** keep updates to a fact in that fact's project ([85a4d15](https://github.com/rasagyavatsal/MemoryMesh/commit/85a4d155d312e6b25e951634cac48cb3f6f4904c))
+* **db:** open databases that still have the 0.18 questions table ([44635f9](https://github.com/rasagyavatsal/MemoryMesh/commit/44635f96397aed37403b71c68a51e2af9bce11a2))
+* **hooks:** retry a turn when the Stop worker's curator fails ([c1c2667](https://github.com/rasagyavatsal/MemoryMesh/commit/c1c2667c7a6a0962bc487fcfddd6993b9366dc6d))
+
+
+### Documentation
+
+* describe the real-environment e2e suite ([ff62938](https://github.com/rasagyavatsal/MemoryMesh/commit/ff62938700ed82dfa3fb39ea871ffad912a8961e))
+* **e2e:** note email sign-in, test chats and --no-sandbox ([c19bd23](https://github.com/rasagyavatsal/MemoryMesh/commit/c19bd23d46aa4c04ac7dd9a62fbeac5c0bce8a64))
+
 ## [0.20.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.0...v0.20.1) (2026-12-05)
 
 
