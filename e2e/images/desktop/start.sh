@@ -31,8 +31,14 @@ install_memorymesh() {
   rm -rf ~/mm-src && cp -r /src ~/mm-src
   uv tool install --force --python /usr/bin/python3 ~/mm-src >"$ART/uv-tool-install.log" 2>&1
   mkdir -p ~/.config/Claude
-  memorymesh install --yes >"$ART/memorymesh-install.log" 2>&1
+  # Exits 1 when a step "needs you": once Claude Desktop has made ~/.claude, the installer also
+  # sets up Claude Code, whose `claude` command this machine doesn't have. Only Desktop matters here.
+  memorymesh install --yes >"$ART/memorymesh-install.log" 2>&1 || true
   cp ~/.config/Claude/claude_desktop_config.json "$ART/" 2>/dev/null || true
+  if ! grep -q '"memorymesh"' ~/.config/Claude/claude_desktop_config.json 2>/dev/null; then
+    echo "e2e: memorymesh install did not set up Claude Desktop; see memorymesh-install.log" >&2
+    exit 1
+  fi
 }
 
 launch_app() {
