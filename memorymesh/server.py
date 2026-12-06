@@ -37,7 +37,6 @@ def open_in_browser(path: Path | str) -> bool:
 
 STATIC = Path(__file__).resolve().parent / "static"
 DASHBOARD_TEMPLATE = STATIC / "dashboard.html"
-CYTOSCAPE = STATIC / "cytoscape.min.js"
 
 
 def state_payload(db: MemoryDB, db_label: str = "memory", *, live: bool = False) -> dict[str, Any]:
@@ -62,7 +61,6 @@ def render_dashboard(db: MemoryDB, db_label: str = "memory", *, live: bool = Fal
     )
     return (
         DASHBOARD_TEMPLATE.read_text(encoding="utf-8")
-        .replace("__CYTOSCAPE__", CYTOSCAPE.read_text(encoding="utf-8"), 1)
         .replace("__MEMORYMESH_DATA__", payload, 1)
     )
 

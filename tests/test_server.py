@@ -33,13 +33,13 @@ def test_snh_demo_covers_all_bitemporal_and_conflict_requirements():
     assert len(db.list_sessions()) == 3
 
 
-def test_offline_dashboard_export_bundles_cytoscape_and_data(tmp_path):
+def test_offline_dashboard_export_is_self_contained(tmp_path):
     db = MemoryDB(":memory:")
     load_snh_demo(db)
     out = write_dashboard(db, tmp_path / "demo.html", "SNH '26 demo")
     html = out.read_text(encoding="utf-8")
-    assert "__CYTOSCAPE__" not in html and "__MEMORYMESH_DATA__" not in html
-    assert "cytoscape" in html.lower()
+    assert "__MEMORYMESH_DATA__" not in html
+    assert "<script src" not in html and "<link" not in html
     assert "server-a" in html and "eu-central-1" in html and "sess-infra-july" in html
     assert (out.stat().st_mode & 0o777) == 0o600
 
