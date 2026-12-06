@@ -274,12 +274,27 @@ class MemoryDB:
         self.conn.execute("PRAGMA foreign_keys = ON")
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode = WAL")
+        self._move_legacy_tables()
         self.conn.executescript(SCHEMA)
         self.fts = self._init_fts()
 
     def close(self) -> None:
         with self._lock:
             self.conn.close()
+
+    def _move_legacy_tables(self) -> None:
+        """Rename a `questions` table left by MemoryMesh 0.18 or earlier so the current schema can be created.
+
+        The old table has no `project` column, which made every open fail with "no such column: project".
+        Its rows are kept under the new name.
+        """
+        cols = {row[1] for row in self.conn.execute("PRAGMA table_info(questions)")}
+        if not cols or "project" in cols:
+            return
+        taken = {row[0] for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        name = next(n for n in (f"questions_legacy{'' if i == 0 else i}" for i in range(100)) if n not in taken)
+        self.conn.execute(f"ALTER TABLE questions RENAME TO {name}")
+        self.conn.commit()
 
     @contextlib.contextmanager
     def _tx(self):
@@ -431,6 +446,22 @@ class MemoryDB:
             file_sha256=file_sha256 if file_sha256 is not None else old.file_sha256,
         )
         return old
+
+    def _move_handover(self, target: Memory, new_from: str, at: str, sid: str | None) -> list[str]:
+        """When `target` gets a new start date, end the value it took over from on that date too,
+        so the two never overlap or leave a gap in as_of answers."""
+        if not target.valid_from:
+            return []
+        moved = []
+        for h in self._rows_at(None, target.project, target.subject, target.attribute):
+            if (h.memory_id != target.memory_id and h.context == target.context and h.status == "historical"
+                    and h.valid_to == target.valid_from and (h.valid_from is None or h.valid_from < new_from)):
+                self._new_version(
+                    h.memory_id, at, valid_to=new_from, action="modify",
+                    reason=f"Ended on {new_from[:10]}, when {target.memory_id} ('{target.value}') started.", session_id=sid,
+                )
+                moved.append(h.memory_id)
+        return moved
 
     def _add_edge(self, kind: str, from_id: str, to_id: str, at: str, reason: str = "") -> None:
         if kind not in VALID_EDGES or not from_id or not to_id:
@@ -592,6 +623,10 @@ class MemoryDB:
             target = self._active_row(target_id) if target_id else None
             if target is not None and not subject:
                 subject, attribute, project, context = target.subject, target.attribute, target.project, target.context
+            elif target is not None and action in ("reinforce", "modify", "replace", "correct", "reject", "dispute"):
+                # An update to an existing fact stays in that fact's project, so its history and
+                # as_of answers stay in one place even if the caller named another project.
+                project = target.project
             if not subject or not attribute:
                 raise ValueError("operation requires subject and attribute (or a valid target_id)")
             if action != "retract" and not value:
@@ -743,6 +778,8 @@ class MemoryDB:
                 if target is None:
                     raise ValueError("reinforce requires an existing target_id")
                 earlier = valid_from if (valid_from_explicit and valid_from and target.valid_from and valid_from < target.valid_from) else None
+                if earlier:
+                    affected.extend(self._move_handover(target, earlier, T, sid))
                 new_status = "active" if target.status == "stale" else None
                 self._new_version(
                     target.memory_id, T, status=new_status, valid_from=earlier, add_source=src,
@@ -777,8 +814,12 @@ class MemoryDB:
             elif action == "modify":
                 if target is None:
                     raise ValueError("modify requires an existing target_id")
+                # An explicit start date re-dates the fact (and the end of the value it replaced).
+                redate = valid_from if (valid_from_explicit and valid_from and valid_from != target.valid_from) else None
+                if redate:
+                    affected.extend(self._move_handover(target, redate, T, sid))
                 self._new_version(
-                    target.memory_id, T, status="active", value=value, add_source=src,
+                    target.memory_id, T, status="active", value=value, valid_from=redate, add_source=src,
                     reason=reason or f"Refined from '{target.value}' to '{value}'.",
                     action="modify", session_id=sid,
                     from_file=from_file or None, file_sha256=file_sha or None,
@@ -1472,9 +1513,13 @@ class MemoryDB:
     def related_memories(self, project: str = "", text: str = "", limit: int = 30) -> list[dict[str, Any]]:
         """Return compact existing memories relevant to a project and text snippet for the Curator Agent."""
         p = slug(project)
+        said = f"-{slug(text)}-"
+        # Facts from other projects count too when the text names their subject or project: the Curator
+        # may have filed them there, and must see them to update them instead of adding duplicates.
+        named = lambda r: bool(r.project) and (f"-{r.subject}-" in said or f"-{r.project}-" in said)
         rows = [
             r for r in self._rows_at(None)
-            if r.project in (p, "") and r.status in ("active", "disputed", "stale", "historical")
+            if (r.project in (p, "") or named(r)) and r.status in ("active", "disputed", "stale", "historical")
         ]
         if not rows:
             return []

@@ -1,0 +1,68 @@
+# Real-environment tests on the self-hosted Linux server "pavilion" (see e2e/README.md).
+#
+# Manual only. The repository is public, so this workflow must never run for pull requests or
+# pushes: anything that runs here runs on the home server with the owner's Claude subscription.
+name: E2E on pavilion
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which tests to run
+        type: choice
+        options: [all, code, desktop]
+        default: all
+      upload_desktop_artifacts:
+        description: Also upload Claude Desktop logs and screenshots (they can show the signed-in account)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-pavilion
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, pavilion]
+    timeout-minutes: 150
+    env:
+      SUITE: ${{ inputs.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build test images
+        run: |
+          case "$SUITE" in
+            code) e2e/run.sh build code ;;
+            desktop) e2e/run.sh build desktop ;;
+            *) e2e/run.sh build all ;;
+          esac
+
+      - name: Run the suite
+        id: run
+        run: e2e/run.sh "$SUITE"
+
+      - name: Upload Claude Code results
+        if: always() && steps.run.outputs.run_dir != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-code-${{ github.run_id }}
+          path: ${{ steps.run.outputs.run_dir }}/artifacts/code
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Claude Desktop results
+        if: always() && steps.run.outputs.run_dir != '' && inputs.upload_desktop_artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-desktop-${{ github.run_id }}
+          path: ${{ steps.run.outputs.run_dir }}/artifacts/desktop
+          if-no-files-found: ignore
+          retention-days: 7

@@ -322,15 +322,19 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
         turns = payload.get("turns") or []
         text = sync.format_turns(turns, title=payload.get("title") or "")
         curated = {"results": [], "summary": "", "open_tasks": [], "skipped": []}
+        failed = False
         if text and payload.get("worth_curating", True):
             cur = curator or Curator()
-            with suppress(CuratorError):
+            try:
                 curated = cur.curate(
                     memory, text, project=project, source="user",
                     session_id=sid, mode="turn",
                     extra_context={"session_title": payload.get("title") or ""},
                 )
-        if sid:
+            except CuratorError:
+                # Keep the checkpoint where it was, so the next reply or `memorymesh sync` retries this turn.
+                failed = True
+        if sid and not failed:
             memory.upsert_session(
                 sid,
                 project=project,
@@ -344,7 +348,7 @@ def after_answer_worker(payload: dict[str, Any], db: str | None = None, curator:
                 open_tasks=curated.get("open_tasks") or None,
                 facts_delta=len(curated.get("results") or []),
             )
-        return {"updated": len(curated.get("results") or []), "session_id": sid}
+        return {"updated": len(curated.get("results") or []), "session_id": sid, "failed": failed}
     finally:
         memory.close()
 

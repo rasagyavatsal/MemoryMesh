@@ -201,3 +201,62 @@ def test_sessions_search_and_snapshot():
     snap = db.snapshot()
     assert snap["counts"]["active"] == 1
     assert any(n["id"] == "m1" for n in snap["nodes"])
+
+
+def test_opens_database_with_legacy_questions_table(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "memory.db"
+    con = sqlite3.connect(path)
+    con.executescript(
+        "CREATE TABLE questions (id INTEGER PRIMARY KEY AUTOINCREMENT, subject_norm TEXT NOT NULL, attribute_norm TEXT NOT NULL, "
+        "context TEXT NOT NULL DEFAULT '', belief_ids TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL, "
+        "created_at TEXT NOT NULL, resolved_at TEXT, resolution TEXT);"
+        "INSERT INTO questions (subject_norm, attribute_norm, belief_ids, question, status, created_at) "
+        "VALUES ('server-a', 'python_version', '[]', 'Which one?', 'open', '2026-06-01');"
+    )
+    con.close()
+
+    m = MemoryDB(str(path))
+    assert m.questions("open") == []
+    m.apply_op({"action": "add", "subject": "server-a", "attribute": "python_version", "value": "3.12"})
+    assert m.current("server-a", "python_version")["value"] == "3.12"
+    assert [r[0] for r in m.conn.execute("SELECT question FROM questions_legacy")] == ["Which one?"]
+    m.close()
+    MemoryDB(str(path)).close()  # opening again leaves things as they are
+
+
+def test_related_memories_include_other_projects_named_in_the_text():
+    m = MemoryDB()
+    m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11", "project": "e2e-api"})
+    m.apply_op({"action": "add", "subject": "billing", "attribute": "port", "value": "8080", "project": "shop"})
+    seen = {r["subject"] for r in m.related_memories("e2e-app", "We upgraded e2e-api from Python 3.11 to 3.13.")}
+    assert "e2e-api" in seen and "billing" not in seen
+    assert m.related_memories("e2e-app", "nothing relevant here") == []
+    m.close()
+
+
+def test_replacing_a_fact_keeps_it_in_its_project():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
+                      "project": "e2e-api", "valid_from": "2026-01-10"})
+    m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "e2e-api", "attribute": "python_version",
+                "value": "3.13", "project": "", "valid_from": "2026-11-20"})
+    assert m.as_of("e2e-api", "python_version", "2026-06-01", project="e2e-api")["value"] == "3.11"
+    assert m.as_of("e2e-api", "python_version", "2026-11-25", project="e2e-api")["value"] == "3.13"
+    m.close()
+
+
+def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
+                      "project": "e2e-app", "valid_from": "2026-01-10", "learned_at": "2026-12-06T08:00:00"})
+    new = m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "e2e-api",
+                      "attribute": "python_version", "value": "3.13", "learned_at": "2026-12-06T08:35:54"})
+    assert m.as_of("e2e-api", "python_version", "2026-12-06", project="e2e-app")["value"] == "3.11"
+    m.apply_op({"action": "modify", "target_id": new["memory_id"], "subject": "e2e-api", "attribute": "python_version",
+                "value": "3.13", "valid_from": "2026-11-20", "learned_at": "2026-12-06T08:36:09"})
+    assert m.as_of("e2e-api", "python_version", "2026-11-19", project="e2e-app")["value"] == "3.11"
+    assert m.as_of("e2e-api", "python_version", "2026-11-20", project="e2e-app")["value"] == "3.13"
+    assert m.as_of("e2e-api", "python_version", "2026-12-06", project="e2e-app")["value"] == "3.13"
+    m.close()

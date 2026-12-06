@@ -117,6 +117,38 @@ def test_stop_hook_after_answer_updates_memory_and_respects_loop_guard(tmp_path)
     assert len(called) == 1
 
 
+def test_stop_worker_keeps_the_checkpoint_when_the_curator_fails(tmp_path):
+    db_path = str(tmp_path / "memory.db")
+    repo = tmp_path / "my-app"
+    (repo / ".git").mkdir(parents=True)
+    transcript = tmp_path / "sess-fail.jsonl"
+    transcript.write_text(
+        json.dumps({"type": "user", "cwd": str(repo), "timestamp": "2026-08-10T10:00:00Z", "message": {"content": "my-app now runs on port 9090."}}) + "\n",
+        encoding="utf-8",
+    )
+    event = json.dumps({"cwd": str(repo), "session_id": "sess-fail", "transcript_path": str(transcript)})
+
+    def logged_out(args, prompt):
+        return json.dumps({"is_error": True, "result": "Not logged in · Please run /login"})
+
+    hook.after_answer(event, db=db_path, background=False, curator=Curator(runner=logged_out))
+    m = MemoryDB(db_path)
+    assert m.get_session("sess-fail") is None  # the turn stays unsynced instead of being skipped for good
+    m.close()
+
+    def working(args, prompt):
+        assert "port 9090" in prompt
+        return json.dumps({"structured_output": {"operations": [
+            {"action": "add", "subject": "my-app", "attribute": "port", "value": "9090", "project": "my-app"},
+        ]}})
+
+    hook.after_answer(event, db=db_path, background=False, curator=Curator(runner=working))
+    m = MemoryDB(db_path)
+    assert m.current("my-app", "port", project="my-app")["value"] == "9090"
+    assert m.get_session("sess-fail")["byte_offset"] > 0
+    m.close()
+
+
 def test_post_tool_use_catches_bash_versions_and_watched_file_edits(db, tmp_path):
     path, repo = db
     # Bash output for a new version -> suggests storing
