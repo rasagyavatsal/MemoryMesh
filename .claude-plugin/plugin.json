@@ -1,5 +1,6 @@
 {
   "name": "memorymesh",
+  "displayName": "MemoryMesh",
   "version": "0.23.0",
   "description": "Personal, conflict-aware bitemporal long-term memory across all your projects.",
   "author": {
