@@ -1,6 +1,6 @@
 {
   "name": "memorymesh",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "description": "Personal, conflict-aware bitemporal long-term memory across all your projects.",
   "author": {
     "name": "Rasagya Vatsal"

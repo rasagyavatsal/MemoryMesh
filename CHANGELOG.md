@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.21.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.2...v0.21.0) (2026-12-06)
+
+
+### Features
+
+* **install:** offer to turn off Claude Code's own auto-memory ([4c74b5b](https://github.com/rasagyavatsal/MemoryMesh/commit/4c74b5b90f6505711a24292036439244a354818b))
+* **install:** warn when Claude Code is signed in only with a token that hooks don't get ([4c74b5b](https://github.com/rasagyavatsal/MemoryMesh/commit/4c74b5b90f6505711a24292036439244a354818b))
+
+
+### Bug Fixes
+
+* **install:** set up Claude Desktop alone when the claude command is missing ([4c74b5b](https://github.com/rasagyavatsal/MemoryMesh/commit/4c74b5b90f6505711a24292036439244a354818b))
+
+
+### Documentation
+
+* **e2e:** explain how Desktop test chats are cleaned up ([0ab99cb](https://github.com/rasagyavatsal/MemoryMesh/commit/0ab99cbb9fd755ae37de6ebf4ed287c10ee02ff0))
+
 ## [0.20.2](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.20.1...v0.20.2) (2026-12-06)
 
 
