@@ -12,7 +12,7 @@
       "displayName": "MemoryMesh",
       "source": "./",
       "description": "Personal, conflict-aware bitemporal long-term memory across all projects with automatic hooks, MCP tools, and /remember.",
-      "version": "0.23.1",
+      "version": "0.24.0",
       "category": "productivity"
     }
   ]
