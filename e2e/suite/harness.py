@@ -105,19 +105,30 @@ class Box:
     """An isolated Claude Code + MemoryMesh environment inside the container."""
 
     def __init__(self, root: Path, name: str, *, token_only: bool = False):
+        self._paths(root, name, token_only)
+        for p in (self.home, self.config, self.mm_home, self.logs):
+            p.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(SRC, self.checkout, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.db*"))
+        self.project = self.make_project("e2e-app")
+        if not token_only:
+            self._sign_in()
+
+    @classmethod
+    def attach(cls, root: Path, name: str) -> Box:
+        """Reopen a box an earlier process made at `root` (exploratory runs drive it one command at a time)."""
+        box = cls.__new__(cls)
+        box._paths(root, name, False)
+        box.project = root / "projects" / "e2e-app"
+        return box
+
+    def _paths(self, root: Path, name: str, token_only: bool) -> None:
         self.root, self.name, self.token_only = root, name, token_only
         self.home = root / "home"
         self.config = root / "claude-config"
         self.mm_home = root / "memorymesh"
         self.checkout = root / "checkout"
         self.logs = ARTIFACTS / "tests" / name
-        for p in (self.home, self.config, self.mm_home, self.logs):
-            p.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(SRC, self.checkout, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.db*"))
-        self.project = self.make_project("e2e-app")
         self._plugin_root: Path | None = None
-        if not token_only:
-            self._sign_in()
 
     def _sign_in(self) -> None:
         """Sign in the way `/login` leaves things: a credentials file in the config folder.
