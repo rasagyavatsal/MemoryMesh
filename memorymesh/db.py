@@ -665,8 +665,19 @@ class MemoryDB:
             if target is not None:
                 # An op about a target lives in the target's project, whatever project it named.
                 project = target.project
-                if not subject:
+                if not subject or action in ("reinforce", "modify", "retract"):
+                    # These act on the target itself, so its slot is the op's slot.
                     subject, attribute, context = target.subject, target.attribute, target.context
+                elif (subject, attribute, context or target.context) != (target.subject, target.attribute, target.context):
+                    # The rest write a new row in the op's slot and close or link the target, so a
+                    # target from another slot would end a value with nothing to take its place.
+                    raise ValueError(
+                        f"target_id {target.memory_id} is {target.subject}.{target.attribute}"
+                        f"{f' ({target.context})' if target.context else ''}, not {subject}.{attribute}"
+                        f"{f' ({context})' if context else ''}; pass the matching target_id or none"
+                    )
+                else:
+                    context = target.context
             if not subject or not attribute:
                 raise ValueError("operation requires subject and attribute (or a valid target_id)")
             if action != "retract" and not value:

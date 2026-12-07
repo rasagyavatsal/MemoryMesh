@@ -263,6 +263,27 @@ def test_historical_op_on_its_own_value_closes_the_target():
     m.close()
 
 
+def test_replace_refuses_a_target_from_another_slot():
+    m = MemoryDB()
+    port = m.apply_op({"action": "add", "subject": "api", "attribute": "port", "value": "80", "project": "proj"})
+    with pytest.raises(ValueError, match="api.port"):
+        m.apply_op({"action": "replace", "target_id": port["memory_id"], "subject": "worker", "attribute": "queue",
+                    "value": "redis", "project": "proj"})
+    assert m.current("api", "port", project="proj")["value"] == "80"
+    assert m.conn.execute("SELECT COUNT(*) FROM memories WHERE subject = 'worker'").fetchone()[0] == 0
+    m.close()
+
+
+def test_replace_without_a_context_takes_the_targets_context():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "api", "attribute": "python_version", "value": "3.11",
+                      "context": "prod", "project": "proj"})
+    new = m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "api",
+                      "attribute": "python_version", "value": "3.13"})
+    assert m._active_row(new["memory_id"]).context == "prod"
+    m.close()
+
+
 def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
     m = MemoryDB()
     old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
