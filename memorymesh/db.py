@@ -662,10 +662,11 @@ class MemoryDB:
             valid_from = to_ts(op.get("valid_from")) or (None if valid_to else T)
 
             target = self._active_row(target_id) if target_id else None
-            if target is not None and not subject:
-                subject, attribute, project, context = target.subject, target.attribute, target.project, target.context
-            elif target is not None and action in ("reinforce", "modify", "replace", "correct", "reject", "dispute"):
+            if target is not None:
+                # An op about a target lives in the target's project, whatever project it named.
                 project = target.project
+                if not subject:
+                    subject, attribute, context = target.subject, target.attribute, target.context
             if not subject or not attribute:
                 raise ValueError("operation requires subject and attribute (or a valid target_id)")
             if action != "retract" and not value:
@@ -774,6 +775,17 @@ class MemoryDB:
                     for g in gone:
                         stale.extend(self._cascade_stale(g.memory_id, T, f"{g.subject}.{g.attribute} retracted", {g.memory_id}))
                     res_id = targets[0].memory_id
+
+            elif (action == "historical" and target is not None and target.status in ("active", "stale", "historical")
+                  and target.value.lower() == value.lower()):
+                # The target is the past value itself: close it instead of storing a second copy.
+                self._new_version(
+                    target.memory_id, T, status="historical",
+                    valid_to=None if target.status == "historical" else (valid_to or T), add_source=src,
+                    reason=reason or "Closed as historical.", action="historical", session_id=sid,
+                )
+                affected.append(target.memory_id)
+                res_id = target.memory_id
 
             elif action in ("add", "coexist", "historical"):
                 status = "historical" if (action == "historical" or (valid_to and valid_to <= T)) else "active"

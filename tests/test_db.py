@@ -239,6 +239,30 @@ def test_replacing_a_fact_keeps_it_in_its_project():
     m.close()
 
 
+def test_historical_op_stays_in_its_targets_project():
+    m = MemoryDB()
+    new = m.apply_op({"action": "add", "subject": "svc", "attribute": "python_version", "value": "3.13",
+                      "project": "proj", "valid_from": "2026-11-20"})
+    past = m.apply_op({"action": "historical", "target_id": new["memory_id"], "subject": "svc", "attribute": "python_version",
+                       "value": "3.11", "project": "", "valid_from": "2026-01-10", "valid_to": "2026-11-20"})
+    assert m._active_row(past["memory_id"]).project == "proj"
+    assert m.current("svc", "python_version")["value"] == "3.13"
+    assert m.as_of("svc", "python_version", "2026-06-01", project="proj")["value"] == "3.11"
+    m.close()
+
+
+def test_historical_op_on_its_own_value_closes_the_target():
+    m = MemoryDB()
+    old = m.apply_op({"action": "add", "subject": "svc", "attribute": "python_version", "value": "3.11",
+                      "project": "other", "valid_from": "2026-01-10"})
+    res = m.apply_op({"action": "historical", "target_id": old["memory_id"], "subject": "svc", "attribute": "python_version",
+                      "value": "3.11", "project": "", "valid_to": "2026-11-20"})
+    assert res["memory_id"] == old["memory_id"]
+    rows = m.conn.execute("SELECT project, status, valid_to FROM memories WHERE subject = 'svc' AND retired_at IS NULL").fetchall()
+    assert [tuple(r) for r in rows] == [("other", "historical", "2026-11-20T00:00:00")]
+    m.close()
+
+
 def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
     m = MemoryDB()
     old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
