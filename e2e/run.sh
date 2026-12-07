@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the MemoryMesh end-to-end suite in throwaway Docker containers on the Linux test server.
 # Usage: e2e/run.sh build | code [pytest args] | desktop [pytest args] | all | desktop-setup | token
+#        e2e/run.sh explore <command> ...   (exploratory runs; see .claude/skills/explore/SKILL.md)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -12,6 +13,11 @@ DESKTOP_IMAGE=memorymesh-e2e-desktop
 PROFILE=memorymesh-e2e-desktop-profile
 CURATOR_MODEL=${MEMORYMESH_CURATOR_MODEL:-haiku}
 MODEL=${E2E_MODEL:-haiku}
+EXPLORE_COMMANDS="start box exec finding verify list stop report"
+EXPLORE_MAX_BOXES=${E2E_EXPLORE_MAX_BOXES:-3}
+EXPLORE_EXEC_TIMEOUT=${E2E_EXPLORE_EXEC_TIMEOUT:-1800}
+EXPLORE_VERIFY_TIMEOUT=${E2E_EXPLORE_VERIFY_TIMEOUT:-1800}
+EXPLORE_PATH=/src/e2e/explore:/home/tester/e2e-venv/bin:/home/tester/.local/bin:/usr/local/bin:/usr/bin:/bin
 
 die() { echo "e2e: $*" >&2; exit 2; }
 
@@ -39,7 +45,7 @@ new_run() {
   if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] && [ "${E2E_ALLOW_DIRTY:-}" != 1 ]; then
     die "the checkout has uncommitted changes; the suite tests commits (set E2E_ALLOW_DIRTY=1 to test HEAD anyway)."
   fi
-  STAMP=$(date +%Y%m%d-%H%M%S)
+  STAMP=${1:-}$(date +%Y%m%d-%H%M%S)
   RUN="$RUNS/$STAMP"
   mkdir -p "$RUN/src" "$RUN/artifacts"
   SHA=$(git -C "$REPO" rev-parse HEAD)
@@ -138,6 +144,204 @@ token() {
   echo "e2e: saved to $ENV_FILE (chmod 600)."
 }
 
+# ---- Exploratory runs -------------------------------------------------------------------------
+# A run is a time-limited sandbox: boxes (containers with MemoryMesh installed from one commit) that
+# agents drive through `exec`, plus findings that only count once `verify` reproduces them in a
+# fresh container. Every command and its output is logged in the run folder.
+
+# Print standard input with the sign-in token blanked out, line by line.
+redact() {
+  TOK=$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$ENV_FILE" 2>/dev/null | head -1) python3 -c '
+import os, sys
+tok = os.environ.pop("TOK", "").encode()
+out = sys.stdout.buffer
+for line in iter(sys.stdin.buffer.readline, b""):
+    out.write(line.replace(tok, b"[token removed]") if tok else line)
+    out.flush()
+'
+}
+
+time_left() { echo $(( $(cat "$RUN/deadline") - $(date +%s) )); }
+
+need_time() {
+  [ "$(time_left)" -gt 60 ] || die "run $ID is past its time limit; only list, stop and report still work."
+}
+
+box_env() {
+  printf '%s\n' --env-file "$ENV_FILE" -e E2E_IN_CONTAINER=1 -e PYTHONDONTWRITEBYTECODE=1 \
+    -e E2E_MODEL="$MODEL" -e MEMORYMESH_CURATOR_MODEL="$CURATOR_MODEL" -e E2E_ARTIFACTS=/artifacts \
+    -e PATH="$EXPLORE_PATH" --label "memorymesh-explore=$ID" --memory 3g --cpus 2
+}
+
+explore_start() {
+  local hours=${1:-8}
+  [[ $hours =~ ^[0-9]+$ ]] && [ "$hours" -ge 1 ] && [ "$hours" -le 12 ] || die "hours must be 1 to 12."
+  need_token
+  docker image inspect "$CODE_IMAGE" >/dev/null 2>&1 || die "no $CODE_IMAGE image yet; run: e2e/run.sh build code"
+  new_run explore-
+  mkdir -p "$RUN/boxes" "$RUN/findings"
+  echo $(( $(date +%s) + hours * 3600 )) > "$RUN/deadline"
+  echo "e2e: exploratory run $STAMP is open for $hours hours; every box in it is removed when the time is up."
+  echo "run=$STAMP"
+}
+
+explore_box() {
+  local name=${1:-}
+  [[ $name =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "box names are lowercase letters, digits and dashes."
+  need_time; need_token
+  local c=mm-$ID-$name
+  docker ps -a --format '{{.Names}}' | grep -qx "$c" && die "box $name already exists in this run."
+  [ -e "$RUN/boxes/$name" ] && die "box $name was used earlier in this run; pick another name."
+  local n; n=$(docker ps -q --filter "label=memorymesh-explore=$ID" | wc -l)
+  [ "$n" -lt "$EXPLORE_MAX_BOXES" ] || die "this run already has $n containers (limit $EXPLORE_MAX_BOXES)."
+  mkdir -p "$RUN/boxes/$name"
+  local opts; mapfile -t opts < <(box_env)
+  # The container's only process is a timer, so it stops (and --rm deletes it) at the deadline.
+  docker run -d --rm --init --name "$c" "${opts[@]}" -e E2E_BOX_NAME="$name" \
+    -v "$RUN/src:/src:ro" -v "$RUN/boxes/$name:/artifacts" \
+    "$CODE_IMAGE" timeout --signal=KILL "$(time_left)" sleep infinity >/dev/null
+  echo "e2e: box $name started; installing MemoryMesh into it."
+  explore_exec "$name" box.py setup
+}
+
+explore_exec() {
+  local name=${1:-}; [ $# -gt 0 ] && shift
+  need_time
+  local c=mm-$ID-$name
+  docker ps --format '{{.Names}}' | grep -qx "$c" || die "box $name is not running in $ID (see: explore list)."
+  [ $# -gt 0 ] || die "give a command, or - to read a bash script from standard input."
+  local log=$RUN/boxes/$name/commands.log script=
+  if [ "$1" = - ]; then
+    script=$(mktemp); cat > "$script"; set -- bash -s
+  fi
+  { printf '\n=== %s $' "$(date -Is)"; printf ' %q' "$@"; echo
+    if [ -n "$script" ]; then sed 's/^/| /' "$script"; fi; } >> "$log"
+  local rc
+  set +e
+  timeout "$EXPLORE_EXEC_TIMEOUT" docker exec -i "$c" "$@" < "${script:-/dev/null}" 2>&1 | redact | tee -a "$log"
+  rc=${PIPESTATUS[0]}
+  set -e
+  echo "=== exit $rc" >> "$log"
+  [ -n "$script" ] && rm -f "$script"
+  return "$rc"
+}
+
+explore_finding() {
+  local id=${1:-}
+  [[ $id =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || die "finding ids are lowercase letters, digits and dashes."
+  need_time
+  local dir=$RUN/findings/$id tmp field
+  tmp=$(mktemp); cat > "$tmp"
+  for field in Title Expected Actual; do
+    grep -q "^# $field: ." "$tmp" || { rm -f "$tmp"; die "the script needs a '# $field: ...' line."; }
+  done
+  rm -rf "$dir"; mkdir -p "$dir"
+  mv "$tmp" "$dir/repro.sh"; chmod 644 "$dir/repro.sh"
+  echo "e2e: saved finding $id (not verified yet)."
+}
+
+# Run a finding's script in brand-new containers: exit 1 means the bug showed, 0 means it didn't,
+# anything else means the script itself is broken. Only this decides whether a finding counts.
+explore_verify() {
+  local id=${1:-} times=${2:-1}
+  [[ $times =~ ^[1-5]$ ]] || die "verify runs a finding 1 to 5 times."
+  need_time; need_token
+  local dir=$RUN/findings/$id
+  [ -f "$dir/repro.sh" ] || die "no finding $id in $ID."
+  rm -f "$dir/verdict"
+  local opts; mapfile -t opts < <(box_env)
+  local hits=0 broken=0 i rc out
+  for i in $(seq "$times"); do
+    out=$dir/attempt-$i; rm -rf "$out"; mkdir -p "$out"
+    set +e
+    docker run --rm --init --name "mm-$ID-verify-$id-$i" "${opts[@]}" -e E2E_BOX_NAME="verify-$id" \
+      -v "$RUN/src:/src:ro" -v "$out:/artifacts" -v "$dir/repro.sh:/repro.sh:ro" \
+      "$CODE_IMAGE" timeout --signal=KILL "$EXPLORE_VERIFY_TIMEOUT" \
+      bash -c 'box.py setup > /artifacts/setup.log 2>&1 || exit 99; bash /repro.sh' 2>&1 | redact > "$out/output.log"
+    rc=${PIPESTATUS[0]}
+    set -e
+    echo "$rc" > "$out/exit"
+    case $rc in 0) ;; 1) hits=$((hits + 1)) ;; *) broken=$((broken + 1)) ;; esac
+    echo "e2e: attempt $i of $times exited $rc"
+  done
+  local verdict
+  if [ "$broken" -gt 0 ]; then verdict=broken
+  elif [ "$hits" = "$times" ]; then verdict=confirmed
+  elif [ "$hits" -gt 0 ]; then verdict=flaky
+  else verdict=not-reproduced; fi
+  echo "$verdict ($hits of $times attempts showed the bug, $broken broke)" | tee "$dir/verdict"
+}
+
+field() { sed -n "s/^# $1: //p" "$2" | head -1; }
+
+explore_list() {
+  local left; left=$(time_left)
+  echo "run $ID, commit $(cat "$RUN/commit"), $([ "$left" -gt 0 ] && echo "$((left / 60)) minutes left" || echo "time is up")"
+  docker ps --filter "label=memorymesh-explore=$ID" --format 'running: {{.Names}} ({{.Status}})'
+  local d
+  for d in "$RUN"/findings/*/; do
+    [ -f "$d/repro.sh" ] || continue
+    echo "finding $(basename "$d"): $(cat "$d/verdict" 2>/dev/null || echo "not verified") - $(field Title "$d/repro.sh")"
+  done
+}
+
+explore_report() {
+  local f=$RUN/report.md d b n
+  {
+    echo "# Exploratory run $ID"
+    echo
+    echo "Commit $(cat "$RUN/commit"). Verdicts come from \`explore verify\`, not from the agents."
+    for b in "$RUN"/boxes/*/; do
+      [ -d "$b" ] || continue
+      n=$(grep -c '^=== [0-9]' "$b/commands.log" 2>/dev/null || true)
+      echo "Box $(basename "$b") ran ${n:-0} commands; see boxes/$(basename "$b")/commands.log."
+    done
+    for d in "$RUN"/findings/*/; do
+      [ -f "$d/repro.sh" ] || continue
+      echo
+      echo "## $(field Title "$d/repro.sh")"
+      echo
+      echo "Finding $(basename "$d"): $(cat "$d/verdict" 2>/dev/null || echo "not verified")."
+      echo "Expected: $(field Expected "$d/repro.sh")"
+      echo "Actual: $(field Actual "$d/repro.sh")"
+      echo "Reproduce with findings/$(basename "$d")/repro.sh."
+    done
+  } > "$f"
+  cat "$f"
+}
+
+explore_stop() {
+  local c
+  for c in $(docker ps --filter "label=memorymesh-explore=$ID" --format '{{.Names}}'); do
+    timeout 120 docker exec "$c" box.py wait >/dev/null 2>&1 || true
+    docker rm -f "$c" >/dev/null 2>&1 || true
+    echo "e2e: removed $c"
+  done
+  echo 0 > "$RUN/deadline"
+  scrub || true
+  explore_report
+  echo "e2e: run $ID is closed; everything is in $RUN"
+}
+
+explore() {
+  local sub=${1:-}; [ $# -gt 0 ] && shift
+  if [ "$sub" = start ]; then explore_start "$@"; return; fi
+  ID=${1:-}; [ $# -gt 0 ] && shift
+  RUN=$RUNS/$ID
+  [[ $ID =~ ^explore-[0-9]{8}-[0-9]{6}$ ]] && [ -d "$RUN/boxes" ] \
+    || die "usage: e2e/run.sh explore start [hours] | explore <$EXPLORE_COMMANDS> <run> ..."
+  case $sub in
+    box) explore_box "$@" ;;
+    exec) explore_exec "$@" ;;
+    finding) explore_finding "$@" ;;
+    verify) explore_verify "$@" ;;
+    list) explore_list ;;
+    stop) explore_stop ;;
+    report) explore_report ;;
+    *) die "unknown explore command '$sub'; use one of: $EXPLORE_COMMANDS" ;;
+  esac
+}
+
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -169,5 +373,6 @@ case "$cmd" in
       -v "$PROFILE:/home/tester" -v "$REPO:/src:ro" -v "$out:/artifacts" --shm-size 2g --memory 6g \
       "$DESKTOP_IMAGE" shell /opt/e2e-venv/bin/python /src/e2e/tools/delete_test_chats.py ;;
   token) token ;;
-  *) die "usage: e2e/run.sh build | code | desktop | all | desktop-setup | desktop-clean | token" ;;
+  explore) explore "$@" ;;
+  *) die "usage: e2e/run.sh build | code | desktop | all | desktop-setup | desktop-clean | token | explore" ;;
 esac

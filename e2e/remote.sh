@@ -5,6 +5,7 @@
 #   e2e/remote.sh [run.sh command and args]     default: all
 #   e2e/remote.sh code -k memory                e.g. only the memory stories
 #   e2e/remote.sh build                         rebuild the images after changing e2e/images
+#   e2e/remote.sh explore start 8               open an exploratory run (see .claude/skills/explore)
 #
 # The server comes from E2E_HOST or, once set, `git config e2e.host user@server`.
 # Its checkout lives in E2E_REMOTE_DIR (default ~/memorymesh-e2e/checkout) and is created if missing.
@@ -16,6 +17,14 @@ HOST=${E2E_HOST:-$(git config --get e2e.host || true)}
 [ -n "$HOST" ] || die "no test server set; run: git config e2e.host user@server (or set E2E_HOST)."
 DIR=${E2E_REMOTE_DIR:-memorymesh-e2e/checkout}
 [ $# -gt 0 ] || set -- all
+
+# An open exploratory run keeps using the scripts of the commit it tests, wherever the checkout
+# has moved since, so these calls go straight to that run's copy of run.sh (standard input included).
+if [ "$1" = explore ] && [ -n "${2:-}" ] && [ "$2" != start ]; then
+  [ -n "${3:-}" ] || die "give the run, e.g.: e2e/remote.sh explore $2 explore-20261207-230000"
+  RUNS_DIR=${E2E_REMOTE_RUNS:-memorymesh-e2e/runs}
+  exec ssh -o BatchMode=yes "$HOST" "bash $(printf '%q' "$RUNS_DIR/$3/src/e2e/run.sh") $(printf '%q ' "$@")"
+fi
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit your changes first; the suite tests commits."
 SHA=$(git rev-parse HEAD)
