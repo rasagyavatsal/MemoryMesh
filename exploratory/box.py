@@ -1,8 +1,8 @@
 #!/home/tester/e2e-venv/bin/python
-"""Handle on one exploratory test box, run inside its container through `e2e/run.sh explore exec`.
+"""Handle on one exploratory test box, run inside its container through `exploratory/run.sh exec`.
 
 Every call is its own process, so the box lives at a fixed path and is reopened each time. It reuses
-the suite's harness: an isolated Claude Code config, MemoryMesh home and project, with the plugin
+the fixed e2e suite's harness: an isolated Claude Code config, MemoryMesh home and project, with the plugin
 installed from the commit under test and sessions on the suite's model (Haiku by default).
 """
 
@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "suite"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "e2e"))
 import harness  # noqa: E402
 from harness import Box, ClaudeTimeout  # noqa: E402
 

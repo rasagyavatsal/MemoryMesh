@@ -60,8 +60,8 @@ case "$MODE" in
     install_memorymesh
     if [ -d ~/.memorymesh ]; then mv ~/.memorymesh "$ART/previous-memorymesh"; fi
     rc=0
-    cd /src/e2e
-    /opt/e2e-venv/bin/python -m pytest -c /src/e2e/pytest.ini -m desktop_app \
+    cd /src/exploratory/e2e
+    /opt/e2e-venv/bin/python -m pytest -c /src/exploratory/e2e/pytest.ini -m desktop_app \
       --junitxml="$ART/junit.xml" "$@" || rc=$?
     cp -r ~/.config/Claude/logs "$ART/desktop-logs" 2>/dev/null || true
     [ -f ~/.memorymesh/memory.db ] && sqlite3 ~/.memorymesh/memory.db ".backup '$ART/memory.db'" || true

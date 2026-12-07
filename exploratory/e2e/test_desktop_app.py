@@ -1,6 +1,6 @@
 """The real Claude Desktop Linux app with MemoryMesh connected, driven through accessibility.
 
-Runs in the desktop container (e2e/run.sh desktop) with the profile signed in during setup mode
+Runs in the desktop container (exploratory/run.sh desktop) with the profile signed in during setup mode
 and an empty MemoryMesh memory. Facts are checked in the database, not in Claude's wording.
 """
 

@@ -2,7 +2,7 @@
 stopped before cleaning up). Only chats whose first message starts like one of the tests'
 prompts are deleted; everything else is opened, checked and left alone.
 
-    e2e/run.sh desktop-clean
+    exploratory/run.sh desktop-clean
 """
 
 import os
@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, "/src/e2e/suite")
+sys.path.insert(0, "/src/exploratory/e2e")
 import desktop_driver as ui  # noqa: E402
 
 LIMIT = int(os.environ.get("E2E_CLEAN_LIMIT", "30"))  # how many recent chats to check

@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, "/src/e2e/suite")
+sys.path.insert(0, "/src/exploratory/e2e")
 import desktop_driver as ui  # noqa: E402
 
 wait = float(sys.argv[1]) if len(sys.argv) > 1 else 40

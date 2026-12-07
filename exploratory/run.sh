@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Runs the MemoryMesh end-to-end suite in throwaway Docker containers on the Linux test server.
-# Usage: e2e/run.sh build | code [pytest args] | desktop [pytest args] | all | desktop-setup | token
-#        e2e/run.sh explore <command> ...   (exploratory runs; see .claude/skills/explore/SKILL.md)
+# Real-environment testing of MemoryMesh in throwaway Docker containers on the Linux test server.
+# Exploratory runs (agents test freely, with the fixed e2e suite run inside them):
+#   exploratory/run.sh start [hours] | box|exec|finding|verify|suite|list|stop|report <run> ...
+#   (the playbook is .claude/skills/explore/SKILL.md)
+# The fixed e2e suite on its own, and setup:
+#   exploratory/run.sh build | code [pytest args] | desktop [pytest args] | all | desktop-setup | desktop-clean | token
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -13,11 +16,12 @@ DESKTOP_IMAGE=memorymesh-e2e-desktop
 PROFILE=memorymesh-e2e-desktop-profile
 CURATOR_MODEL=${MEMORYMESH_CURATOR_MODEL:-haiku}
 MODEL=${E2E_MODEL:-haiku}
-EXPLORE_COMMANDS="start box exec finding verify list stop report"
+SUITE_OPTS=()
+EXPLORE_COMMANDS="start box exec finding verify suite list stop report"
 EXPLORE_MAX_BOXES=${E2E_EXPLORE_MAX_BOXES:-3}
 EXPLORE_EXEC_TIMEOUT=${E2E_EXPLORE_EXEC_TIMEOUT:-1800}
 EXPLORE_VERIFY_TIMEOUT=${E2E_EXPLORE_VERIFY_TIMEOUT:-1800}
-EXPLORE_PATH=/src/e2e/explore:/home/tester/e2e-venv/bin:/home/tester/.local/bin:/usr/local/bin:/usr/bin:/bin
+EXPLORE_PATH=/src/exploratory:/home/tester/e2e-venv/bin:/home/tester/.local/bin:/usr/local/bin:/usr/bin:/bin
 
 die() { echo "e2e: $*" >&2; exit 2; }
 
@@ -25,7 +29,7 @@ die() { echo "e2e: $*" >&2; exit 2; }
 command -v docker >/dev/null || die "Docker is not installed."
 
 need_token() {
-  [ -f "$ENV_FILE" ] || die "no token file at $ENV_FILE; run: e2e/run.sh token"
+  [ -f "$ENV_FILE" ] || die "no token file at $ENV_FILE; run: exploratory/run.sh token"
   [ "$(stat -c %a "$ENV_FILE")" = 600 ] || die "$ENV_FILE must be chmod 600."
   grep -q '^CLAUDE_CODE_OAUTH_TOKEN=.' "$ENV_FILE" || die "$ENV_FILE has no CLAUDE_CODE_OAUTH_TOKEN line."
 }
@@ -74,13 +78,13 @@ scrub() {
 run_code() {
   need_token
   mkdir -p "$RUN/artifacts/code"
-  docker run --rm --init --name "mm-e2e-code-$STAMP" \
+  docker run --rm --init --name "mm-e2e-code-$STAMP" "${SUITE_OPTS[@]}" \
     --env-file "$ENV_FILE" \
     -e E2E_IN_CONTAINER=1 -e PYTHONDONTWRITEBYTECODE=1 -e E2E_MODEL="$MODEL" -e MEMORYMESH_CURATOR_MODEL="$CURATOR_MODEL" \
     -v "$RUN/src:/src:ro" -v "$RUN/artifacts/code:/artifacts" \
     --memory 6g --cpus 6 \
-    "$CODE_IMAGE" bash -c 'claude --version > /artifacts/claude-version.txt; cd /src/e2e &&
-      exec /home/tester/e2e-venv/bin/python -m pytest -c /src/e2e/pytest.ini -m "not desktop_app" \
+    "$CODE_IMAGE" bash -c 'claude --version > /artifacts/claude-version.txt; cd /src/exploratory/e2e &&
+      exec /home/tester/e2e-venv/bin/python -m pytest -c /src/exploratory/e2e/pytest.ini -m "not desktop_app" \
         --junitxml=/artifacts/junit.xml "$@"' _ "$@"
 }
 
@@ -113,16 +117,16 @@ desktop_setup() {
   done
   echo "e2e: open vnc://$ip:5900 (from a device on your Tailscale network)"
   docker logs mm-e2e-desktop-setup 2>&1 | grep "VNC password" || die "the setup container did not start; see $RUN/artifacts"
-  echo "e2e: when you're done, run: e2e/run.sh desktop-setup stop"
+  echo "e2e: when you're done, run: exploratory/run.sh desktop-setup stop"
 }
 
 run_desktop() {
   docker volume inspect "$PROFILE" >/dev/null 2>&1 \
-    || die "no saved Claude Desktop profile yet; run e2e/run.sh desktop-setup and sign in first."
+    || die "no saved Claude Desktop profile yet; run exploratory/run.sh desktop-setup and sign in first."
   docker ps --format '{{.Names}}' | grep -qx mm-e2e-desktop-setup \
-    && die "the setup container is still running; stop it first: e2e/run.sh desktop-setup stop"
+    && die "the setup container is still running; stop it first: exploratory/run.sh desktop-setup stop"
   mkdir -p "$RUN/artifacts/desktop"
-  docker run --rm --init --name "mm-e2e-desktop-$STAMP" \
+  docker run --rm --init --name "mm-e2e-desktop-$STAMP" "${SUITE_OPTS[@]}" \
     -e E2E_IN_CONTAINER=1 -e PYTHONDONTWRITEBYTECODE=1 -e E2E_ARTIFACTS=/artifacts \
     -e DESKTOP_FLAGS="${DESKTOP_FLAGS:---no-sandbox}" \
     -v "$PROFILE:/home/tester" -v "$RUN/src:/src:ro" -v "$RUN/artifacts/desktop:/artifacts" \
@@ -177,7 +181,7 @@ explore_start() {
   local hours=${1:-8}
   [[ $hours =~ ^[0-9]+$ ]] && [ "$hours" -ge 1 ] && [ "$hours" -le 12 ] || die "hours must be 1 to 12."
   need_token
-  docker image inspect "$CODE_IMAGE" >/dev/null 2>&1 || die "no $CODE_IMAGE image yet; run: e2e/run.sh build code"
+  docker image inspect "$CODE_IMAGE" >/dev/null 2>&1 || die "no $CODE_IMAGE image yet; run: exploratory/run.sh build code"
   new_run explore-
   mkdir -p "$RUN/boxes" "$RUN/findings"
   echo $(( $(date +%s) + hours * 3600 )) > "$RUN/deadline"
@@ -208,7 +212,7 @@ explore_exec() {
   local name=${1:-}; [ $# -gt 0 ] && shift
   need_time
   local c=mm-$ID-$name
-  docker ps --format '{{.Names}}' | grep -qx "$c" || die "box $name is not running in $ID (see: explore list)."
+  docker ps --format '{{.Names}}' | grep -qx "$c" || die "box $name is not running in $ID (see: list)."
   [ $# -gt 0 ] || die "give a command, or - to read a bash script from standard input."
   local log=$RUN/boxes/$name/commands.log script=
   if [ "$1" = - ]; then
@@ -272,11 +276,51 @@ explore_verify() {
   echo "$verdict ($hits of $times attempts showed the bug, $broken broke)" | tee "$dir/verdict"
 }
 
+# The fixed e2e suite, run on the run's commit inside the run. Its containers count toward the
+# run's container limit, and its results land in the run folder and its report.
+explore_suite() {
+  local which=${1:-code}; [ $# -gt 0 ] && shift
+  need_time
+  local n; n=$(docker ps -q --filter "label=memorymesh-explore=$ID" | wc -l)
+  [ "$n" -lt "$EXPLORE_MAX_BOXES" ] || die "this run already has $n containers (limit $EXPLORE_MAX_BOXES)."
+  SUITE_OPTS=(--label "memorymesh-explore=$ID")
+  STAMP=$ID-suite
+  local rc=0
+  case $which in
+    code) run_code "$@" || rc=$? ;;
+    desktop) run_desktop "$@" || rc=$? ;;
+    all) need_token; run_code || rc=$?
+         if docker volume inspect "$PROFILE" >/dev/null 2>&1; then run_desktop || rc=$?; fi ;;
+    *) die "suite runs code, desktop or all." ;;
+  esac
+  scrub || rc=1
+  echo "e2e: fixed suite ($which) exit $rc; results in $RUN/artifacts"
+  return "$rc"
+}
+
+# One line per suite part: how many tests ran and which failed (from pytest's junit file).
+suite_summary() {
+  local part
+  for part in code desktop; do
+    [ -f "$RUN/artifacts/$part/junit.xml" ] || continue
+    python3 - "$RUN/artifacts/$part/junit.xml" "$part" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+cases = list(root.iter("testcase"))
+bad = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find("failure") is not None or c.find("error") is not None]
+skipped = sum(1 for c in cases if c.find("skipped") is not None)
+line = f"Fixed e2e suite ({sys.argv[2]}): {len(cases)} tests, {len(bad)} failed, {skipped} skipped."
+print(line + (" Failed: " + ", ".join(bad) + "." if bad else ""))
+PY
+  done
+}
+
 field() { sed -n "s/^# $1: //p" "$2" | head -1; }
 
 explore_list() {
   local left; left=$(time_left)
   echo "run $ID, commit $(cat "$RUN/commit"), $([ "$left" -gt 0 ] && echo "$((left / 60)) minutes left" || echo "time is up")"
+  suite_summary
   docker ps --filter "label=memorymesh-explore=$ID" --format 'running: {{.Names}} ({{.Status}})'
   local d
   for d in "$RUN"/findings/*/; do
@@ -290,7 +334,9 @@ explore_report() {
   {
     echo "# Exploratory run $ID"
     echo
-    echo "Commit $(cat "$RUN/commit"). Verdicts come from \`explore verify\`, not from the agents."
+    echo "Commit $(cat "$RUN/commit"). Verdicts come from \`verify\`, not from the agents."
+    echo
+    suite_summary | grep . || echo "The fixed e2e suite was not run in this run."
     for b in "$RUN"/boxes/*/; do
       [ -d "$b" ] || continue
       n=$(grep -c '^=== [0-9]' "$b/commands.log" 2>/dev/null || true)
@@ -323,22 +369,22 @@ explore_stop() {
   echo "e2e: run $ID is closed; everything is in $RUN"
 }
 
-explore() {
-  local sub=${1:-}; [ $# -gt 0 ] && shift
-  if [ "$sub" = start ]; then explore_start "$@"; return; fi
+# Commands on an open run: exploratory/run.sh <command> <run> [args].
+in_run() {
+  local sub=$1; shift
   ID=${1:-}; [ $# -gt 0 ] && shift
   RUN=$RUNS/$ID
   [[ $ID =~ ^explore-[0-9]{8}-[0-9]{6}$ ]] && [ -d "$RUN/boxes" ] \
-    || die "usage: e2e/run.sh explore start [hours] | explore <$EXPLORE_COMMANDS> <run> ..."
+    || die "no exploratory run called '$ID'; usage: exploratory/run.sh $sub <run> ..."
   case $sub in
     box) explore_box "$@" ;;
     exec) explore_exec "$@" ;;
     finding) explore_finding "$@" ;;
     verify) explore_verify "$@" ;;
+    suite) explore_suite "$@" ;;
     list) explore_list ;;
     stop) explore_stop ;;
     report) explore_report ;;
-    *) die "unknown explore command '$sub'; use one of: $EXPLORE_COMMANDS" ;;
   esac
 }
 
@@ -358,7 +404,7 @@ case "$cmd" in
     if docker volume inspect "$PROFILE" >/dev/null 2>&1; then
       run_desktop || desktop_rc=$?
     else
-      echo "e2e: skipping the Desktop app tests: no signed-in profile yet (e2e/run.sh desktop-setup)."
+      echo "e2e: skipping the Desktop app tests: no signed-in profile yet (exploratory/run.sh desktop-setup)."
     fi
     scrub || code_rc=1
     echo "e2e: Claude Code suite exit $code_rc, Claude Desktop suite exit $desktop_rc; results in $RUN"
@@ -371,8 +417,9 @@ case "$cmd" in
     docker run --rm --init -e E2E_IN_CONTAINER=1 -e E2E_ARTIFACTS=/artifacts \
       -e DESKTOP_FLAGS="${DESKTOP_FLAGS:---no-sandbox}" \
       -v "$PROFILE:/home/tester" -v "$REPO:/src:ro" -v "$out:/artifacts" --shm-size 2g --memory 6g \
-      "$DESKTOP_IMAGE" shell /opt/e2e-venv/bin/python /src/e2e/tools/delete_test_chats.py ;;
+      "$DESKTOP_IMAGE" shell /opt/e2e-venv/bin/python /src/exploratory/tools/delete_test_chats.py ;;
   token) token ;;
-  explore) explore "$@" ;;
-  *) die "usage: e2e/run.sh build | code | desktop | all | desktop-setup | desktop-clean | token | explore" ;;
+  start) explore_start "$@" ;;
+  box|exec|finding|verify|suite|list|stop|report) in_run "$cmd" "$@" ;;
+  *) die "usage: exploratory/run.sh start | $EXPLORE_COMMANDS | build | code | desktop | all | desktop-setup | desktop-clean | token" ;;
 esac

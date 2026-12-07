@@ -1,4 +1,4 @@
-"""Fixtures for the MemoryMesh end-to-end suite (run by e2e/run.sh inside a container, never on a laptop)."""
+"""Fixtures for the MemoryMesh end-to-end suite (run by exploratory/run.sh inside a container, never on a laptop)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from harness import ARTIFACTS, Box
 
 if not os.environ.get("E2E_IN_CONTAINER"):
-    raise pytest.UsageError("The e2e suite only runs inside its container; use e2e/run.sh on the test server.")
+    raise pytest.UsageError("The e2e suite only runs inside its container; use exploratory/run.sh on the test server.")
 
 
 def _name(request) -> str:

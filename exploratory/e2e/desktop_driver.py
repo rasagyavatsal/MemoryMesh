@@ -149,9 +149,9 @@ def check_blockers(app) -> None:
         role, name = _role(n), _name(n)
         if role in ("push button", "button") and PERMISSION.search(name):
             raise UIChanged("Claude Desktop is asking for permission to use a MemoryMesh tool. The tests never approve "
-                            "that themselves: run e2e/run.sh desktop-setup and choose 'Always allow' for MemoryMesh.")
+                            "that themselves: run exploratory/run.sh desktop-setup and choose 'Always allow' for MemoryMesh.")
         if role in ("push button", "button", "document web") and SIGN_IN.search(name):
-            raise UIChanged("Claude Desktop is not signed in: run e2e/run.sh desktop-setup and sign in.")
+            raise UIChanged("Claude Desktop is not signed in: run exploratory/run.sh desktop-setup and sign in.")
 
 
 def xdo(*args: str) -> None:

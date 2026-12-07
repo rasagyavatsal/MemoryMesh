@@ -50,7 +50,7 @@ print(db.as_of("server-a", "python_version", "2026-06-15", project="infra"))
 sync_all(db, curator)
 ```
 
-For development, install dev dependencies with `uv sync`, then run `pytest -q`, `ruff check .`, `python demo/load_demo.py`, `python eval/run_eval.py` (add `--curator` for the live Claude Curator), and `python eval/bench_scale.py`. Set `MEMORYMESH_EMBEDDINGS=local` with `sentence-transformers` installed to add local semantic recall (`memorymesh/embeddings.py`). Real-environment Linux container tests are documented in [e2e/README.md](e2e/README.md).
+For development, install dev dependencies with `uv sync`, then run `pytest -q`, `ruff check .`, `python demo/load_demo.py`, `python eval/run_eval.py` (add `--curator` for the live Claude Curator), and `python eval/bench_scale.py`. Set `MEMORYMESH_EMBEDDINGS=local` with `sentence-transformers` installed to add local semantic recall (`memorymesh/embeddings.py`). Real-environment testing in Linux containers, exploratory runs and the fixed e2e suite inside them, is documented in [exploratory/README.md](exploratory/README.md).
 
 ## License
 

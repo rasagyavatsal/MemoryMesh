@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Registers this Linux machine as MemoryMesh's self-hosted GitHub Actions runner, labelled "pavilion".
-# Usage, on the test server: RUNNER_TOKEN=<registration token> e2e/setup-runner.sh
+# Usage, on the test server: RUNNER_TOKEN=<registration token> exploratory/setup-runner.sh
 # (get a token with: gh api -X POST repos/rasagyavatsal/MemoryMesh/actions/runners/registration-token --jq .token)
 set -euo pipefail
 [ "$(uname -s)" = Linux ] || { echo "run this on the Linux test server" >&2; exit 2; }

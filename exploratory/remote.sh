@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Runs the end-to-end suite on the Linux test server for the commit checked out here, from any
-# machine and any worktree. Nothing runs locally: the commit is sent over SSH and e2e/run.sh runs there.
+# Runs exploratory/run.sh on the Linux test server for the commit checked out here, from any
+# machine and any worktree. Nothing runs locally: the commit is sent over SSH and run.sh runs there.
 #
-#   e2e/remote.sh [run.sh command and args]     default: all
-#   e2e/remote.sh code -k memory                e.g. only the memory stories
-#   e2e/remote.sh build                         rebuild the images after changing e2e/images
-#   e2e/remote.sh explore start 8               open an exploratory run (see .claude/skills/explore)
+#   exploratory/remote.sh start 8                       open an 8-hour exploratory run (see .claude/skills/explore)
+#   exploratory/remote.sh exec <run> <box> box.py ...   act on an open run (also box, finding, verify, suite, list, stop, report)
+#   exploratory/remote.sh [run.sh command and args]     the fixed e2e suite on its own; default: all
+#   exploratory/remote.sh code -k memory                e.g. only the memory stories
+#   exploratory/remote.sh build                         rebuild the images after changing exploratory/images
 #
 # The server comes from E2E_HOST or, once set, `git config e2e.host user@server`.
 # Its checkout lives in E2E_REMOTE_DIR (default ~/memorymesh-e2e/checkout) and is created if missing.
@@ -20,11 +21,12 @@ DIR=${E2E_REMOTE_DIR:-memorymesh-e2e/checkout}
 
 # An open exploratory run keeps using the scripts of the commit it tests, wherever the checkout
 # has moved since, so these calls go straight to that run's copy of run.sh (standard input included).
-if [ "$1" = explore ] && [ -n "${2:-}" ] && [ "$2" != start ]; then
-  [ -n "${3:-}" ] || die "give the run, e.g.: e2e/remote.sh explore $2 explore-20261207-230000"
-  RUNS_DIR=${E2E_REMOTE_RUNS:-memorymesh-e2e/runs}
-  exec ssh -o BatchMode=yes "$HOST" "bash $(printf '%q' "$RUNS_DIR/$3/src/e2e/run.sh") $(printf '%q ' "$@")"
-fi
+case $1 in
+  box|exec|finding|verify|suite|list|stop|report)
+    [ -n "${2:-}" ] || die "give the run, e.g.: exploratory/remote.sh $1 explore-20261207-230000"
+    RUNS_DIR=${E2E_REMOTE_RUNS:-memorymesh-e2e/runs}
+    exec ssh -o BatchMode=yes "$HOST" "bash $(printf '%q' "$RUNS_DIR/$2/src/exploratory/run.sh") $(printf '%q ' "$@")" ;;
+esac
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit your changes first; the suite tests commits."
 SHA=$(git rev-parse HEAD)
@@ -45,7 +47,7 @@ REMOTE='
   [ -d .git ] || git init -q
   git fetch -q "$bundle" HEAD
   git checkout -q --detach "$sha"
-  e2e/run.sh "$@"
+  exploratory/run.sh "$@"
 '
 git bundle create - HEAD 2>/dev/null \
   | ssh -o BatchMode=yes "$HOST" "bash -c $(printf '%q' "$REMOTE") e2e-remote $(printf '%q ' "$DIR" "$SHA" "$@")"

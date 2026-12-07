@@ -36,14 +36,14 @@ jobs:
       - name: Build test images
         run: |
           case "$SUITE" in
-            code) e2e/run.sh build code ;;
-            desktop) e2e/run.sh build desktop ;;
-            *) e2e/run.sh build all ;;
+            code) exploratory/run.sh build code ;;
+            desktop) exploratory/run.sh build desktop ;;
+            *) exploratory/run.sh build all ;;
           esac
 
       - name: Run the suite
         id: run
-        run: e2e/run.sh "$SUITE"
+        run: exploratory/run.sh "$SUITE"
 
       - name: Upload Claude Code results
         if: always() && steps.run.outputs.run_dir != ''

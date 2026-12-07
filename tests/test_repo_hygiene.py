@@ -61,7 +61,7 @@ def test_conventional_commit_validator_and_hook():
     assert hook.is_file() and os.access(hook, os.X_OK)
 
 
-@pytest.mark.parametrize("rel", ("README.md", "e2e/README.md"))
+@pytest.mark.parametrize("rel", ("README.md", "exploratory/README.md"))
 def test_readmes_stay_plain_prose(rel: str):
     path = ROOT / rel
     if not path.exists():
@@ -136,16 +136,22 @@ def test_no_stale_eval_reports_with_removed_flags():
 
 def test_explore_skill_matches_run_sh():
     """The explore skill is only a playbook; run.sh enforces the rules, so the two must name the same commands."""
-    run_sh = (ROOT / "e2e" / "run.sh").read_text(encoding="utf-8")
+    run_sh = (ROOT / "exploratory" / "run.sh").read_text(encoding="utf-8")
     offered = re.search(r'^EXPLORE_COMMANDS="([^"]+)"', run_sh, re.M)
-    assert offered, "e2e/run.sh must define EXPLORE_COMMANDS"
+    assert offered, "exploratory/run.sh must define EXPLORE_COMMANDS"
     commands = set(offered.group(1).split())
+    assert re.search(r"^\s+start\) explore_start\b", run_sh, re.M), "run.sh has no case for start"
     for cmd in commands - {"start"}:
-        assert re.search(rf"^\s+{cmd}\) explore_{cmd}\b", run_sh, re.M), f"run.sh has no case for explore {cmd}"
+        assert re.search(rf"^\s+{cmd}\) explore_{cmd}\b", run_sh, re.M), f"run.sh has no case for {cmd}"
+
+    remote = (ROOT / "exploratory" / "remote.sh").read_text(encoding="utf-8")
+    forwarded = re.search(r"^  ([a-z|]+)\)\n", remote, re.M)
+    assert forwarded and set(forwarded.group(1).split("|")) == commands - {"start"}, \
+        "remote.sh must forward exactly the run commands to the run's own run.sh"
 
     skill = (ROOT / ".claude" / "skills" / "explore" / "SKILL.md").read_text(encoding="utf-8")
     assert re.match(r"---\nname: explore\ndescription: .+\n---\n", skill), "explore skill needs name and description"
-    named = set(re.findall(r"explore ([a-z]+) (?:RUN|\[RUN\]|\d)", skill))
-    assert named <= commands, f"the skill names explore commands run.sh lacks: {named - commands}"
-    assert commands <= named, f"the skill never shows these explore commands: {commands - named}"
-    assert (ROOT / "e2e" / "explore" / "box.py").stat().st_mode & 0o111, "e2e/explore/box.py must be executable"
+    named = set(re.findall(r"remote\.sh ([a-z]+) (?:RUN|\[RUN\]|\d)", skill))
+    assert named <= commands, f"the skill names run commands run.sh lacks: {named - commands}"
+    assert commands <= named, f"the skill never shows these run commands: {commands - named}"
+    assert (ROOT / "exploratory" / "box.py").stat().st_mode & 0o111, "exploratory/box.py must be executable"
