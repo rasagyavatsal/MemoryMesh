@@ -144,7 +144,7 @@ def test_stop_hook_hands_claude_a_note_when_the_answer_disagrees_with_memory(db)
     assert stop("Use port 5432 to reach shop-db on staging.", stop_hook_active=True) == ""
 
 
-def test_stop_hook_mentions_saved_facts_only_with_something_else_to_say(tmp_path):
+def test_stop_hook_mentions_saved_facts_on_the_next_answer(tmp_path):
     db_path = str(tmp_path / "memory.db")
     MemoryDB(db_path).close()
     repo = tmp_path / "my-app"
@@ -163,8 +163,12 @@ def test_stop_hook_mentions_saved_facts_only_with_something_else_to_say(tmp_path
         event = {"cwd": str(repo), "session_id": sid, "last_assistant_message": answer}
         return hook.after_answer(json.dumps(event), db=db_path, background=False, curator=Curator(runner=runner))
 
+    assert stop("Here is the nginx config, proxying to the app server.", "sess-quiet") == ""
     assert stop("Got it, my-app now serves on port 8080.", "sess-quiet") == ""
-    assert stop("Here is the nginx config for it, proxying to the app server.", "sess-quiet") == ""
+    out = json.loads(stop("Here is the nginx config for it, proxying to the app server.", "sess-quiet"))
+    ctx = out["hookSpecificOutput"]["additionalContext"]
+    assert ctx.startswith("MemoryMesh saved to the user's memory from the previous exchange: my-app's port (8080).")
+    assert stop("Thanks, that works.", "sess-quiet") == ""
 
     assert stop("Noted: my-app runs Python 3.12 and serves on port 8080.", "sess-loud") == ""
     out = json.loads(stop("my-app runs Python 3.11, so use the older wheel.", "sess-loud"))

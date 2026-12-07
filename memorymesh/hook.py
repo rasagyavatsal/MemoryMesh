@@ -390,8 +390,8 @@ def after_answer(
 ) -> str:
     """Stop hook: after every Claude reply, check it against memory, then update memory in the background.
 
-    When the answer disagrees with memory or changes something other facts depend on, the note goes back to
-    Claude as additionalContext, so Claude adds a sentence or two in the chat under its unchanged answer;
+    When the answer disagrees with memory, changes something other facts depend on, or memory saved facts
+    from the previous exchange, the note goes back to Claude as additionalContext, so Claude adds a sentence or two in the chat under its unchanged answer;
     a hook notice is easy to miss. The follow-up turn runs with stop_hook_active set, so it ends without
     another note. Otherwise the hook says nothing.
     """

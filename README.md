@@ -16,7 +16,7 @@ as_of 2026-08-05       -> eu-central-1  (what was true in reality)
 believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's email arrived)
 ```
 
-MemoryMesh also reads each answer against memory. When the answer disagrees with what memory holds, or proposes a change that other remembered facts depend on, the Stop hook hands Claude a short note and Claude adds a sentence or two in the chat under its answer, asking which value is right; if there is already something to say, it also mentions what was saved from your last exchange. Most answers get no note. The answer stays as written, and memory changes only after you reply. See `memorymesh/notes.py` and `memorymesh/conflicts.py`.
+MemoryMesh also reads each answer against memory. When the answer disagrees with what memory holds, or proposes a change that other remembered facts depend on, the Stop hook hands Claude a short note and Claude adds a sentence or two in the chat under its answer, asking which value is right. It also tells you what memory saved from your last exchange, one answer later because saving runs in the background. Answers with nothing to report get no note. The answer stays as written, and memory changes only after you reply. See `memorymesh/notes.py` and `memorymesh/conflicts.py`.
 
 ## Running it
 

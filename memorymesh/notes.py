@@ -1,7 +1,7 @@
 """The note MemoryMesh asks Claude to add under its answer.
 
-It covers where the answer disagrees with memory and what a change in the answer affects, plus what
-memory saved from the previous exchange when there is already something to say. The Stop hook hands
+It covers where the answer disagrees with memory, what a change in the answer affects, and what memory
+saved from the previous exchange. The Stop hook hands
 it to Claude, which tells the user in a sentence or two of chat. The answer itself is never changed,
 and nothing in memory changes until the user says.
 """
@@ -72,16 +72,21 @@ def build(memory: MemoryDB, answer: str, project: str = "", saved: list[str] | N
 
 
 def render(note: dict[str, Any]) -> str:
-    """What the Stop hook hands Claude, or '' when there is nothing worth interrupting the user for.
+    """What the Stop hook hands Claude, or '' when there is nothing to tell the user.
 
-    Saved facts alone never make a note: they ride along only when there is already a point to make.
+    Facts saved from the previous exchange make a note on their own, so the user hears about every save.
     """
-    if not note["points"]:
+    points, saved = note["points"], note["saved"]
+    if not points and not saved:
         return ""
-    lines = ["MemoryMesh checked your answer against the user's memory:", *[f"- {p}" for p in note["points"]]]
-    if saved := note["saved"]:
-        more = f" and {len(saved) - MAX_SAVED} more" if len(saved) > MAX_SAVED else ""
-        lines.append(f"It also saved from the previous exchange: {'; '.join(saved[:MAX_SAVED])}{more}.")
+    more = f" and {len(saved) - MAX_SAVED} more" if len(saved) > MAX_SAVED else ""
+    saved_text = f"{'; '.join(saved[:MAX_SAVED])}{more}"
+    if points:
+        lines = ["MemoryMesh checked your answer against the user's memory:", *[f"- {p}" for p in points]]
+        if saved:
+            lines.append(f"It also saved from the previous exchange: {saved_text}.")
+    else:
+        lines = [f"MemoryMesh saved to the user's memory from the previous exchange: {saved_text}."]
     ask = (
         " Where your answer and memory disagree, ask which is right. Don't change memory until the user replies; then "
         "update it with update_memory (or resolve_dispute for an open dispute)."

@@ -58,7 +58,7 @@ def test_long_values_are_cut_short(memory):
     assert len(long_point) < 160 and long_point.endswith("…), which depends on it.")
 
 
-def test_saved_facts_ride_along_but_never_make_a_note_alone(memory):
+def test_saved_facts_make_a_note_alone_and_ride_along_with_other_points(memory):
     results = [
         {"action": "add", "memory": {"subject": "my-app", "attribute": "port", "context": "", "value": "8080"}},
         {"action": "reinforce", "memory": {"subject": "my-app", "attribute": "framework", "context": "", "value": "fastapi"}},
@@ -66,6 +66,9 @@ def test_saved_facts_ride_along_but_never_make_a_note_alone(memory):
     ]
     saved = notes.saved_lines(results)
     assert saved == ["my-app's port (8080)", "shop's launch date (2026-09-08), disputed, so the user will be asked"]
-    assert notes.render(notes.build(memory, "Done.", "payments", saved=saved)) == ""
+    assert notes.render(notes.build(memory, "Done.", "payments")) == ""
+    alone = notes.render(notes.build(memory, "Done.", "payments", saved=saved))
+    assert alone.startswith("MemoryMesh saved to the user's memory from the previous exchange: my-app's port (8080); shop's")
+    assert '"MemoryMesh:"' in alone and "checked your answer" not in alone and "ask which is right" not in alone
     text = notes.render(notes.build(memory, "Upgrade server-a to Python 3.13.", "payments", saved=saved))
     assert "It also saved from the previous exchange: my-app's port (8080); shop's launch date" in text
