@@ -683,6 +683,19 @@ class MemoryDB:
             if action != "retract" and not value:
                 raise ValueError(f"action {action!r} requires a non-empty value")
 
+            if target is not None and action in ("replace", "correct", "modify") and target.status == "rejected":
+                raise ValueError(f"{target.memory_id} was rejected; {action} a live value instead")
+            if target is not None and action == "replace" and target.status == "historical" and not (
+                valid_from_explicit and valid_from
+                and (not target.valid_from or target.valid_from < valid_from)
+                and (not target.valid_to or valid_from < target.valid_to)
+            ):
+                # Replacing a closed value would put a second current value beside its successor.
+                raise ValueError(
+                    f"{target.memory_id} is already historical; replace the current value instead, "
+                    "or give a valid_from inside its period to add a step to its history"
+                )
+
             open_q = self._open_question(project, subject, attribute, context)
             if open_q and action in ("replace", "correct", "add", "dispute"):
                 q_rows = [r for mid in json.loads(open_q["memory_ids"]) if (r := self._active_row(mid)) and r.status == "disputed"]
@@ -703,7 +716,7 @@ class MemoryDB:
                 if action == "correct" and gap >= TRUST_MARGIN:
                     action = "reject"
                     reason = reason or f"Outweighed by more trusted {target.memory_id} ({target.confidence:.2f} vs {src['confidence']:.2f})."
-                elif action == "replace" and target.status != "stale" and gap >= TRUST_MARGIN and not later:
+                elif action == "replace" and target.status not in ("stale", "historical") and gap >= TRUST_MARGIN and not later:
                     action = "dispute"
                     reason = reason or f"{src['source']} claims a change from {target.memory_id}, but is much less trusted; opening dispute."
 
@@ -874,7 +887,8 @@ class MemoryDB:
                 if redate:
                     affected.extend(self._move_handover(target, redate, T, sid))
                 self._new_version(
-                    target.memory_id, T, status="active", value=value, valid_from=redate, add_source=src,
+                    target.memory_id, T, status="historical" if target.status == "historical" else "active",
+                    value=value, valid_from=redate, add_source=src,
                     reason=reason or f"Refined from '{target.value}' to '{value}'.",
                     action="modify", session_id=sid,
                     from_file=from_file or None, file_sha256=file_sha or None,
@@ -888,10 +902,12 @@ class MemoryDB:
                     raise ValueError(f"{action} requires an existing target_id")
                 new_id = self._next_id()
                 new_vf = valid_from if (action == "replace" or valid_from_explicit) else target.valid_from
+                # A step inside a closed period stays history and ends where the target used to end.
+                past = target.status == "historical"
                 self._insert_memory(
                     memory_id=new_id, version=1, project=project, subject=subject, attribute=attribute,
-                    value=value, context=context, status="active", confidence=src["confidence"],
-                    valid_from=new_vf, valid_to=valid_to, recorded_at=T, sources=[src],
+                    value=value, context=context, status="historical" if past else "active", confidence=src["confidence"],
+                    valid_from=new_vf, valid_to=(valid_to or target.valid_to) if past else valid_to, recorded_at=T, sources=[src],
                     reason=reason or (f"Replaced {target.memory_id} ('{target.value}')." if action == "replace" else f"Corrected {target.memory_id} ('{target.value}')."),
                     action=action, session_id=sid, from_file=from_file, file_sha256=file_sha,
                 )
@@ -909,10 +925,11 @@ class MemoryDB:
                     self._add_edge("supersedes", new_id, target.memory_id, T, "correction")
                     self._add_edge("contradicts", new_id, target.memory_id, T, reason or "correction")
                 affected.append(target.memory_id)
-                stale.extend(self._cascade_stale(
-                    target.memory_id, T, f"{subject}.{attribute}: '{target.value}' -> '{value}'",
-                    {new_id, target.memory_id}, relink_to=new_id,
-                ))
+                if not past:
+                    stale.extend(self._cascade_stale(
+                        target.memory_id, T, f"{subject}.{attribute}: '{target.value}' -> '{value}'",
+                        {new_id, target.memory_id}, relink_to=new_id,
+                    ))
                 res_id = new_id
 
             elif action == "reject":

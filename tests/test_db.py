@@ -284,6 +284,52 @@ def test_replace_without_a_context_takes_the_targets_context():
     m.close()
 
 
+def _upgraded(m):
+    old = m.apply_op({"action": "add", "subject": "svc", "attribute": "py", "value": "3.11",
+                      "project": "proj", "valid_from": "2026-01-10"})
+    m.apply_op({"action": "replace", "target_id": old["memory_id"], "subject": "svc", "attribute": "py",
+                "value": "3.13", "valid_from": "2026-11-20"})
+    return old["memory_id"]
+
+
+def _live(m):
+    return [r["value"] for r in m.conn.execute(
+        "SELECT value FROM memories WHERE subject = 'svc' AND status = 'active' AND retired_at IS NULL")]
+
+
+def test_replace_of_a_historical_value_is_refused():
+    m = MemoryDB()
+    old = _upgraded(m)
+    with pytest.raises(ValueError, match="already historical"):
+        m.apply_op({"action": "replace", "target_id": old, "subject": "svc", "attribute": "py", "value": "3.14"})
+    assert _live(m) == ["3.13"]
+    m.close()
+
+
+def test_replace_inside_a_historical_period_adds_a_step_to_history():
+    m = MemoryDB()
+    old = _upgraded(m)
+    m.apply_op({"action": "replace", "target_id": old, "subject": "svc", "attribute": "py",
+                "value": "3.12", "valid_from": "2026-06-01"})
+    assert _live(m) == ["3.13"]
+    assert [m.as_of("svc", "py", d, project="proj")["value"] for d in ("2026-03-01", "2026-08-01", "2026-12-01")] == [
+        "3.11", "3.12", "3.13"]
+    m.close()
+
+
+def test_correcting_or_modifying_a_historical_value_keeps_it_history():
+    m = MemoryDB()
+    old = _upgraded(m)
+    m.apply_op({"action": "correct", "target_id": old, "subject": "svc", "attribute": "py", "value": "3.10",
+                "source": "official docs", "confidence": 0.95})
+    assert _live(m) == ["3.13"]
+    assert m.as_of("svc", "py", "2026-03-01", project="proj")["value"] == "3.10"
+    past = m.conn.execute("SELECT memory_id FROM memories WHERE value = '3.10' AND retired_at IS NULL").fetchone()[0]
+    m.apply_op({"action": "modify", "target_id": past, "value": "3.10.4"})
+    assert _live(m) == ["3.13"]
+    m.close()
+
+
 def test_modify_with_a_start_date_redates_the_fact_and_its_predecessor():
     m = MemoryDB()
     old = m.apply_op({"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11",
