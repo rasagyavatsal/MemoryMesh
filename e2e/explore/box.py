@@ -85,7 +85,7 @@ def cmd_ask(a) -> int:
             print(f"WARNING: {e}")
     _save(box)
     print(f"session {run.session_id}  exit {run.rc}  {run.seconds:.0f}s  memorymesh server {run.mcp_status()}")
-    for call in run.tool_calls("memorymesh"):
+    for call in run.tool_calls():
         print(f"tool {call.get('name')}: {json.dumps(call.get('input'))[:800]}")
     for event in HOOKS:
         out = run.hook_outputs(event).strip()
