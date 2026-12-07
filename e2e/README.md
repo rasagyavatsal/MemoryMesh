@@ -8,6 +8,10 @@ Run `e2e/run.sh` on the Linux test server (`build`, `code`, `desktop`, `all`, `d
 
 From your workstation, `e2e/remote.sh` sends the checked-out commit to the server over SSH and runs `e2e/run.sh` there (configure the host once with `git config e2e.host user@server`). From GitHub Actions, trigger **E2E on pavilion** manually; Desktop artifacts stay on the server unless you opt in because they can show your account.
 
+## Exploratory runs
+
+Next to the fixed suite, `e2e/run.sh explore` opens a time-limited sandbox on the server where Claude agents drive real Claude Code sessions with the plugin installed and try to break it, the way a person would test by hand. Containers are removed at the run's deadline, every command an agent runs is logged in the run folder, and a reported bug only counts once `explore verify` reproduces it in a fresh container. Ask Claude for an exploratory or overnight run; the playbook it follows is [the explore skill](../.claude/skills/explore/SKILL.md), and the per-box helper is `e2e/explore/box.py`. Confirmed bugs are meant to become new tests in `e2e/suite/`.
+
 ## One-time setup
 
 The server needs Docker (with your user in the `docker` group) and Tailscale. Register the self-hosted `pavilion` runner with `e2e/setup-runner.sh`, then run `e2e/run.sh token` to save `claude setup-token` into `~/.config/memorymesh-e2e/env` with owner-only permissions.
