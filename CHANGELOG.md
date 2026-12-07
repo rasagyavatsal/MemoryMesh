@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.23.1...v0.24.0) (2026-12-07)
+
+
+### Features
+
+* **notes:** tell the user whenever memory saves a fact ([21ce964](https://github.com/rasagyavatsal/MemoryMesh/commit/21ce9645a2f64bd4a2fa64c1ced63fe8c210a47b))
+
 ## [0.23.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.23.0...v0.23.1) (2026-12-06)
 
 
