@@ -15,7 +15,7 @@ from pydantic import Field
 
 from . import embeddings, paths, sync
 from .curator import Curator, CuratorError
-from .db import ActionName, GraphOpInput, MemoryDB, OriginName, attr_slug
+from .db import ActionName, GraphOpInput, MemoryDB, OriginName, attr_slug, slug
 
 ClientName = Literal["code", "desktop"]
 
@@ -113,6 +113,7 @@ def build_server(
             instructions = f"{instructions}\n\n{brief}"
     server = MCPServer(name="memorymesh", title="MemoryMesh", instructions=instructions, version="1.0.0")
     cur = curator or Curator()
+    project_here = project
     here = lambda p: project if p is None else p
     where = lambda scope, p: "" if scope == "global" else (project if p is None else p)
 
@@ -169,6 +170,14 @@ def build_server(
     ) -> dict[str, Any]:
         """Store, update, replace, coexist, dispute, or retract a memory (pass `note` for free text or structured fields directly)."""
         proj = where(scope, project)
+        if (proj and slug(proj) != slug(project_here) and slug(proj) not in db.projects()
+                and not sync.opened_project(proj, claude_dir)):
+            # A name Claude made up (often a subject's name) would split one fact's history across projects.
+            raise ToolError(
+                f"'{proj}' is not a known project: it has no facts and Claude Code has never opened its folder. "
+                f"Leave `project` out to store this in the current project"
+                f"{f' ({project_here!r})' if project_here else ''}, or use scope='global' for a fact about every project."
+            )
         if note and not (subject and attribute):
             try:
                 return cur.curate(db, note, project=proj, source=source, mode="note")

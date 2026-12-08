@@ -153,3 +153,34 @@ def test_desktop_mode_instructions_briefing_resource_prompt_and_fallback():
     assert any(p.name == "remember" for p in prompts.prompts)
     assert "structured fields" in rem.messages[0].content.text
     assert err.is_error and "structured fields" in err.content[0].text
+
+
+def _opened(claude_dir, folder: str) -> None:
+    d = claude_dir / "projects" / folder.replace("/", "-")
+    d.mkdir(parents=True)
+    (d / "s1.jsonl").write_text(json.dumps({"cwd": folder, "timestamp": "2026-12-01T10:00:00Z"}) + "\n")
+
+
+def test_update_memory_refuses_a_project_name_nobody_uses(tmp_path):
+    db = MemoryDB(":memory:")
+    server = build_server(db, project="e2e-app", claude_dir=tmp_path)
+    fact = {"action": "add", "subject": "e2e-api", "attribute": "python_version", "value": "3.11"}
+    bad = run(call(server, "update_memory", {**fact, "project": "e2e-api"}))
+    assert bad.is_error and "not a known project" in bad.content[0].text and "'e2e-app'" in bad.content[0].text
+    assert db.projects() == []
+    for ok in ({}, {"project": "e2e-app"}, {"scope": "global"}):
+        assert not run(call(server, "update_memory", {**fact, **ok})).is_error
+    assert db.projects() == ["e2e-app"]
+
+
+def test_update_memory_accepts_projects_with_facts_or_opened_folders(tmp_path):
+    db = MemoryDB(":memory:")
+    db.apply_op({"action": "add", "subject": "db", "attribute": "engine", "value": "postgres", "project": "billing"})
+    _opened(tmp_path, "/Users/me/code/shop-web")
+    _opened(tmp_path, "/Users/me/code/my-api")
+    server = build_server(db, project="e2e-app", claude_dir=tmp_path)
+    fact = {"action": "add", "subject": "api", "attribute": "port", "value": "80"}
+    for proj in ("billing", "shop-web"):
+        assert not run(call(server, "update_memory", {**fact, "project": proj})).is_error, proj
+    # A folder named my-api ends in "-api", but its project is my-api, not api.
+    assert run(call(server, "update_memory", {**fact, "project": "api"})).is_error

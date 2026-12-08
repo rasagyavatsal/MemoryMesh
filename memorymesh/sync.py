@@ -92,6 +92,25 @@ def project_of_folder(folder: str) -> str:
     return paths.detect_project(folder)
 
 
+def opened_project(project: str, claude_dir: Path | None = None) -> bool:
+    """Whether Claude Code has opened a folder that belongs to `project`.
+
+    Claude Code names each folder's directory under projects/ after its path, so only
+    directories ending in the project's name are opened, and their transcript's cwd decides."""
+    want = slug(project)
+    root = claude_root(claude_dir) / "projects"
+    if not want or not root.is_dir():
+        return False
+    with suppress(OSError):
+        for d in root.iterdir():
+            if not slug(d.name).endswith(f"-{want}"):
+                continue
+            newest = max(d.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, default=None)
+            if newest is None or _inspect_header(newest)[1] == want:
+                return True
+    return False
+
+
 def _clip(text: str, limit: int) -> str:
     clean = re.sub(r"\n{3,}", "\n\n", text.strip())
     return clean if len(clean) <= limit else clean[:limit].rstrip() + " …"
