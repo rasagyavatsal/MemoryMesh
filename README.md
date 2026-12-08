@@ -64,7 +64,7 @@ In a live run on 8 December 2026, with Claude Opus 5.5 as the Curator, MemoryMes
 
 ## Submission materials
 
-The slide deck is `submission/MemoryMesh-SNH26.pdf`, built from `submission/slides.html` by `submission/build_slides.py`. The demo video, `submission/MemoryMesh-demo.mp4`, is a recording of the real dashboard made by `submission/record_demo.py`; it includes one live Curator call. Answers for the submission form are in `submission/form.md`.
+The slide deck is `submission/MemoryMesh-SNH26.pdf`, built from `submission/slides.html` by `submission/build_slides.py`. The demo video, `submission/MemoryMesh-demo.mp4`, has no captions and is meant to be narrated from `submission/narration.md`. Its first part is a real Claude Code session with the plugin on an empty memory, recorded by `submission/record_terminal.py` into `submission/claude-code-session.cast` and drawn by `submission/render_terminal.py`. Its second part is the dashboard on demo data, recorded by `submission/record_demo.py` with one live Curator call, and `submission/make_video.py` joins the parts and writes the narration timings. Answers for the submission form are in `submission/form.md`.
 
 ## Third-party tools and AI use
 
