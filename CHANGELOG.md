@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.24.3](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.2...v0.24.3) (2026-12-08)
+
+
+### Documentation
+
+* **readme:** rewrite for SNH judges with tables, a diagram and known limits ([66d2f2e](https://github.com/rasagyavatsal/MemoryMesh/commit/66d2f2e38d78652cc55379c51218b0ae2b90a4f3))
+* **submission:** fill in the Project ID on the title slide ([d4c8405](https://github.com/rasagyavatsal/MemoryMesh/commit/d4c8405d1143becb979bed96d238e41acc7ba0d6))
+* **submission:** order the slides by the SNH PPT format ([c33d84b](https://github.com/rasagyavatsal/MemoryMesh/commit/c33d84b2df52628554b7d8d846bbfc1b9889c065))
+
 ## [0.24.2](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.1...v0.24.2) (2026-12-08)
 
 

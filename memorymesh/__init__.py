@@ -5,4 +5,4 @@ from .db import MemoryDB
 from .sync import sync_all
 
 __all__ = ["MemoryDB", "Curator", "sync_all"]
-__version__ = "0.24.2"  # x-release-please-version
+__version__ = "0.24.3"  # x-release-please-version
