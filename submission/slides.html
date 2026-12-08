@@ -21,26 +21,37 @@
   .box { border: 2px solid #e2e2e2; border-radius: 14px; padding: 30px 34px; }
   .say { font-family: Menlo, monospace; font-size: 26px; background: #f4f4f2; border-radius: 10px; padding: 14px 20px; margin: 8px 0 22px; }
   ol { padding-left: 40px; } ol li { margin-bottom: 14px; }
+  ul { padding-left: 36px; } ul li { margin-bottom: 12px; }
+  .tag { font-size: 22px; letter-spacing: .08em; text-transform: uppercase; color: #a8461f; font-weight: 700; margin-bottom: 14px; }
+  .flow { display: flex; align-items: center; gap: 18px; }
+  .node { border: 2px solid #cfcfcf; border-radius: 14px; padding: 24px 24px; flex: 1; min-height: 200px; }
+  .node b { display: block; font-size: 32px; margin-bottom: 10px; }
+  .node span { font-size: 27px; line-height: 1.4; color: #444; display: block; }
+  .node.ai { border-color: #a8461f; background: #fbf4f0; }
+  .arrow { font-size: 44px; color: #8a8a8a; flex: 0 0 auto; }
+  .back { margin-top: 26px; font-size: 28px; color: #333; border-top: 2px dashed #cfcfcf; padding-top: 18px; }
 </style>
 </head>
 <body>
 
-<!-- 1. Basic information -->
+<!-- 01 Basic information -->
 <section class="slide" style="display:flex; flex-direction:column; justify-content:center;">
+  <p class="tag">01 · Basic information</p>
   <h1 style="font-size:110px; margin-bottom:24px;">MemoryMesh</h1>
-  <p style="font-size:44px; margin-bottom:80px;">Memory for AI coding assistants that keeps up when facts change.</p>
+  <p style="font-size:44px; margin-bottom:70px;">Memory for AI coding assistants that keeps up when facts change.</p>
   <table style="width:auto;">
-    <tr><td class="muted" style="width:260px; border:0; padding:6px 0;">Name</td><td style="border:0; padding:6px 0;">Rasagya Vatsal</td></tr>
-    <tr><td class="muted" style="border:0; padding:6px 0;">Track</td><td style="border:0; padding:6px 0;">AI</td></tr>
-    <tr><td class="muted" style="border:0; padding:6px 0;">Problem</td><td style="border:0; padding:6px 0;">SNH-AI-03, Conflict-Aware Long-Term AI Memory</td></tr>
+    <tr><td class="muted" style="width:300px; border:0; padding:6px 0;">Full name</td><td style="border:0; padding:6px 0;">Rasagya Vatsal</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Track</td><td style="border:0; padding:6px 0;">Artificial Intelligence (AI)</td></tr>
     <tr><td class="muted" style="border:0; padding:6px 0;">Project ID</td><td style="border:0; padding:6px 0;">{{PROJECT_ID}}</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Project title</td><td style="border:0; padding:6px 0;">MemoryMesh: conflict-aware long-term memory for AI agents</td></tr>
     <tr><td class="muted" style="border:0; padding:6px 0;">Code</td><td style="border:0; padding:6px 0;">github.com/rasagyavatsal/MemoryMesh</td></tr>
   </table>
 </section>
 
-<!-- 2. Problem -->
+<!-- 02 Problem & context -->
 <section class="slide">
-  <h1>The problem: assistants remember the old answer</h1>
+  <p class="tag">02 · Problem &amp; context</p>
+  <h1 style="margin-bottom:40px;">The problem: assistants remember the old answer</h1>
   <div style="display:grid; grid-template-columns: 1fr 1fr; gap:70px;">
     <div>
       <p class="muted">In June you tell the assistant:</p>
@@ -61,26 +72,49 @@
       </div>
     </div>
   </div>
-  <p style="margin-top:46px;"><b>Who it is for:</b> developers who use Claude Code over many sessions and projects. Versions, servers and deadlines change every week, and advice based on an old value is wrong.</p>
+  <p style="margin-top:36px;"><b>Who it is for:</b> developers who use Claude Code over many sessions and projects. Versions, servers and deadlines change every week, and advice based on an old value is wrong.</p>
+  <p style="margin-top:16px;"><b>Mapped challenge:</b> SNH-AI-03, MemoryMesh: Conflict-Aware Long-Term AI Memory.</p>
   <div class="num">2</div>
 </section>
 
-<!-- 3. Solution overview -->
+<!-- 03 Solution overview -->
 <section class="slide">
-  <h1>How it works</h1>
-  <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:28px; align-items:stretch;">
-    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">1</p><p>You work in Claude Code as usual.</p></div>
-    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">2</p><p>After each reply, Claude reads what was said next to what memory already holds and decides what changed.</p></div>
-    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">3</p><p>The change is saved in a local SQLite file. Old values stay, with dates and sources.</p></div>
-    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">4</p><p>Before your next question, the facts that matter are added to Claude's context.</p></div>
+  <p class="tag">03 · Solution overview</p>
+  <h1 style="margin-bottom:40px;">How it works</h1>
+  <div class="flow">
+    <div class="node"><b>Claude Code</b><span>Hooks run before each question and after each answer.</span></div>
+    <div class="arrow">→</div>
+    <div class="node ai"><b>Curator (Claude)</b><span>Compares what was said with what memory holds.</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Checker (code)</b><span>One current value per fact. Old values are kept.</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>SQLite file</b><span>Every version, with dates, source and confidence.</span></div>
   </div>
-  <p style="margin-top:50px;"><b>Where it runs:</b> a Claude Code plugin (automatic), an MCP server for Claude Desktop, and a web dashboard to browse and correct memory. Nothing is hosted and no API key is needed.</p>
-  <p style="margin-top:24px;"><b>Built during the hackathon</b> (2–8 Dec 2026) with Python, SQLite, Pydantic, MCP and Claude Code hooks.</p>
+  <p class="back">↩ On the next question, the relevant facts go back into Claude's context. Claude Desktop (via MCP) and a web dashboard use the same file.</p>
+  <p style="margin-top:40px;"><b>Built with:</b> Python, SQLite, Pydantic, MCP, Claude Code hooks, Claude Opus 5.5.</p>
+  <p style="margin-top:18px;"><b>Built during the hackathon</b> (2–8 Dec 2026): all of it, including the test sets.</p>
   <div class="num">3</div>
 </section>
 
-<!-- 3b. Behaviour -->
+
+<!-- 04 Track-specific: AI -->
 <section class="slide">
+  <p class="tag">04 · AI approach</p>
+  <h1>AI approach</h1>
+  <p style="margin-bottom:34px;">One agent: Claude, returning JSON. No RAG, no vector database, no fine-tuning.</p>
+  <table>
+    <tr><th style="width:30%">Uses AI</th><th>What it does</th></tr>
+    <tr><td>Curator agent</td><td>Decides what each new statement does to memory: add, update, replace, keep both, reject, or ask you.</td></tr>
+    <tr><td>Session sync</td><td>Reads your past Claude Code sessions, so memory isn't empty on day one.</td></tr>
+    <tr><td>Search (optional)</td><td>Local embeddings find facts phrased differently from the question.</td></tr>
+  </table>
+  <p style="margin-top:30px;" class="muted">No model: the checker, date questions and the answer check. They run in milliseconds and always give the same result.</p>
+  <div class="num">4</div>
+</section>
+
+<!-- 04 continued: the agent's decisions -->
+<section class="slide">
+  <p class="tag">04 · AI approach</p>
   <h1>What it does with new information</h1>
   <table>
     <tr><th style="width:30%">When</th><th style="width:33%">Example</th><th>MemoryMesh</th></tr>
@@ -92,48 +126,39 @@
     <tr><td>Something it relied on changes</td><td>Tests passed on 3.10</td><td>Marks it as needing a re-check</td></tr>
   </table>
   <p style="margin-top:36px;" class="muted">Every saved version records when it was true, when it was learned, who said it, their exact words and a confidence score. So you can ask what is true now, what was true on a past date, and what the assistant believed back then.</p>
-  <div class="num">4</div>
-</section>
-
-<!-- 4. AI approach -->
-<section class="slide">
-  <h1>AI details</h1>
-  <table>
-    <tr><td style="width:30%"><b>Model</b></td><td>Claude Opus 5.5 (Anthropic), run through the Claude Code command line</td></tr>
-    <tr><td><b>What the model does</b></td><td>Reads new text with related memories and returns the changes as JSON. Code checks each change before saving it.</td></tr>
-    <tr><td><b>Training</b></td><td>None. No fine-tuning.</td></tr>
-    <tr><td><b>Data</b></td><td>No outside dataset. 90 test scenarios written for this project.</td></tr>
-    <tr><td><b>Tokens per update</b></td><td>New fact 3,799 in / 246 out · Change 3,953 / 287 · Disagreement 3,962 / 433</td></tr>
-    <tr><td><b>Time per update</b></td><td>4–5 s, in the background. Looking a fact up takes under 1 ms.</td></tr>
-    <tr><td><b>Search</b></td><td>SQLite full-text search; optional local embeddings (all-MiniLM-L6-v2). No vector database.</td></tr>
-    <tr><td><b>GPU</b></td><td>None needed</td></tr>
-  </table>
   <div class="num">5</div>
 </section>
 
-<!-- 5. Results -->
+<!-- 05 Impact -->
 <section class="slide">
-  <h1>Results</h1>
-  <table style="margin-bottom:44px;">
+  <p class="tag">05 · Impact &amp; demo summary</p>
+  <h1 style="margin-bottom:36px;">Impact</h1>
+  <table style="margin-bottom:30px;">
     <tr><th style="width:40%">Test set</th><th>MemoryMesh</th><th>Keep latest only</th><th>Keep everything</th></tr>
     <tr><td>62 scenarios, 100 questions</td><td><b>89%</b></td><td>46%</td><td>15%</td></tr>
     <tr><td>28 held-out scenarios, 66 questions</td><td><b>92%</b></td><td>50%</td><td>24%</td></tr>
   </table>
-  <p>Each scenario feeds in conflicting notes, then asks what is true now, on a past date, or what was believed then. The held-out set was written by someone who had not seen the code.</p>
-  <p style="margin-top:24px;"><b>Where it went wrong:</b> 5 questions came back with no answer, 2 times it settled a disagreement it should have asked about. Every miss is listed in <span class="mono">submission/measurements</span>.</p>
-  <p style="margin-top:24px;" class="muted">One run on 8 Dec 2026. Each update cost about $0.015.</p>
+  <p class="muted" style="font-size:26px; margin-bottom:34px;">Share of questions answered correctly, one run on 8 Dec 2026. Misses are listed in submission/measurements.</p>
+  <p style="font-weight:700; margin-bottom:10px;">Compared with typical assistant memory</p>
+  <ul>
+    <li>Old values are kept with dates, not overwritten.</li>
+    <li>It asks you when two equal sources disagree.</li>
+    <li>Facts that relied on a changed value get flagged.</li>
+    <li>Runs on your machine. No server, no API key.</li>
+  </ul>
   <div class="num">6</div>
 </section>
 
-<!-- 5b. Demo and try it -->
+<!-- 05 Demo flow -->
 <section class="slide">
-  <h1>Demo and how to try it</h1>
+  <p class="tag">05 · Impact &amp; demo summary</p>
+  <h1>Demo</h1>
   <div style="display:grid; grid-template-columns: 1fr 1.25fr; gap:60px;">
     <div>
-      <p style="font-weight:700; margin-bottom:16px;">In the demo video</p>
+      <p style="font-weight:700; margin-bottom:16px;">What to watch for</p>
       <ol>
-        <li>A real Claude Code session: Server A moves from 3.10 to 3.12, and a new session remembers 3.12 and flags the old test result.</li>
-        <li>The dashboard: history, a rejected wiki page, the PM vs CTO question, and “true on 5 Aug” vs “believed on 5 Aug”.</li>
+        <li>Claude Code: after the move to 3.12, a new session still knows it and says the old test result needs a re-run.</li>
+        <li>Dashboard: the rejected wiki page, the open PM vs CTO question, and two different answers for “true on 5 Aug” and “believed on 5 Aug”.</li>
       </ol>
     </div>
     <div>
@@ -146,6 +171,23 @@
     </div>
   </div>
   <div class="num">7</div>
+</section>
+
+<!-- AI track checklist -->
+<section class="slide">
+  <p class="tag">AI track checklist</p>
+  <h1 style="margin-bottom:34px;">AI checklist</h1>
+  <table>
+    <tr><td style="width:28%; padding:12px 24px 12px 0;"><b>Model / provider</b></td><td style="padding:12px 0;">Claude Opus 5.5 (Anthropic), via the Claude Code CLI</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>Datasets</b></td><td style="padding:12px 0;">None from outside. 90 test scenarios written for this project.</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>Fine-tuning / training</b></td><td style="padding:12px 0;">None</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>Tokens (in / out)</b></td><td style="padding:12px 0;">New fact 3,799 / 246 · Change 3,953 / 287 · Conflict 3,962 / 433</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>End-to-end latency</b></td><td style="padding:12px 0;">Saving: 4–5 s, in the background. Reading: 0.2 ms per fact, 4–30 ms per search.</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>GPU / memory</b></td><td style="padding:12px 0;">None. Measured on an Apple M1 laptop with 8 GB.</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>Embeddings / vector DB</b></td><td style="padding:12px 0;">SQLite full-text search; optional all-MiniLM-L6-v2. No vector DB.</td></tr>
+    <tr><td style="padding:12px 24px 12px 0;"><b>Agent pipeline</b></td><td style="padding:12px 0;">Hook → related memories → Claude returns JSON → checker → save or ask</td></tr>
+  </table>
+  <div class="num">8</div>
 </section>
 
 </body>
