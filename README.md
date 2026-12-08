@@ -6,9 +6,9 @@ Built for SNH'26, AI track, challenge **SNH-AI-03: Conflict-Aware Long-Term AI M
 
 ## The problem
 
-In June you tell your assistant "Server A runs Python 3.10". In July you tell it "we moved Server A to 3.12". A week later you ask which Python Server A runs.
+In June you tell Claude Code "Server A runs Python 3.10". In July you tell it "we moved Server A to 3.12". A week later you ask which Python Server A runs.
 
-Most assistant memory just stores both notes and has to guess, so it can answer 3.10. MemoryMesh answers 3.12, knows it was 3.10 until July, and warns you that the payments tests were only run on 3.10.
+The memory in most AI coding tools just stores both notes and has to guess, so it can answer 3.10. MemoryMesh answers 3.12, knows it was 3.10 until July, and warns you that the payments tests were only run on 3.10.
 
 ## What it does
 
