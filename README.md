@@ -1,43 +1,124 @@
 # MemoryMesh
 
-An agent-first, conflict-aware bitemporal long-term memory for Claude Code and other AI agents, built for SNH'26 (AI track, problem SNH-AI-03).
+Long-term memory for Claude Code that keeps up when facts change.
 
-MemoryMesh gives your AI agent one personal SQLite memory graph across all projects without API keys or hosted servers. Every memory tracks world time (when a fact was true in reality) and belief time (when the agent learned or retired that version), so you can query what is true today, what was true on a past date, and what the agent believed before late news arrived:
+Built for SNH'26, AI track, challenge **SNH-AI-03: Conflict-Aware Long-Term AI Memory**. Slides: [`submission/MemoryMesh-SNH26.pdf`](submission/MemoryMesh-SNH26.pdf). Demo video (4:28): [`submission/MemoryMesh-demo.mp4`](submission/MemoryMesh-demo.mp4).
+
+## The problem
+
+In June you tell your assistant "Server A runs Python 3.10". In July you tell it "we moved Server A to 3.12". A week later you ask which Python Server A runs.
+
+Most assistant memory just stores both notes and has to guess, so it can answer 3.10. MemoryMesh answers 3.12, knows it was 3.10 until July, and warns you that the payments tests were only run on 3.10.
+
+## What it does
+
+When new information arrives, MemoryMesh decides what it means for what it already holds:
+
+| When | Example | MemoryMesh |
+|---|---|---|
+| A value changes | Python 3.10 → 3.12 | 3.12 becomes current, 3.10 is kept as history |
+| More detail arrives | 3.12 → 3.12.4 | Updates the same fact |
+| It depends on the setting | `develop` on staging, `main` on prod | Keeps both, each with its setting |
+| A weak source disagrees | An old wiki page | Rejects it and records why |
+| Equal sources disagree | PM says 1 Sep, CTO says 15 Sep | Asks you which is right |
+| Something it relied on changes | Tests passed on 3.10 | Flags the test result for a re-check |
+
+Every version records when it was true in the world, when MemoryMesh learned it, who said it, their exact words and a confidence score. So you can ask three different questions and get three honest answers:
 
 ```text
-2026-06-01  terminal     server-a python_version = 3.10     -> added
-2026-07-01  terminal     server-a python_version = 3.12     -> replaces 3.10 (kept as historical)
-                         payments-app tests_pass = true     -> marked stale (depended on python_version)
+2026-06-06  contract     shop-db primary_region = eu-west-1
+2026-08-10  elena-email  shop-db primary_region = eu-central-1  (moved on 2026-08-01)
 
-2026-06-06  contract     shop-db primary_region = eu-west-1 -> added
-2026-08-10  elena-email  shop-db primary_region = eu-central-1 (moved on 2026-08-01)
-
-as_of 2026-08-05       -> eu-central-1  (what was true in reality)
-believed_at 2026-08-05 -> eu-west-1     (what the agent knew before Elena's email arrived)
+current                -> eu-central-1
+as_of 2026-08-05       -> eu-central-1   what was true that day
+believed_at 2026-08-05 -> eu-west-1      what the assistant knew that day
 ```
 
-MemoryMesh also reads each answer against memory. When the answer disagrees with what memory holds, or proposes a change that other remembered facts depend on, the Stop hook hands Claude a short note and Claude adds a sentence or two in the chat under its answer, asking which value is right. It also tells you what memory saved from your last exchange, one answer later because saving runs in the background. Answers with nothing to report get no note. The answer stays as written, and memory changes only after you reply. See `memorymesh/notes.py` and `memorymesh/conflicts.py`.
+## How it works
 
-## Running it
+```mermaid
+flowchart LR
+    A[Claude Code session] -->|after each answer| B[Curator: Claude]
+    B -->|proposed changes as JSON| C[Checker: plain code]
+    C --> D[(SQLite memory)]
+    D -->|before the next question| A
+    D --- E[Dashboard]
+    D --- F[MCP server for Claude Desktop]
+```
 
-To install MemoryMesh as a plugin (requires [uv](https://docs.astral.sh/uv/) and Python 3.11+), run this inside Claude Code—or in Claude Desktop open **Customize → Plugins → Add** and add `rasagyavatsal/MemoryMesh`:
+1. Plugin hooks run inside Claude Code (`hooks/hooks.json`). After each answer, the Curator reads what was said next to the related memories and proposes changes (`memorymesh/curator.py`).
+2. The checker validates every change before saving it: one current value per fact, and history is never overwritten (`MemoryDB.apply_op` in `memorymesh/db.py`).
+3. Before your next question, the relevant facts and anything that depends on them go into Claude's context.
+4. After an answer, a local check (no model call) compares it with memory. If it contradicts a remembered fact, Claude adds a one-line note asking which is right (`memorymesh/notes.py`, `memorymesh/conflicts.py`).
+
+## Try it
+
+You need Claude Code signed in, Python 3.11+ and [uv](https://docs.astral.sh/uv/). In Claude Code:
 
 ```text
 /plugin install memorymesh --marketplace rasagyavatsal/MemoryMesh
 ```
 
-To install the CLI or connect Claude Desktop alongside Claude Code, install with `uv` and run `memorymesh install`:
+To see the demo memory with deliberately conflicting facts, without touching your own memory:
 
 ```bash
 uv tool install git+https://github.com/rasagyavatsal/MemoryMesh
-memorymesh install
+memorymesh ui --demo
 ```
 
-`memorymesh install` detects Claude Code and Claude Desktop, previews changes, and asks before writing anything; pass `--dry-run`, `--no-auto-memory`, or `--uninstall` as needed (your database stays in `~/.memorymesh/memory.db`). On a headless server signed in only with `CLAUDE_CODE_OAUTH_TOKEN`, Claude Code does not forward that token to hooks, so run `memorymesh sync` periodically or sign in with `/login` inside `claude`.
+`memorymesh install` also connects Claude Desktop, and asks before changing anything. Your memory lives in `~/.memorymesh/memory.db`. Run `memorymesh --help` for the other commands (`sync`, `review`, `purge`).
 
-To explore the interactive demo without touching your personal memory, run `memorymesh ui --demo` (or add `--export` for an offline HTML snapshot). Run `memorymesh --help` for the full CLI, and see `memorymesh/curator.py`, `memorymesh/db.py`, `memorymesh/hook.py`, `memorymesh/sync.py`, and `memorymesh/mcp_server.py` for how reconciliation, database invariants, hooks, session sync, and MCP tools work.
+## Results
 
-## Python API and development
+One live run on 8 December 2026, with Claude Opus 5.5 as the Curator. Each scenario feeds in conflicting notes and then asks what is true now, what was true on a past date, or what was believed then.
+
+| Test set | MemoryMesh | Keep latest only | Keep everything |
+|---|---|---|---|
+| 62 scenarios, 100 questions (`eval/scenarios.json`) | **89%** | 46% | 15% |
+| 28 held-out scenarios, 66 questions (`eval/held_out.json`) | **92%** | 50% | 24% |
+
+The held-out set was written by someone who had not seen the code. Raw results, every miss and the scripts are in [`submission/measurements`](submission/measurements). The older `eval/results.json` files come from an earlier rules engine and don't describe the current code.
+
+## AI details
+
+| | |
+|---|---|
+| Model | Claude Opus 5.5 (Anthropic), through the signed-in Claude Code CLI. No API key. |
+| Approach | One agent with JSON output. No RAG pipeline, no fine-tuning. |
+| Data | No outside datasets. The 90 test scenarios and the demo data were written for this project; all names are fictional. |
+| Tokens per update | New fact 3,799 in / 246 out. Value change 3,953 / 287. Conflict 3,962 / 433. About $0.015 each. |
+| Latency | Saving: 4–5 s, in the background after Claude answers. Reading: about 0.2 ms per fact and 4–30 ms per search, from 10,000 to 100,000 observations (`eval/scale_results.json`). |
+| Hardware | No GPU. Measured on an Apple M1 laptop with 8 GB. |
+| Search | SQLite full-text search. Optional local `all-MiniLM-L6-v2` embeddings (`MEMORYMESH_EMBEDDINGS=local`). No vector database. |
+
+## How it covers SNH-AI-03
+
+| The brief asks for | Where it is |
+|---|---|
+| Memory graph | Facts linked by supersedes, refines, contradicts, coexists and depends_on edges; drawn in the dashboard |
+| Contradiction engine | The Curator plus the checker's rules; close calls become questions on the Disputes page |
+| Temporal reasoning | World time and belief time on every version; `as_of` and `believed_at` |
+| Provenance tracker | Source, origin, quote, confidence, session and reason on every version |
+| Context-aware retrieval | Search scoped by project and context, returning the facts that depend on each match |
+| Demo with conflicting information | `memorymesh ui --demo` and the demo video |
+
+## Known limits
+
+- Saving needs the Claude Code CLI signed in, and each update takes a few seconds and a model call.
+- In the live run it missed 16 of 166 questions: 10 came back with no answer, 2 disagreements were settled that should have been asked about, 2 answers said "Ubuntu 24.04 LTS" where "Ubuntu 24.04" was expected, 1 value was wrong, and 1 fact was marked disputed instead of stale.
+- The answer check can mistake an answer that only mentions an old value (for example "this used to be 3.10") for a claim that it is still true.
+
+## Development
+
+```bash
+uv sync
+uv run pytest -q
+uv run ruff check .
+uv run python eval/run_eval.py            # add --curator for the live Claude Curator
+uv run python eval/bench_scale.py
+```
+
+Using it as a Python library:
 
 ```python
 from memorymesh import Curator, MemoryDB, sync_all
@@ -50,25 +131,15 @@ print(db.as_of("server-a", "python_version", "2026-06-15", project="infra"))
 sync_all(db, curator)
 ```
 
-For development, install dev dependencies with `uv sync`, then run `pytest -q`, `ruff check .`, `python demo/load_demo.py`, `python eval/run_eval.py` (add `--curator` for the live Claude Curator), and `python eval/bench_scale.py`. Set `MEMORYMESH_EMBEDDINGS=local` with `sentence-transformers` installed to add local semantic recall (`memorymesh/embeddings.py`). Real-environment testing in Linux containers, exploratory runs and the fixed e2e suite inside them, is documented in [exploratory/README.md](exploratory/README.md).
+The MCP server (`memorymesh/mcp_server.py`) offers `search_memory`, `update_memory`, `inspect_memory`, `resolve_dispute`, `sync_sessions` and `purge_memory`. Testing in real Claude Code sessions inside Linux containers is described in [exploratory/README.md](exploratory/README.md).
 
-## How it meets SNH-AI-03
+## Submission files
 
-The brief asks memory to decide whether new information replaces, modifies, coexists with or is rejected by what it already holds. MemoryMesh splits that job in two. A Claude-based Curator agent reads each note, chat turn or session against related memories and proposes graph operations: add, reinforce, modify, replace, correct, coexist, reject, dispute, retract or historical (`memorymesh/curator.py`). The database then checks every operation before applying it, keeping one current value per slot and never overwriting history (`MemoryDB.apply_op` in `memorymesh/db.py`).
-
-Each expected output maps to something you can open. The memory graph links facts with supersedes, refines, contradicts, coexists and depends_on edges, and the dashboard draws them. The contradiction engine is the Curator plus those database rules: close calls between equally trusted sources become a question on the Disputes page instead of a guess. Temporal reasoning comes from keeping world time and belief time for every version, so `as_of` and `believed_at` can answer for any past date. Provenance (source, origin, quote, confidence, session and reason) is stored on every version. Retrieval is scoped by project and context and brings in the facts that depend on each match. `memorymesh ui --demo` loads the deliberately conflicting demo.
-
-## Results
-
-In a live run on 8 December 2026, with Claude Opus 5.5 as the Curator, MemoryMesh answered 89 of 100 queries over the 62 conflict scenarios in `eval/scenarios.json`. Latest-write-wins scored 46 and append-only memory 15. On the 28-scenario held-out set, written by someone who had not seen the code, it answered 61 of 66 (92%), against 50% and 24% for the two baselines. One curator call took 3.9 to 5.4 seconds and about 4,000 input and 250 to 430 output tokens. The raw results, every miss and the scripts that produced them are in `submission/measurements`. The older `eval/results.json` files come from the rules engine that the agent-first refactor replaced, so they do not describe the current code. Memory queries need no model: at 100,000 observations, asking what is true now takes about 0.24 ms (`eval/scale_results.json`).
-
-## Submission materials
-
-The slide deck is `submission/MemoryMesh-SNH26.pdf`, built from `submission/slides.html` by `submission/build_slides.py`. The demo video, `submission/MemoryMesh-demo.mp4`, has captions in a strip under the picture; `submission/narration.md` lists the same lines with their times. Its first part is a real Claude Code session with the plugin on an empty memory, recorded by `submission/record_terminal.py` into `submission/claude-code-session.cast` and drawn by `submission/render_terminal.py`. Its second part is the dashboard on demo data, recorded by `submission/record_demo.py` with one live Curator call, and `submission/make_video.py` joins the parts and adds the captions. Answers for the submission form are in `submission/form.md`.
+Everything for the SNH submission is in [`submission/`](submission): the slides and their source (`slides.html`, `build_slides.py`), the captioned demo video with the scripts that record and assemble it (`record_terminal.py`, `render_terminal.py`, `record_demo.py`, `make_video.py`), the caption text with timings (`narration.md`), and the form answers (`form.md`).
 
 ## Third-party tools and AI use
 
-At runtime MemoryMesh calls Claude Opus 5.5 (Anthropic) through the signed-in Claude Code CLI to curate notes, chat turns and session transcripts into memory. It needs no API key. Optional local semantic recall uses the `all-MiniLM-L6-v2` model through sentence-transformers. Storage is SQLite with FTS5; the MCP server uses the Model Context Protocol SDK, and models use Pydantic. The code was written with help from Claude Code. The demo data and eval scenarios were written for this project, every name in them is fictional, and no outside datasets are used.
+At runtime MemoryMesh calls Claude Opus 5.5 (Anthropic) through the Claude Code CLI. Optional semantic search uses `all-MiniLM-L6-v2` through sentence-transformers. It also uses SQLite with FTS5, the Model Context Protocol Python SDK and Pydantic. The code was written with help from Claude Code.
 
 ## License
 
