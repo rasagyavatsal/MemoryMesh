@@ -1,9 +1,13 @@
-"""Record the SNH'26 demo video: drives the real `memorymesh ui --demo` dashboard with Playwright and adds captions.
+"""Record the SNH'26 demo video: drives the real `memorymesh ui --demo` dashboard with Playwright.
+
+The clip has no captions; each step's narration cue is saved to build/dashboard-cues.json for make_video.py.
 
 Needs a signed-in Claude Code (`claude`) for the live Curator step, Google Chrome, and ffmpeg.
 Run: uv run --with playwright python submission/record_demo.py
 """
 
+import json
+import re
 import shutil
 import socket
 import subprocess
@@ -37,12 +41,7 @@ OVERLAY_JS = """
     #mm-ring { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 3px solid #e08a68; background: rgba(224,138,104,.18); z-index: 99998; pointer-events: none;
       transition: left .45s ease, top .45s ease, transform .15s; left: -100px; top: -100px; }
-    #mm-card { position: fixed; inset: 0; background: #1c1b19; color: #efebe5; z-index: 100000; display: flex;
-      flex-direction: column; justify-content: center; padding: 0 140px; font-family: system-ui, -apple-system, sans-serif; }
-    #mm-card .k { color: #d97757; letter-spacing: .14em; font-size: 20px; font-weight: 600; text-transform: uppercase; margin-bottom: 18px; }
-    #mm-card h1 { font-size: 76px; margin: 0 0 18px; font-weight: 700; }
-    #mm-card p { font-size: 28px; color: #a8a29a; margin: 6px 0; line-height: 1.45; }
-    #mm-card code { font-family: ui-monospace, Menlo, monospace; color: #efebe5; }`;
+`;
   document.head.appendChild(st);
   const cap = document.createElement('div'); cap.id = 'mm-cap'; cap.style.opacity = 0; document.body.appendChild(cap);
   const ring = document.createElement('div'); ring.id = 'mm-ring'; document.body.appendChild(ring);
@@ -50,18 +49,14 @@ OVERLAY_JS = """
 """
 
 
+CUES: list[tuple[float, str]] = []
+T0 = [0.0]
+
+
 def caption(page: Page, html: str, hold: float = 0) -> None:
-    page.evaluate("(h) => { const c = document.getElementById('mm-cap'); c.innerHTML = h; c.style.opacity = h ? 1 : 0; }", html)
-    if hold:
-        page.wait_for_timeout(int(hold * 1000))
-
-
-def card(page: Page, html: str | None, hold: float = 0) -> None:
-    page.evaluate(
-        "(h) => { let c = document.getElementById('mm-card'); if (!h) { if (c) c.remove(); return; }"
-        " if (!c) { c = document.createElement('div'); c.id = 'mm-card'; document.body.appendChild(c); } c.innerHTML = h; }",
-        html,
-    )
+    """Record a narration cue at this moment (nothing is drawn on screen) and hold for the given time."""
+    if html:
+        CUES.append((time.time() - T0[0], re.sub(r"<[^>]+>", "", html)))
     if hold:
         page.wait_for_timeout(int(hold * 1000))
 
@@ -111,10 +106,6 @@ def run(page: Page) -> None:
     page.wait_for_selector("text=server-a")
     page.evaluate(OVERLAY_JS)
 
-    card(page, "<div class='k'>SNH'26 · AI track · SNH-AI-03</div><h1>MemoryMesh</h1>"
-               "<p>Conflict-aware, bitemporal long-term memory for AI agents.</p>"
-               "<p style='margin-top:26px'>This video drives the real dashboard: <code>memorymesh ui --demo</code></p>", 6)
-    card(page, None)
 
     caption(page, "The demo memory holds <b>deliberately conflicting facts</b> from two projects: an infra server and a client shop.", 6)
     point(page, page.get_by_text("server-a", exact=True).first)
@@ -187,16 +178,12 @@ def run(page: Page) -> None:
     point(page, page.get_by_role("button", name="Activity"))
     caption(page, "The <b>Activity</b> log keeps every decision, including the one Claude just made.", 6)
 
-    caption(page, "", 0)
-    card(page, "<div class='k'>MemoryMesh · SNH-AI-03</div><h1>Measured on the current code</h1>"
-               "<p><b style='color:#efebe5'>89%</b> on 100 conflict queries (latest-write-wins 46%, append-only 15%)</p>"
-               "<p><b style='color:#efebe5'>92%</b> on a held-out set written without seeing the code</p>"
-               "<p>Claude Code plugin + MCP server · local SQLite · no API key</p>"
-               "<p style='margin-top:26px'><code>github.com/rasagyavatsal/MemoryMesh</code></p>", 8)
+    page.wait_for_timeout(1500)
 
 
 def main() -> None:
-    out = HERE / "MemoryMesh-demo.mp4"
+    out = HERE / "build" / "dashboard.mp4"
+    out.parent.mkdir(exist_ok=True)
     server = subprocess.Popen(
         [str(ROOT / ".venv" / "bin" / "memorymesh"), "ui", "--demo", "--port", str(PORT), "--no-open"],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -207,6 +194,7 @@ def main() -> None:
             browser = p.chromium.launch(channel="chrome")
             ctx = browser.new_context(viewport={"width": W, "height": H}, color_scheme="dark", record_video_dir=tmp, record_video_size={"width": W, "height": H})
             page = ctx.new_page()
+            T0[0] = time.time()
             try:
                 run(page)
             except Exception:
@@ -223,6 +211,7 @@ def main() -> None:
             )
     finally:
         server.terminate()
+    (HERE / "build" / "dashboard-cues.json").write_text(json.dumps(CUES, indent=1))
     print(out)
 
 
