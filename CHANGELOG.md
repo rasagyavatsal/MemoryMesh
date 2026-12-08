@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.4](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.3...v0.24.4) (2026-12-08)
+
+
+### Documentation
+
+* **readme:** name Claude Code in the problem example ([1b45a76](https://github.com/rasagyavatsal/MemoryMesh/commit/1b45a76838082683e2fd94ad0baea31024b0c786))
+* **submission:** name Claude Code on the problem slide ([4ec3d5a](https://github.com/rasagyavatsal/MemoryMesh/commit/4ec3d5a189c120e7689dd203db1880e7f3c5fd01))
+
 ## [0.24.3](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.2...v0.24.3) (2026-12-08)
 
 
