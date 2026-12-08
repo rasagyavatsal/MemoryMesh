@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.24.2](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.1...v0.24.2) (2026-12-08)
+
+
+### Documentation
+
+* **readme:** describe the new demo video and its scripts ([0ff672c](https://github.com/rasagyavatsal/MemoryMesh/commit/0ff672c31c67383fa27a1a183506a4a63f1b131a))
+* **readme:** explain how MemoryMesh meets SNH-AI-03 and report live results ([7f434a8](https://github.com/rasagyavatsal/MemoryMesh/commit/7f434a882fb0cc6d86bd1f5355b430dd5e0ac3db))
+* **submission:** add answers for the SNH submission form ([4009881](https://github.com/rasagyavatsal/MemoryMesh/commit/400988120c1f8bb2e51cdf6d5f6a39481797ed0e))
+* **submission:** add captions to the demo video ([c8f2e00](https://github.com/rasagyavatsal/MemoryMesh/commit/c8f2e006dcfa4a1022034b025dd023732fc0588d))
+* **submission:** add the demo video and the script that records it ([f79c34e](https://github.com/rasagyavatsal/MemoryMesh/commit/f79c34e811dace23af7a1ca820f0b60805dc7c7e))
+* **submission:** add the SNH'26 slide deck and its builder ([7a223d4](https://github.com/rasagyavatsal/MemoryMesh/commit/7a223d4bcc6b6c38b52aed935b7d88ed88547229))
+* **submission:** rebuild the demo video without captions, with a narration script ([13d315d](https://github.com/rasagyavatsal/MemoryMesh/commit/13d315d89691ccac75138bb07bf40f716516a90b))
+* **submission:** record and render a real Claude Code session for the demo ([0e71b5f](https://github.com/rasagyavatsal/MemoryMesh/commit/0e71b5fbb448037f0184dc947c425a473da714cf))
+* **submission:** rewrite the slides in plain, practical language ([2c5e130](https://github.com/rasagyavatsal/MemoryMesh/commit/2c5e13052dcc632a25360a284eaa62332be8cc53))
+* **submission:** skip blank waits when rendering the Claude Code session ([09ea91e](https://github.com/rasagyavatsal/MemoryMesh/commit/09ea91eb750b58923bb47eb6522dee81923f7f08))
+
 ## [0.24.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.0...v0.24.1) (2026-12-08)
 
 
