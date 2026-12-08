@@ -1,0 +1,102 @@
+{
+ "n_scenarios": 28,
+ "n_queries": 66,
+ "correct": 61,
+ "accuracy": 0.924,
+ "by_category": {
+  "basic": [
+   3,
+   3
+  ],
+  "reinforcement": [
+   0,
+   2
+  ],
+  "temporal": [
+   15,
+   15
+  ],
+  "change-vs-correction": [
+   12,
+   12
+  ],
+  "trust": [
+   4,
+   5
+  ],
+  "dispute": [
+   5,
+   7
+  ],
+  "independence": [
+   1,
+   1
+  ],
+  "refinement": [
+   1,
+   1
+  ],
+  "context": [
+   4,
+   4
+  ],
+  "retraction": [
+   3,
+   3
+  ],
+  "dependency": [
+   4,
+   4
+  ],
+  "multi-valued": [
+   2,
+   2
+  ],
+  "replay": [
+   5,
+   5
+  ],
+  "matching": [
+   2,
+   2
+  ]
+ },
+ "failures": [
+  {
+   "scenario": "H02",
+   "category": "reinforcement",
+   "query": 0,
+   "ok": false,
+   "why": "expected 'Ubuntu 24.04', got 'Ubuntu 24.04 LTS' (values=['Ubuntu 24.04 LTS'])"
+  },
+  {
+   "scenario": "H02",
+   "category": "reinforcement",
+   "query": 1,
+   "ok": false,
+   "why": "expected 'Ubuntu 24.04', got 'Ubuntu 24.04 LTS' (values=['Ubuntu 24.04 LTS'])"
+  },
+  {
+   "scenario": "H13",
+   "category": "trust",
+   "query": 0,
+   "ok": false,
+   "why": "expected '500', got None (values=['500', '200'])"
+  },
+  {
+   "scenario": "H17",
+   "category": "dispute",
+   "query": 0,
+   "ok": false,
+   "why": "expected 'GitHub Actions', got None (values=['GitHub Actions', 'CircleCI'])"
+  },
+  {
+   "scenario": "H17",
+   "category": "dispute",
+   "query": 1,
+   "ok": false,
+   "why": "expected 'CircleCI', got None (values=['CircleCI'])"
+  }
+ ],
+ "seconds": 73
+}

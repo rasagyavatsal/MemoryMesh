@@ -1,0 +1,144 @@
+{
+ "n_scenarios": 62,
+ "n_queries": 100,
+ "correct": 89,
+ "accuracy": 0.89,
+ "by_category": {
+  "basic": [
+   2,
+   2
+  ],
+  "temporal": [
+   18,
+   21
+  ],
+  "trust": [
+   6,
+   9
+  ],
+  "dispute": [
+   4,
+   5
+  ],
+  "refinement": [
+   6,
+   6
+  ],
+  "context": [
+   12,
+   12
+  ],
+  "retraction": [
+   4,
+   4
+  ],
+  "dependency": [
+   3,
+   4
+  ],
+  "replay": [
+   5,
+   6
+  ],
+  "change-vs-correction": [
+   13,
+   14
+  ],
+  "independence": [
+   2,
+   2
+  ],
+  "multi-valued": [
+   4,
+   4
+  ],
+  "matching": [
+   7,
+   8
+  ],
+  "reinforcement": [
+   3,
+   3
+  ]
+ },
+ "failures": [
+  {
+   "scenario": "S06",
+   "category": "trust",
+   "query": 1,
+   "ok": false,
+   "why": "expected '5432', got None (values=[])"
+  },
+  {
+   "scenario": "S16",
+   "category": "dependency",
+   "query": 0,
+   "ok": false,
+   "why": "expected status 'stale', got 'disputed'"
+  },
+  {
+   "scenario": "S19",
+   "category": "dispute",
+   "query": 0,
+   "ok": false,
+   "why": "expected status 'disputed', got 'active'"
+  },
+  {
+   "scenario": "S20",
+   "category": "trust",
+   "query": 0,
+   "ok": false,
+   "why": "expected status 'disputed', got 'active'"
+  },
+  {
+   "scenario": "S23",
+   "category": "replay",
+   "query": 2,
+   "ok": false,
+   "why": "expected 'flux', got None (values=[])"
+  },
+  {
+   "scenario": "S28",
+   "category": "temporal",
+   "query": 2,
+   "ok": false,
+   "why": "expected '16', got '15' (values=['15'])"
+  },
+  {
+   "scenario": "S39",
+   "category": "matching",
+   "query": 1,
+   "ok": false,
+   "why": "expected 'Ubuntu 22.04', got None (values=[])"
+  },
+  {
+   "scenario": "S43",
+   "category": "temporal",
+   "query": 0,
+   "ok": false,
+   "why": "expected '64', got None (values=['64', '32'])"
+  },
+  {
+   "scenario": "S43",
+   "category": "temporal",
+   "query": 1,
+   "ok": false,
+   "why": "expected '32', got None (values=['32'])"
+  },
+  {
+   "scenario": "S46",
+   "category": "trust",
+   "query": 1,
+   "ok": false,
+   "why": "expected 'db-4.internal', got None (values=[])"
+  },
+  {
+   "scenario": "S47",
+   "category": "change-vs-correction",
+   "query": 1,
+   "ok": false,
+   "why": "expected '60', got None (values=[])"
+  }
+ ],
+ "seconds": 106
+}
