@@ -18,7 +18,7 @@ W, H, FPS = 1440, 900, 15
 MOMENTS: list[tuple[str, float]] = []  # filled by load_events, used for the narration script
 MAX_GAP = 2.0  # seconds: longer silences are shortened to this
 END_HOLD = 12.0
-READ_HOLD = 11.0  # seconds to keep a finished answer on screen before the next prompt
+READ_HOLD = 13.0  # seconds to keep a finished answer on screen before the next prompt
 NOISE = ("CLAUDE_CODE_CHILD_SESSION", "D_SESSION marker", "CLAUDE_CODE_FORCE_")  # nested-session notice
 SUBST = {"⏺": "●", "⏵": "▸", "⏸": "‖"}  # glyphs only the emoji font has
 BG, FG = (28, 27, 25), (230, 226, 219)
@@ -64,19 +64,36 @@ def load_events(path: str) -> tuple[dict, list]:
             if seg[b][0] - seg[a][0] >= 11:
                 cut = b
         kept.extend(seg[:cut])
-    # Retime: shorten long silences.
-    out, last_in, clock = [], None, 0.0
+    # Retime: shorten long silences. A finished answer stays up for READ_HOLD; any other screen that does not
+    # change (Claude starting up, invisible redraws) stays up for at most MAX_GAP in total.
+    screen = pyte.Screen(header["width"], header["height"])
+    stream = pyte.Stream(screen)
+    out, last_in, clock, held, starting = [], None, 0.0, 0.0, False
+
+    def visible() -> tuple[str, ...]:  # the screen without the spinner line, which changes every few frames
+        return tuple(line for line in screen.display if "…" not in line)
+
+    shown = visible()
     for t, kind, data in kept:
         if last_in is not None:
             gap = t - last_in
-            if gap >= 11:
+            if gap >= 11 and not starting:
                 MOMENTS.append(("answer done", round(clock, 1)))
-            clock += READ_HOLD if gap >= 11 else min(gap, MAX_GAP)
+                step, held = READ_HOLD, 0.0
+            else:
+                step = max(0.0, min(gap, MAX_GAP - held))
+            clock += step
+            held += step
         if kind == "m":
             MOMENTS.append(("new session", round(clock, 1)))
+            starting, held = True, 0.0
         last_in = t
         if kind == "o":
             data = re.sub("\ufffd+", "─", data)  # older recordings split box-drawing characters between reads
+            stream.feed(data)
+            now = visible()
+            if now != shown:
+                shown, held, starting = now, 0.0, False
         out.append((clock, kind, data))
     return header, out
 
