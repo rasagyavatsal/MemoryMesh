@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.24.1](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.24.0...v0.24.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **db:** keep ops in their target's project and let historical close its target ([9243a29](https://github.com/rasagyavatsal/MemoryMesh/commit/9243a29ac34d997b7a8934c5d508d7199e946f77))
+* **db:** never turn a historical or rejected target into a second current value ([df017b1](https://github.com/rasagyavatsal/MemoryMesh/commit/df017b11ce5cd019c97cf3f00738a3ed7634345b))
+* **db:** refuse a target_id from another slot ([a1bb61c](https://github.com/rasagyavatsal/MemoryMesh/commit/a1bb61c7fbf8e0b7357b9a4ec9a8efe2cd3d5f03))
+* **mcp:** refuse a project name that has no facts and no opened folder ([df450d5](https://github.com/rasagyavatsal/MemoryMesh/commit/df450d53ff135adcf228bf5c5186cd20c19ac425))
+
+
+### Documentation
+
+* describe exploratory testing with the fixed e2e suite inside it ([699e57f](https://github.com/rasagyavatsal/MemoryMesh/commit/699e57f1753f326ea35e8083c95a51a3f89440ac))
+* **e2e:** add the explore skill and describe exploratory runs ([f1b5a76](https://github.com/rasagyavatsal/MemoryMesh/commit/f1b5a76d28f0619c927384deac337179e8321623))
+
 ## [0.24.0](https://github.com/rasagyavatsal/MemoryMesh/compare/v0.23.1...v0.24.0) (2026-12-07)
 
 
