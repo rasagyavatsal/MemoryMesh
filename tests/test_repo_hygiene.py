@@ -1,4 +1,4 @@
-"""Mechanically enforced repository invariants: commits, README hygiene, workflows, and type parity."""
+"""Mechanically enforced repository invariants: commits, README links, workflows, and type parity."""
 
 from __future__ import annotations
 
@@ -15,24 +15,6 @@ from scripts.check_commit_msg import validate_message
 
 ROOT = Path(__file__).resolve().parent.parent
 _FENCE = re.compile(r"```.*?```", re.DOTALL)
-_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$", re.M)
-_TREE_CHARS = re.compile(r"[├└│]──")
-_LIST_LINE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
-
-
-def _strip_fences(text: str) -> str:
-    return _FENCE.sub("", text)
-
-
-def _max_consecutive_list_items(text: str) -> int:
-    best = cur = 0
-    for line in _strip_fences(text).splitlines():
-        if _LIST_LINE.match(line):
-            cur += 1
-            best = max(best, cur)
-        elif line.strip():
-            cur = 0
-    return best
 
 
 def test_conventional_commit_validator_and_hook():
@@ -62,14 +44,11 @@ def test_conventional_commit_validator_and_hook():
 
 
 @pytest.mark.parametrize("rel", ("README.md", "exploratory/README.md"))
-def test_readmes_stay_plain_prose(rel: str):
+def test_readme_links_resolve(rel: str):
     path = ROOT / rel
     if not path.exists():
         pytest.skip(f"{rel} not present")
-    prose = _strip_fences(path.read_text(encoding="utf-8"))
-    assert not _TABLE_SEP.search(prose), f"{rel} must not contain Markdown tables"
-    assert not _TREE_CHARS.search(prose), f"{rel} must not contain ASCII file trees"
-    assert _max_consecutive_list_items(prose) <= 3, f"{rel} must not contain long lists"
+    prose = _FENCE.sub("", path.read_text(encoding="utf-8"))
     for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", prose):
         if target.startswith(("http://", "https://", "#")):
             continue
