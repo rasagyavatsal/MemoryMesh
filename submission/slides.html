@@ -2,229 +2,150 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MemoryMesh — SNH'26 SNH-AI-03</title>
+<title>MemoryMesh — SNH'26, SNH-AI-03</title>
 <style>
   @page { size: 1920px 1080px; margin: 0; }
-  :root {
-    --bg: #1c1b19; --panel: #262522; --panel2: #2e2c29; --line: #3a3835;
-    --text: #efebe5; --muted: #a8a29a; --faint: #77726b;
-    --accent: #d97757; --green: #8fb15e; --amber: #e3a646; --violet: #a194e0; --blue: #7ea9d8; --red: #d9645a;
-  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: var(--bg); }
-  body { font-family: "Inter", "SF Pro Text", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .slide { width: 1920px; height: 1080px; padding: 96px 120px 88px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; background: var(--bg); }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1b1b1b; background: #fff; }
+  .slide { width: 1920px; height: 1080px; padding: 90px 130px; position: relative; page-break-after: always; background: #fff; }
   .slide:last-child { page-break-after: auto; }
-  .kicker { font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 18px; }
-  h1 { font-size: 64px; line-height: 1.08; font-weight: 700; letter-spacing: -.01em; }
-  h2 { font-size: 30px; font-weight: 650; margin-bottom: 14px; }
-  p, li { font-size: 26px; line-height: 1.45; color: var(--muted); }
-  b, strong { color: var(--text); font-weight: 600; }
-  code, .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
-  .foot { position: absolute; left: 120px; right: 120px; bottom: 40px; display: flex; justify-content: space-between; font-size: 18px; color: var(--faint); }
-  .grid { display: grid; gap: 28px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 34px 36px; }
-  .card h3 { font-size: 28px; margin-bottom: 10px; font-weight: 650; }
-  .card p { font-size: 22px; }
-  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 12px; vertical-align: 2px; }
-  .pill { display: inline-block; font-size: 18px; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin: 0 8px 8px 0; }
-  ul { list-style: none; }
-  ul li { padding-left: 30px; position: relative; margin-bottom: 12px; }
-  ul li::before { content: ""; position: absolute; left: 4px; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  h1 { font-size: 60px; font-weight: 700; margin-bottom: 50px; }
+  p, li, td, th { font-size: 30px; line-height: 1.45; }
+  .muted { color: #5f5f5f; }
+  .accent { color: #a8461f; }
+  .num { position: absolute; right: 130px; bottom: 50px; font-size: 22px; color: #9a9a9a; }
+  code, .mono { font-family: Menlo, "SF Mono", monospace; font-size: .9em; }
   table { border-collapse: collapse; width: 100%; }
-  td, th { text-align: left; padding: 13px 18px; font-size: 21px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--muted); }
-  th { color: var(--text); font-weight: 600; width: 330px; }
-  .big { font-size: 88px; font-weight: 750; line-height: 1; letter-spacing: -.02em; }
-  .tl { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 22px; line-height: 1.75; color: var(--muted); }
+  th { text-align: left; font-weight: 700; padding: 0 24px 16px 0; border-bottom: 2px solid #1b1b1b; }
+  td { padding: 16px 24px 16px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+  .box { border: 2px solid #e2e2e2; border-radius: 14px; padding: 30px 34px; }
+  .say { font-family: Menlo, monospace; font-size: 26px; background: #f4f4f2; border-radius: 10px; padding: 14px 20px; margin: 8px 0 22px; }
+  ol { padding-left: 40px; } ol li { margin-bottom: 14px; }
 </style>
 </head>
 <body>
 
-<!-- 01 Basic information -->
-<section class="slide" style="justify-content:center; padding-left:160px;">
-  <div class="kicker">SNH'26 · AI Track · Problem SNH-AI-03</div>
-  <h1 style="font-size:128px; margin-bottom:22px;">MemoryMesh</h1>
-  <p style="font-size:38px; color:var(--text); margin-bottom:70px; max-width:1000px;">Conflict-aware, bitemporal long-term memory for AI agents</p>
-  <div class="grid" style="grid-template-columns: repeat(4, auto); justify-content:start; gap: 0 80px;">
-    <div><p style="font-size:20px; color:var(--faint);">PARTICIPANT</p><p style="font-size:30px; color:var(--text);">Rasagya Vatsal</p></div>
-    <div><p style="font-size:20px; color:var(--faint);">TRACK</p><p style="font-size:30px; color:var(--text);">AI</p></div>
-    <div><p style="font-size:20px; color:var(--faint);">PROJECT ID</p><p style="font-size:30px; color:var(--text);">{{PROJECT_ID}}</p></div>
-    <div><p style="font-size:20px; color:var(--faint);">SOURCE</p><p style="font-size:30px; color:var(--text);" class="mono">github.com/rasagyavatsal/MemoryMesh</p></div>
-  </div>
-  <div style="position:absolute; right:150px; top:170px; display:flex; flex-direction:column; gap:22px; font-size:24px;" class="mono">
-    <div style="color:var(--faint)">server-a.python_version</div>
-    <div><span class="dot" style="background:var(--faint)"></span><span style="color:var(--faint); text-decoration:line-through;">3.10</span> <span style="color:var(--faint)">historical · Jun 1 → Jul 1</span></div>
-    <div><span class="dot" style="background:var(--green)"></span>3.12.4 <span style="color:var(--green)">active · since Jul 1</span></div>
-    <div style="color:var(--faint); margin-top:14px">shop.launch_date</div>
-    <div><span class="dot" style="background:var(--amber)"></span>09-01 vs 09-15 <span style="color:var(--amber)">disputed · asks you</span></div>
-    <div style="color:var(--faint); margin-top:14px">payments-app.tests_pass</div>
-    <div><span class="dot" style="background:var(--violet)"></span>true <span style="color:var(--violet)">stale · depended on 3.10</span></div>
-  </div>
-</section>
-
-<!-- 02 Problem & context -->
-<section class="slide">
-  <div class="kicker">02 · Problem &amp; context</div>
-  <h1 style="margin-bottom:46px;">Agent memory that only appends will repeat yesterday's truth</h1>
-  <div class="grid" style="grid-template-columns: 1.15fr 1fr; gap:56px; flex:1;">
-    <div>
-      <p style="margin-bottom:26px;">Most AI memory is <b>Store → Retrieve → Generate</b>. When “Server A uses Python 3.10” is followed by “Server A migrated to 3.12”, both are retrieved and the model guesses. Memories go <b>outdated</b>, <b>contradict</b> each other, get <b>duplicated</b> in new words, hold only in <b>one context</b>, or come from <b>unreliable sources</b>.</p>
-      <h2>Target users</h2>
-      <p style="margin-bottom:26px;">Developers who work with AI coding agents (Claude Code, Claude Desktop) across many sessions and projects. Their servers, versions, regions and deadlines change every week.</p>
-      <h2>Why it matters</h2>
-      <p>An agent that acts on a stale fact runs the wrong command against the wrong server. It also can't say <i>when</i> something was true, or <i>what it believed</i> before late news arrived.</p>
-    </div>
-    <div class="card" style="align-self:start;">
-      <h3>Mapped challenge: SNH-AI-03</h3>
-      <p style="margin-bottom:22px;">Decide whether new information <b>replaces</b>, <b>modifies</b>, <b>coexists with</b> or is <b>rejected</b> by existing memory, and keep for each fact:</p>
-      <div>
-        <span class="pill">temporal validity</span><span class="pill">source provenance</span><span class="pill">confidence</span>
-        <span class="pill">contradictions</span><span class="pill">context</span><span class="pill">dependencies</span>
-      </div>
-      <p style="margin-top:26px;" class="mono"><span style="color:var(--faint)">append-only:</span> 3.10, 3.12 → ?<br><span style="color:var(--faint)">MemoryMesh:</span> <span style="color:var(--text)">3.12</span> now, <span style="color:var(--text)">3.10</span> for Jun 1 – Jul 1</p>
-    </div>
-  </div>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>2</span></div>
-</section>
-
-<!-- 03 Solution overview -->
-<section class="slide">
-  <div class="kicker">03 · Solution overview</div>
-  <h1 style="margin-bottom:50px;">An AI curator decides, a bitemporal graph remembers</h1>
-  <div style="display:grid; grid-template-columns: 1fr 70px 1.1fr 70px 1.2fr 70px 1fr; align-items:stretch;">
-    <div class="card"><h3>Inputs</h3><p>Chat turns<br>Terminal output<br>Session transcripts<br>Notes &amp; files</p></div>
-    <div style="display:flex;align-items:center;justify-content:center;font-size:44px;color:var(--faint)">→</div>
-    <div class="card"><h3 style="color:var(--accent)">Curator agent</h3><p>Claude reads the input against related memories and returns structured graph operations, one of 10 actions each.</p></div>
-    <div style="display:flex;align-items:center;justify-content:center;font-size:44px;color:var(--faint)">→</div>
-    <div class="card"><h3>Memory graph</h3><p>SQLite, append-only and bitemporal. Code enforces the invariants: one current value per slot, history kept, stale dependents, open questions.</p></div>
-    <div style="display:flex;align-items:center;justify-content:center;font-size:44px;color:var(--faint)">→</div>
-    <div class="card"><h3>Retrieval</h3><p><code>current</code><br><code>as_of(date)</code><br><code>believed_at(time)</code><br>FTS5 recall</p></div>
-  </div>
-  <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; margin-top:34px;">
-    <div class="card"><h3>Claude Code plugin</h3><p>Hooks recall facts before each prompt, check each answer against memory afterwards, and spot facts in terminal output.</p></div>
-    <div class="card"><h3>MCP server</h3><p>Search, update, inspect and dispute tools for Claude Desktop and any MCP agent.</p></div>
-    <div class="card"><h3>Dashboard</h3><p>Graph, disputes, activity, sessions, a replay slider and “ask what was true” queries.</p></div>
-  </div>
-  <p style="margin-top:30px; font-size:22px;">Built during the hackathon (first commit 2 Dec 2026): Python 3.11+, SQLite + FTS5, Pydantic, MCP, the Claude Code CLI, and a plain HTML/JS dashboard.</p>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>3</span></div>
-</section>
-
-<!-- 03b Expected outputs -->
-<section class="slide">
-  <div class="kicker">03 · Solution overview — the six expected outputs</div>
-  <h1 style="margin-bottom:46px;">Every expected output is a working feature</h1>
-  <div class="grid" style="grid-template-columns: repeat(3, 1fr);">
-    <div class="card"><h3><span class="dot" style="background:var(--accent)"></span>Memory graph</h3><p>Subjects, facts and typed links: <i>supersedes, refines, contradicts, coexists, depends_on</i>. Each version is a row; nothing is overwritten.</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">payments-app.tests_pass —depends_on→ server-a.python_version</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--amber)"></span>Contradiction engine</h3><p>10 actions: add, reinforce, modify, replace, correct, coexist, reject, dispute, retract, historical. Close calls become a question for the user.</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">wiki (0.3) “us-east-1” vs email (0.85) → rejected</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--green)"></span>Temporal reasoning</h3><p>Two timelines per fact: <b>world time</b> (when it was true) and <b>belief time</b> (when the agent learned or retired it).</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">as_of Aug 5 → eu-central-1 · believed_at Aug 5 → eu-west-1</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--blue)"></span>Provenance tracker</h3><p>Every version keeps its sources, origin (tool, file, user, web…), quote, confidence, session and reason.</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">terminal · tool · 0.95 · “python --version → 3.12.4”</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--violet)"></span>Context-aware retrieval</h3><p>Facts scoped by project and context (staging vs prod), recalled into each prompt together with the facts that depend on them.</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">storefront.deploy_branch: develop (staging) · main (prod)</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--red)"></span>Conflict demo</h3><p><code>memorymesh ui --demo</code> loads deliberately conflicting data: a migration, a late email, a weak wiki, a PM-vs-CTO date.</p>
-      <p class="mono" style="font-size:19px;margin-top:16px;color:var(--faint)">10 facts · 2 disputed · 1 stale · 3 sessions</p></div>
-  </div>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>4</span></div>
-</section>
-
-<!-- 04 AI approach -->
-<section class="slide">
-  <div class="kicker">04 · AI approach</div>
-  <h1 style="margin-bottom:46px;">Agentic GenAI: the model judges meaning, code guards the data</h1>
-  <div class="grid" style="grid-template-columns: 1fr 1fr; gap:56px;">
-    <div>
-      <h2>AI-powered components</h2>
-      <ul>
-        <li><b>Curator agent:</b> Claude with a JSON schema turns free text into graph operations. It matches synonyms and units (AWS Frankfurt = eu-central-1, 16 GB = 16384 MB), weighs source trust and dates, and writes a question when it can't tell.</li>
-        <li><b>Session sync:</b> Claude Code transcripts are shrunk in plain Python (secrets removed), then curated in the background.</li>
-        <li><b>Background learning:</b> after each reply the Stop hook hands the turn to the Curator, so memory keeps up without being asked. A local check (no model) flags answers that disagree with memory.</li>
-      </ul>
-    </div>
-    <div>
-      <h2>Safety and determinism</h2>
-      <ul>
-        <li>Input is treated as untrusted data; tested against 5 prompt-injection scenarios.</li>
-        <li>Secrets are redacted before the model sees them and refused on write.</li>
-        <li>The model only proposes; <code>MemoryDB.apply_op</code> validates every operation (one current value per slot, targets in the same slot, history kept).</li>
-        <li>No hosted server and no API key: it runs on the user's signed-in Claude Code.</li>
-      </ul>
-    </div>
-  </div>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>5</span></div>
-</section>
-
-<!-- 04b AI checklist -->
-<section class="slide">
-  <div class="kicker">04 · AI track checklist</div>
-  <h1 style="margin-bottom:34px;">Models, data, tokens and latency</h1>
-  <table>
-    <tr><th>Model / provider</th><td>Claude Opus 5.5 (<code>claude-opus-5-5</code>), Anthropic, called through the Claude Code CLI (<code>claude -p</code> with a JSON schema). Model can be changed with <code>MEMORYMESH_CURATOR_MODEL</code>.</td></tr>
-    <tr><th>Datasets</th><td>None provided by SNH. Own test sets: 62 scenarios / 100 queries, a 28-scenario held-out set written without seeing the code, and 5 prompt-injection cases. No outside datasets.</td></tr>
-    <tr><th>Fine-tuning / training</th><td>None. Zero training time; behaviour comes from the curator prompt and schema.</td></tr>
-    <tr><th>Token usage (measured)</th><td>Per curator call, Server A 3.10 → 3.12: <b>{{TOK_REPLACE}}</b>. PM-vs-CTO date dispute: <b>{{TOK_DISPUTE}}</b>. A first fact: <b>{{TOK_ADD}}</b>. About 2.8K of the input is the cached system prompt.</td></tr>
-    <tr><th>End-to-end latency</th><td>Curator call {{LAT_RANGE}} (measured, 4 calls). Memory queries without the model: current 0.24 ms, as_of 0.15 ms, believed_at 0.13 ms p50 at 100K observations (Apple M1).</td></tr>
-    <tr><th>GPU / VRAM</th><td>None needed. The store runs on any laptop; the model runs on Anthropic's side.</td></tr>
-    <tr><th>Embeddings / vector DB</th><td>Default: SQLite FTS5 keyword recall. Optional local embeddings with <code>all-MiniLM-L6-v2</code> (sentence-transformers). No separate vector DB.</td></tr>
-    <tr><th>Agent pipeline</th><td>Hooks (SessionStart, UserPromptSubmit, Stop, PostToolUse) → Curator → <code>apply_op</code> → SQLite; MCP tools for Claude Desktop.</td></tr>
+<!-- 1. Basic information -->
+<section class="slide" style="display:flex; flex-direction:column; justify-content:center;">
+  <h1 style="font-size:110px; margin-bottom:24px;">MemoryMesh</h1>
+  <p style="font-size:44px; margin-bottom:80px;">Memory for AI coding assistants that keeps up when facts change.</p>
+  <table style="width:auto;">
+    <tr><td class="muted" style="width:260px; border:0; padding:6px 0;">Name</td><td style="border:0; padding:6px 0;">Rasagya Vatsal</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Track</td><td style="border:0; padding:6px 0;">AI</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Problem</td><td style="border:0; padding:6px 0;">SNH-AI-03, Conflict-Aware Long-Term AI Memory</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Project ID</td><td style="border:0; padding:6px 0;">{{PROJECT_ID}}</td></tr>
+    <tr><td class="muted" style="border:0; padding:6px 0;">Code</td><td style="border:0; padding:6px 0;">github.com/rasagyavatsal/MemoryMesh</td></tr>
   </table>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>6</span></div>
 </section>
 
-<!-- 05 Results -->
+<!-- 2. Problem -->
 <section class="slide">
-  <div class="kicker">05 · Impact — measured on the current code</div>
-  <h1 style="margin-bottom:44px;">Right where simple memory is wrong</h1>
-  <div class="grid" style="grid-template-columns: 1.25fr 1fr; gap:56px;">
-    <div class="card">
-      <h3 style="margin-bottom:26px;">Accuracy on 100 queries over 62 conflict scenarios</h3>
-      {{BARS}}
-      <p style="font-size:19px; margin-top:22px;">{{EVAL_NOTE}}</p>
-      <h3 style="margin-top:34px;font-size:24px;">Where it missed (11)</h3>
-      <p style="font-size:20px;">5 slots where no current value came back, 2 conflicts settled that should have been a question for the user, and 4 others (a wrong count, a multi-value slot, a dispute where staleness was expected). Each one is listed in the eval output.</p>
-    </div>
-    <div class="grid" style="grid-template-rows: repeat(3, auto); gap:24px;">
-      <div class="card"><div class="big" style="color:var(--green)">{{HELD_ACC}}</div><p style="margin-top:12px;">on the held-out set ({{HELD_Q}} queries, 28 scenarios written without seeing the code)</p></div>
-      <div class="card"><div class="big">0.24 ms</div><p style="margin-top:12px;">to answer “what is true now” at 100K observations; as_of and believed_at stay flat as memory grows</p></div>
-      <div class="card"><div class="big">113</div><p style="margin-top:12px;">unit tests, plus Linux end-to-end runs of the real Claude Code plugin</p></div>
-    </div>
-  </div>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>7</span></div>
-</section>
-
-<!-- 05b Demo summary -->
-<section class="slide">
-  <div class="kicker">05 · Impact &amp; demo summary</div>
-  <h1 style="margin-bottom:44px;">What the jury should notice</h1>
-  <div class="grid" style="grid-template-columns: 1fr 1fr; gap:56px;">
+  <h1>The problem: assistants remember the old answer</h1>
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:70px;">
     <div>
-      <h2>Demo flow (<code>memorymesh ui --demo</code>)</h2>
-      <div class="tl">
-        <div><span style="color:var(--accent)">1</span>  Server A 3.10 → 3.12: replaced, 3.10 kept as history</div>
-        <div><span style="color:var(--accent)">2</span>  3.12 → 3.12.4: refined, not a conflict</div>
-        <div><span style="color:var(--accent)">3</span>  payments tests marked stale (depended on 3.10)</div>
-        <div><span style="color:var(--accent)">4</span>  nginx + redis coexist; develop vs main by context</div>
-        <div><span style="color:var(--accent)">5</span>  weak wiki “us-east-1” rejected</div>
-        <div><span style="color:var(--accent)">6</span>  PM vs CTO launch date: dispute, asks the user</div>
-        <div><span style="color:var(--accent)">7</span>  Aug 5: <b>true</b> eu-central-1, <b>believed</b> eu-west-1</div>
-        <div><span style="color:var(--accent)">8</span>  live: type a new claim, watch Claude reconcile it</div>
+      <p class="muted">In June you tell the assistant:</p>
+      <div class="say">Server A runs Python 3.10.</div>
+      <p class="muted">On 1 July you tell it:</p>
+      <div class="say">We moved Server A to Python 3.12.</div>
+      <p class="muted">A week later you ask:</p>
+      <div class="say">Which Python is on Server A?</div>
+    </div>
+    <div>
+      <div class="box" style="margin-bottom:30px;">
+        <p style="font-weight:700; margin-bottom:8px;">Typical memory</p>
+        <p>Finds both notes and has to guess. It may answer 3.10, which is out of date.</p>
+      </div>
+      <div class="box" style="border-color:#a8461f;">
+        <p style="font-weight:700; margin-bottom:8px;">MemoryMesh</p>
+        <p>3.12, since 1 July. It was 3.10 from June to July. The payments tests were run on 3.10, so run them again.</p>
       </div>
     </div>
+  </div>
+  <p style="margin-top:46px;"><b>Who it is for:</b> developers who use Claude Code over many sessions and projects. Versions, servers and deadlines change every week, and advice based on an old value is wrong.</p>
+  <div class="num">2</div>
+</section>
+
+<!-- 3. Solution overview -->
+<section class="slide">
+  <h1>How it works</h1>
+  <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:28px; align-items:stretch;">
+    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">1</p><p>You work in Claude Code as usual.</p></div>
+    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">2</p><p>After each reply, Claude reads what was said next to what memory already holds and decides what changed.</p></div>
+    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">3</p><p>The change is saved in a local SQLite file. Old values stay, with dates and sources.</p></div>
+    <div class="box"><p class="accent" style="font-weight:700; font-size:40px;">4</p><p>Before your next question, the facts that matter are added to Claude's context.</p></div>
+  </div>
+  <p style="margin-top:50px;"><b>Where it runs:</b> a Claude Code plugin (automatic), an MCP server for Claude Desktop, and a web dashboard to browse and correct memory. Nothing is hosted and no API key is needed.</p>
+  <p style="margin-top:24px;"><b>Built during the hackathon</b> (2–8 Dec 2026) with Python, SQLite, Pydantic, MCP and Claude Code hooks.</p>
+  <div class="num">3</div>
+</section>
+
+<!-- 3b. Behaviour -->
+<section class="slide">
+  <h1>What it does with new information</h1>
+  <table>
+    <tr><th style="width:30%">When</th><th style="width:33%">Example</th><th>MemoryMesh</th></tr>
+    <tr><td>A value changes</td><td>Python 3.10 → 3.12</td><td>Makes 3.12 current, keeps 3.10 as history</td></tr>
+    <tr><td>More detail arrives</td><td>3.12 → 3.12.4</td><td>Updates the same fact</td></tr>
+    <tr><td>It depends on the setting</td><td>develop on staging, main on prod</td><td>Keeps both, each with its setting</td></tr>
+    <tr><td>A weak source disagrees</td><td>An old wiki page</td><td>Rejects it and notes why</td></tr>
+    <tr><td>Equal sources disagree</td><td>PM says 1 Sep, CTO says 15 Sep</td><td>Asks you which is right</td></tr>
+    <tr><td>Something it relied on changes</td><td>Tests passed on 3.10</td><td>Marks it as needing a re-check</td></tr>
+  </table>
+  <p style="margin-top:36px;" class="muted">Every saved version records when it was true, when it was learned, who said it, their exact words and a confidence score. So you can ask what is true now, what was true on a past date, and what the assistant believed back then.</p>
+  <div class="num">4</div>
+</section>
+
+<!-- 4. AI approach -->
+<section class="slide">
+  <h1>AI details</h1>
+  <table>
+    <tr><td style="width:30%"><b>Model</b></td><td>Claude Opus 5.5 (Anthropic), run through the Claude Code command line</td></tr>
+    <tr><td><b>What the model does</b></td><td>Reads new text with related memories and returns the changes as JSON. Code checks each change before saving it.</td></tr>
+    <tr><td><b>Training</b></td><td>None. No fine-tuning.</td></tr>
+    <tr><td><b>Data</b></td><td>No outside dataset. 90 test scenarios written for this project.</td></tr>
+    <tr><td><b>Tokens per update</b></td><td>New fact 3,799 in / 246 out · Change 3,953 / 287 · Disagreement 3,962 / 433</td></tr>
+    <tr><td><b>Time per update</b></td><td>4–5 s, in the background. Looking a fact up takes under 1 ms.</td></tr>
+    <tr><td><b>Search</b></td><td>SQLite full-text search; optional local embeddings (all-MiniLM-L6-v2). No vector database.</td></tr>
+    <tr><td><b>GPU</b></td><td>None needed</td></tr>
+  </table>
+  <div class="num">5</div>
+</section>
+
+<!-- 5. Results -->
+<section class="slide">
+  <h1>Results</h1>
+  <table style="margin-bottom:44px;">
+    <tr><th style="width:40%">Test set</th><th>MemoryMesh</th><th>Keep latest only</th><th>Keep everything</th></tr>
+    <tr><td>62 scenarios, 100 questions</td><td><b>89%</b></td><td>46%</td><td>15%</td></tr>
+    <tr><td>28 held-out scenarios, 66 questions</td><td><b>92%</b></td><td>50%</td><td>24%</td></tr>
+  </table>
+  <p>Each scenario feeds in conflicting notes, then asks what is true now, on a past date, or what was believed then. The held-out set was written by someone who had not seen the code.</p>
+  <p style="margin-top:24px;"><b>Where it went wrong:</b> 5 questions came back with no answer, 2 times it settled a disagreement it should have asked about. Every miss is listed in <span class="mono">submission/measurements</span>.</p>
+  <p style="margin-top:24px;" class="muted">One run on 8 Dec 2026. Each update cost about $0.015.</p>
+  <div class="num">6</div>
+</section>
+
+<!-- 5b. Demo and try it -->
+<section class="slide">
+  <h1>Demo and how to try it</h1>
+  <div style="display:grid; grid-template-columns: 1fr 1.25fr; gap:60px;">
     <div>
-      <h2>Differentiators</h2>
-      <ul>
-        <li><b>Two timelines,</b> not one: what was true vs what the agent believed.</li>
-        <li><b>Asks instead of guessing</b> when sources of equal trust disagree.</li>
-        <li><b>Dependencies:</b> a change marks the facts built on it as stale.</li>
-        <li><b>Runs where agents already are:</b> one-line Claude Code plugin, MCP for Claude Desktop, local SQLite, no API key.</li>
-      </ul>
-      <h2 style="margin-top:26px;">Expected impact</h2>
-      <p>Agents that remember the current state, say when it changed, and stop acting on stale or disputed facts.</p>
+      <p style="font-weight:700; margin-bottom:16px;">In the demo video</p>
+      <ol>
+        <li>A real Claude Code session: Server A moves from 3.10 to 3.12, and a new session remembers 3.12 and flags the old test result.</li>
+        <li>The dashboard: history, a rejected wiki page, the PM vs CTO question, and “true on 5 Aug” vs “believed on 5 Aug”.</li>
+      </ol>
+    </div>
+    <div>
+      <p style="font-weight:700; margin-bottom:16px;">Try it</p>
+      <p class="muted">In Claude Code:</p>
+      <div class="say" style="font-size:21px; white-space:nowrap;">/plugin install memorymesh --marketplace rasagyavatsal/MemoryMesh</div>
+      <p class="muted">Demo with conflicting data:</p>
+      <div class="say" style="font-size:22px;">memorymesh ui --demo</div>
+      <p class="muted" style="margin-top:12px;">Needs Claude Code signed in, Python 3.11+ and uv.</p>
     </div>
   </div>
-  <div class="foot"><span>MemoryMesh · SNH'26 · SNH-AI-03</span><span>8</span></div>
+  <div class="num">7</div>
 </section>
 
 </body>
